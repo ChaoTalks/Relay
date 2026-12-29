@@ -462,13 +462,64 @@ def test_cancellation_and_limit_only_dispatch_the_selected_tasks(lab):
     assert lab.row()["status"] == "cancelled"
 
 
-def test_timeout_cannot_be_automatically_retried(lab):
+def fail_first_probe(lab, monkeypatch, reason):
+    lab.queue("add", TASK, "--device", "spark")
+    original = dispatch._get(lab.board, TASK)["offer"]
+    get = devices.get
+
+    def unavailable(root, name, *, verify=True):
+        if verify:
+            raise Problem(reason)
+        return get(root, name, verify=False)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(devices, "get", unavailable)
+        with pytest.raises(Problem, match="device_check_failed_before_dispatch") as caught:
+            lab.queue("run", "--task", TASK)
+        assert caught.value.details["dispatched"] is False and not lab.calls
+        assert lab.row()["status"] == "queued" and dispatch._get(lab.board, TASK)["started"] is None
+    return original
+
+
+@pytest.mark.parametrize("reason", ["worker_failed", "worker_timeout"])
+def test_only_failed_fingerprint_probe_releases_a_single_claim(lab, monkeypatch, reason):
+    original = fail_first_probe(lab, monkeypatch, reason)
+    lab.queue("run", "--task", TASK)
+    assert lab.queue("receipt", TASK)["untrusted_reply"] == EXPECTED
+    assert not lab.queue("run", "--task", TASK)["items"]
+    assert len(lab.calls) == 1 and lab.calls[0][1]["id"] == original
+
+
+def test_single_retry_after_failed_probe_stops_on_send_timeout(lab, monkeypatch):
+    offer = fail_first_probe(lab, monkeypatch, "worker_timeout")
+
+    def lose_reply():
+        raise Problem("worker_timeout")
+
+    lab.during_send = lose_reply
+    [item] = lab.queue("run", "--task", TASK)["items"]
+    assert item["status"] == "uncertain" and item["reason"] == "worker_timeout"
+    assert len(lab.calls) == 1 and lab.calls[0][1]["id"] == offer
+    lab.during_send = None
+    with pytest.raises(Problem, match="review_not_available"):
+        lab.queue("receipt", TASK)
+    assert not lab.queue("run", "--task", TASK)["items"]
+    assert lab.row()["status"] == "uncertain"
+
+    exchange.reply(lab.board.root, TASK, offer, EXPECTED)
+    assert lab.queue("receipt", TASK)["untrusted_reply"] == EXPECTED
+    assert not lab.queue("run", "--task", TASK)["items"]
+    assert len(lab.calls) == 1
+
+
+@pytest.mark.parametrize("selection", [(), ("--task", TASK)])
+def test_timeout_cannot_be_automatically_retried(lab, selection):
     def lose_reply():
         raise Problem("worker_timeout")
 
     lab.during_send = lose_reply
     lab.queue("add", TASK, "--device", "spark")
-    lab.queue("run")
+    lab.queue("run", *selection)
     assert lab.row()["status"] == "uncertain" and not lab.row()["review"]
     lab.during_send = None
     lab.queue("run")

@@ -343,20 +343,23 @@ def _claim(root, selected):
         return _start(b, row["task"]) if row["status"] == "queued" else row
 
 
-def _process(root, row, *, verified=None, fits=None):
+def _process(root, row, *, verified=None, fits=None, single=False):
     if row["status"] != "running":
         return _public(row)
     task = row["task"]
     extra = {}
     reason = None
+    checking = False
     try:
         # No SQLite write lock during fingerprint checks, SSH or inference.
         local = devices.get(root, row["device"], verify=False)
         if local["fingerprint"] != row["fingerprint"]:
             raise Problem("device_binding_changed")
+        checking = True
         binding = (
             verified if verified is not None else devices.get(root, row["device"], verify=True)
         )
+        checking = False
         if binding != local:
             raise Problem("device_binding_changed")
         with _db(root) as b:
@@ -380,6 +383,24 @@ def _process(root, row, *, verified=None, fits=None):
         extra = err.accounting
     except (Problem, OSError) as err:
         reason = err.details["error"] if isinstance(err, Problem) else "transport_failure"
+        if single and checking and reason in {"worker_failed", "worker_timeout"}:
+            # This attempt only tried to inspect the device. Release its claim before
+            # asking the client for SSH permission. Never retry a possibly sent brief.
+            with _db(root) as b:
+                current = _refresh(b, _get(b, task))
+                if current["status"] != "running":
+                    return _public(current)
+                b.db.execute(
+                    "UPDATE relay_jobs SET status='queued',started=NULL,reason=NULL WHERE task=?",
+                    (task,),
+                )
+            raise Problem(
+                "device_check_failed_before_dispatch",
+                task=task,
+                reason=reason,
+                dispatched=False,
+                hint="Check SSH permission and connectivity. Retry the same queue run --task with network access. Do not create a second task.",
+            ) from err
     with _db(root) as b:
         current = _refresh(b, _get(b, task))
         if current["status"] == "running":
@@ -784,7 +805,7 @@ def run(root, opts):
             break
         row = _claim(root, opts.task)
         if row is not None:
-            items.append(_process(root, row))
+            items.append(_process(root, row, single=bool(opts.task and not opts.watch)))
             if opts.task:
                 break
             continue

@@ -129,6 +129,13 @@ def _name(value):
     return value
 
 
+def check_destination(name, host):
+    """Check installer inputs before creating any local files or contacting SSH."""
+    _name(name)
+    if not remote.valid_host(host):
+        raise Problem("invalid_ssh_options")
+
+
 def _command(record, *, script=INSPECT):
     argv = remote._command(SimpleNamespace(**record))
     return [

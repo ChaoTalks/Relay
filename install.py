@@ -483,23 +483,30 @@ def worker(opts):
     }
 
 
-def pair_worker(root, opts, result):
+def pairing_runtime(parser, opts):
+    """Use the trusted checkout or zipapp's validators before touching the target."""
+    previous = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    try:
+        from local_mcp import devices
+    finally:
+        sys.path.pop(0)
+        sys.dont_write_bytecode = previous
+    try:
+        devices.check_destination(opts.pair, opts.host or opts.pair)
+    except devices.Problem as exc:
+        parser.error(str(exc))
+    return devices
+
+
+def pair_worker(root, opts, result, devices):
     """Use the installed CLI so source and zipapp installs apply the same SSH checks."""
     if result["skill_permission_required"]:
         result.update(ok=False, error="skill_permission_required", network=False)
         return
     cmd = [str(root / PROGRAM / "relay"), "device", "add"]
     if opts.setup_qwen4:
-        # Load the just-verified runtime, including when installing from a zipapp.
-        previous = sys.dont_write_bytecode
-        sys.dont_write_bytecode = True  # Keep the managed tree clean even without -B.
-        sys.path.insert(0, str(root / PROGRAM))
-        try:
-            from local_mcp import devices
-            from local_mcp.store import Problem
-        finally:
-            sys.path.pop(0)
-            sys.dont_write_bytecode = previous
         try:
             result["network"] = True
             path, changed = devices.setup_qwen4(
@@ -511,7 +518,7 @@ def pair_worker(root, opts, result):
                 opts.idle_seconds,
                 sources(("install.py", "examples/warm_worker.py", "examples/qwen_worker.py")),
             )
-        except Problem as exc:
+        except devices.Problem as exc:
             result.update(ok=False, error=str(exc))
             return
         result["worker"] = {"profile": "qwen4", "changed": changed}
@@ -603,6 +610,8 @@ def main():
         if opts.action == "worker":
             print(json.dumps(worker(opts)))
             return
+        if opts.pair is not None:
+            devices = pairing_runtime(parser, opts)
         root = opts.project.resolve(strict=True)
         if not root.is_dir():
             raise ValueError("Select an existing project")
@@ -634,7 +643,7 @@ def main():
                 "Temporary workspace: a separate MCP reader and a local folder reply both matched a random value."
             )
         if opts.pair is not None:
-            pair_worker(root, opts, result)
+            pair_worker(root, opts, result, devices)
         print(json.dumps(result))
         if not result["ok"]:
             raise SystemExit(2)

@@ -6,6 +6,20 @@ Suppose you're developing on a Mac and want a model on your Spark to double-chec
 
 [Install Relay](../INSTALL.md) on the sender and [pair the receiver](devices.md). These examples use a device named `spark`. Run all commands from the root of the sending project. To run from source, replace `.agent-space/relay/relay` with `python3 -IB /absolute/path/to/relay/local_mcp/pair.py --project "$PWD"`.
 
+## Let two sessions finish a test
+
+After [setting up Spark](../INSTALL.md#set-up-qwen4-on-spark-from-your-mac) and enabling local handoff, give Codex a specific review request. For example, we used this one while developing Relay.
+
+> Ask Qwen4 on the paired Spark for one missing test around retrying a failed device check. Send only the rules. Leave implementation for later.
+
+Once it has the reply, open a fresh Codex session **in the same project**.
+
+> Add the test we discussed and run it.
+
+In our run, the new session read the matching receipt locally. It checked the existing tests and added a case where the device check recovers, the send times out and a late reply arrives. The test verifies that the brief leaves only once. Qwen reviewed a short brief. Codex had the checkout and ran the tests.
+
+Keep the task focused. In another run a broad review failed to return a usable reply. A narrower question produced three suggestions, but its new task ID didn't match the saved one. Relay left the link empty. A missing link is a reason to check the original task, never to assume the newest reply belongs to it.
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.
@@ -41,6 +55,8 @@ Now run just this task. Relay connects to the receiver, verifies the worker fing
 ```
 
 Find `count-review` in `items` and check `status` and `route`.
+
+**If the client blocks SSH**, a single `queue run --task` without a watcher can report `device_check_failed_before_dispatch` with `dispatched: false`. That attempt stopped before sending the brief. Once SSH works, repeat the same command with the same task ID. Relay checks the device again. An `uncertain` send needs a receipt check instead. Keep the original task, even after a timeout.
 
 | Reply | `status` | `route` | Next step |
 | --- | --- | --- | --- |

@@ -133,6 +133,32 @@ def test_existing_custom_destination_is_never_replaced_or_rediscovered(project, 
     assert not command(project, "add", "spark")["created"]
     with pytest.raises(Problem, match="device_name_conflict"):
         command(project, "add", "spark", "--host", "different")
+    with pytest.raises(Problem, match="device_name_conflict"):
+        devices.setup_qwen4(project, "spark", HOST, "/model", "/python", 90, {})
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        b"created /home/user/.relay-worker/worker\n",
+        b"unchanged /home/../.relay-worker-qwen4/worker\n",
+        b"created /home/u/.relay-worker-qwen4/worker\nother\n",
+        b"created /home/u/.relay-worker-qwen4/worker; echo\n",
+        b"failed /home/u/.relay-worker-qwen4/worker\n",
+    ],
+)
+def test_setup_never_pins_an_unexpected_remote_path(project, monkeypatch, response):
+    files = dict.fromkeys(("install.py", "examples/warm_worker.py", "examples/qwen_worker.py"), b"")
+
+    def setup(argv, payload, timeout):
+        assert argv[-2] == HOST and shlex.split(argv[-1])[-1] == devices.SETUP_QWEN4
+        assert "ForwardAgent=no" in argv and "StrictHostKeyChecking=yes" in argv
+        return response
+
+    monkeypatch.setattr(remote, "_request", setup)
+    with pytest.raises(Problem, match="invalid_device_response"):
+        devices.setup_qwen4(project, "spark", HOST, "/model", "/python", 90, files)
+    assert command(project, "list") == {"devices": []}
 
 
 @pytest.mark.parametrize(

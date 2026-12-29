@@ -45,14 +45,20 @@ def add_parser(cmd):
     sub.add_argument("--timeout", type=int, default=350, help="Local wall-time limit in seconds")
 
 
-def _command(opts):
+def valid_host(host):
     name = r"[A-Za-z0-9_][A-Za-z0-9_.-]*"
+    return (
+        isinstance(host, str)
+        and len(host) <= 512
+        and bool(re.fullmatch(rf"(?:{name}@)?{name}", host))
+    )
+
+
+def _command(opts):
     if (
-        not isinstance(opts.host, str)
+        not valid_host(opts.host)
         or not isinstance(opts.worker, str)
-        or len(opts.host) > 512
         or len(opts.worker) > 4096
-        or not re.fullmatch(rf"(?:{name}@)?{name}", opts.host)
         or not re.fullmatch(r"(?:/[A-Za-z0-9_.-]+)+", opts.worker)
         or any(part in (".", "..") for part in opts.worker.split("/"))
         or type(opts.timeout) is not int

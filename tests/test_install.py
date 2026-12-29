@@ -316,7 +316,8 @@ def test_install_and_test_handoff_once_from_zipapp(project, offline_pairing):
     assert "9" in sample["brief"] and "8" in sample["brief"] and "17" not in sample["brief"]
 
 
-def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing):
+@pytest.mark.parametrize("idle", [None, 1, 600])
+def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing, idle):
     cmd, calls = offline_pairing
     home = Path.home()
     model = home / "weight's $HOME"
@@ -342,6 +343,8 @@ def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing):
         "--python",
         python,
     )
+    if idle is not None:
+        setup += ("--idle-seconds", str(idle))
     # A user who omitted -B must still be able to reinstall and run doctor.
     first = run(setup[0], *setup[2:])
     assert run(*cmd, "doctor")["ok"]
@@ -355,6 +358,7 @@ def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing):
     events = [json.loads(line)[1] for line in calls.read_text().splitlines()]
     [sent] = [json.loads(data) for data in events if data.startswith("{")]
     assert set(sent) == {"files", "model", "python", "idle"}
+    assert sent["idle"] == (90 if idle is None else idle)
     names = ("install.py", "examples/qwen_worker.py", "examples/warm_worker.py")
     assert sent["files"] == {name: (ROOT / name).read_text() for name in names}
     assert "private project marker" not in calls.read_text()
@@ -404,6 +408,10 @@ def test_pairing_failure_preserves_verified_local_install(project, offline_pairi
     assert [json.loads(line) for line in calls.read_text().splitlines()] == [["unreachable", ""]]
 
 
+PAIRED_SETUP = ("install", "--pair", "spark", "--setup-qwen4")
+REMOTE_PATHS = ("--model", "/weights", "--python", "/bin/python3")
+
+
 @pytest.mark.parametrize(
     "args",
     [
@@ -415,12 +423,47 @@ def test_pairing_failure_preserves_verified_local_install(project, offline_pairi
         ("doctor", "--pair", "spark", "--test-handoff"),
         ("uninstall", "--pair", "spark"),
         ("worker", "--pair", "spark"),
+        ("install", "--setup-qwen4", *REMOTE_PATHS),
+        ("install", "--pair", "   ", "--setup-qwen4", *REMOTE_PATHS),
+        ("install", "--pair", "x" * 49, "--setup-qwen4", *REMOTE_PATHS),
+        ("install", "--pair", "spark!", "--setup-qwen4", *REMOTE_PATHS),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--host", "bad host"),
+        (*PAIRED_SETUP, "--python", "/bin/python3"),
+        (*PAIRED_SETUP, "--model", "/weights"),
+        (*PAIRED_SETUP, "--model", "weights", "--python", "/bin/python3"),
+        (*PAIRED_SETUP, "--model", "/weights", "--python", "python3"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--idle-seconds", "0"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--idle-seconds", "601"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--idle-seconds", "-1"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--idle-seconds", "invalid"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--idle-seconds", "1.5"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--idle-sec", "30"),
+        ("install", "--pair", "spark", "--setup-qwen", *REMOTE_PATHS),
+        ("install", "--model", "/weights"),
+        ("install", "--python", "/bin/python3"),
+        ("install", "--qwen4"),
+        ("install", "--regression-json"),
     ],
 )
 def test_invalid_pairing_flags_rejected_before_install_or_ssh(project, offline_pairing, args):
     cmd, calls = offline_pairing
     proc = subprocess.run([*cmd, *args], check=False, capture_output=True, timeout=20)
     assert proc.returncode == 2 and b"usage:" in proc.stderr
+    assert not calls.exists() and not any(project.iterdir())
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("worker", "--qwen4", "--regression-json"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--qwen4"),
+        (*PAIRED_SETUP, *REMOTE_PATHS, "--regression-json"),
+    ],
+)
+def test_worker_profiles_are_mutually_exclusive(project, offline_pairing, args):
+    cmd, calls = offline_pairing
+    proc = subprocess.run([*cmd, *args], check=False, capture_output=True, timeout=20)
+    assert proc.returncode == 2 and b"not allowed with argument" in proc.stderr
     assert not calls.exists() and not any(project.iterdir())
 
 
