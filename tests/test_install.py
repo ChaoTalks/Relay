@@ -3,6 +3,7 @@
 import json
 import os
 import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -248,12 +249,14 @@ def offline_pairing(project, monkeypatch):
     stub = tools / "ssh"
     stub.write_text(
         """#!/usr/bin/env python3
-import json, sys
+import hashlib, json, shlex, subprocess, sys
 from pathlib import Path
 
 host, command = sys.argv[-2:]
 data = sys.stdin.read()
 worker = "/home/reviewer/.relay-worker/worker"
+if host == "spark-q4":
+    worker = str(Path.home() / ".relay-worker-qwen4/worker")
 with Path(__file__).with_name("calls").open("a") as log:
     print(json.dumps([host, data]), file=log)
 assert "StrictHostKeyChecking=yes" in sys.argv and "BatchMode=yes" in sys.argv
@@ -261,6 +264,13 @@ if host == "unreachable":
     raise SystemExit(1)
 if command == worker:
     print(json.dumps({"id": json.loads(data)["id"], "answer": "17"}))
+elif host == "spark-q4":
+    assert command.startswith("python3 -I -c ") and str(Path.home()) not in command
+    if data == worker:
+        print(hashlib.sha256(Path(worker).read_bytes()).hexdigest())
+    else:
+        # Run the exact remote bootstrap. Only the vLLM probe and inference are fakes.
+        subprocess.run(shlex.split(command), input=data, text=True, check=True)
 else:
     assert command.startswith("python3 -I -c ") and data in ("", worker)
     print("a" * 64 if data else worker)
@@ -304,6 +314,62 @@ def test_install_and_test_handoff_once_from_zipapp(project, offline_pairing):
     [sample] = [json.loads(data) for _, data in events if data.startswith("{")]
     assert set(sample) == {"id", "version", "brief"}
     assert "9" in sample["brief"] and "8" in sample["brief"] and "17" not in sample["brief"]
+
+
+def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing):
+    cmd, calls = offline_pairing
+    home = Path.home()
+    model = home / "weight's $HOME"
+    (model / "tokenizer-compat").mkdir(parents=True)
+    (model / "config.json").write_text("{}")
+    python = home / "test python"
+    python.write_text('#!/bin/sh\nset -eu\ntest "$1" = -IB\ntest "$2" = -c\necho 0.test\n')
+    python.chmod(0o700)
+    default = home / ".relay-worker/worker"
+    default.parent.mkdir()
+    default.write_text("keep existing worker")
+    (project / "local.txt").write_text("private project marker")
+    setup = (
+        *cmd,
+        "install",
+        "--pair",
+        "spark",
+        "--host",
+        "spark-q4",
+        "--setup-qwen4",
+        "--model",
+        model,
+        "--python",
+        python,
+    )
+    first = run(*setup)
+    assert first["worker"] == {"profile": "qwen4", "changed": True}
+    assert first["pairing"]["verified"] and "handoff" not in first
+    launcher = home / ".relay-worker-qwen4/worker"
+    original = launcher.read_bytes()
+    args = shlex.split(launcher.read_text().splitlines()[-1])
+    assert args[1] == str(python) and args[args.index("--model") + 1] == str(model.resolve())
+    assert "--qwen4" in args
+    events = [json.loads(line)[1] for line in calls.read_text().splitlines()]
+    [sent] = [json.loads(data) for data in events if data.startswith("{")]
+    assert set(sent) == {"files", "model", "python", "idle"}
+    names = ("install.py", "examples/qwen_worker.py", "examples/warm_worker.py")
+    assert sent["files"] == {name: (ROOT / name).read_text() for name in names}
+    assert "private project marker" not in calls.read_text()
+
+    again = run(*setup, "--test-handoff")
+    assert not again["worker"]["changed"] and again["handoff"]["answer_matches"]
+    assert again["pairing"]["fingerprint"] == first["pairing"]["fingerprint"]
+    assert run(*setup, "--test-handoff")["handoff"]["reused"]
+    run(*setup, "--idle-seconds", "25", fail=True)
+    assert launcher.read_bytes() == original and default.read_text() == "keep existing worker"
+    launcher.write_bytes(original + b"# changed\n")
+    before = len(calls.read_text().splitlines())
+    run(*setup, "--test-handoff", fail=True)
+    # On a fingerprint mismatch the retry stops before provisioning or sending a brief.
+    assert [json.loads(line)[1] for line in calls.read_text().splitlines()[before:]] == [
+        str(launcher)
+    ]
 
 
 def test_pair_only_never_calls_model_and_doctor_stays_offline(offline_pairing):

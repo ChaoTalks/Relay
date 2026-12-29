@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Set up Qwen4 on Spark from a Mac](INSTALL.md#set-up-qwen4-on-spark-from-your-mac) with `--pair spark --setup-qwen4`. The separate receiver leaves existing workers in place. Model inference requires a test or a separately approved task.
+- An automatic local checkpoint for a queued task now lets a fresh agent [find the matching reply](docs/dispatch.md) without receiving other reviews or asking for a task ID.
+
 - Relay now has its own [repository](https://github.com/ChaoTalks/Relay). Follow the [installation guide](INSTALL.md) to install it from a checkout and verify the CLI, MCP reader and local reply.
 - Apps with permission to save an existing, user-visible result can [pass it to Relay](local_mcp/README.md#reuse-a-finished-result) with `auto save --expect PIN --conclusion`. It can create a note or update one in the same conclusion format.
 - Enable [automatic handoff](INSTALL.md#automatic-handoff) for Codex or Claude Code with `auto on`. Project instructions ask the agent to check the current note and save meaningful progress before replying. Use `auto status` to check or `auto off` to disable it without deleting the note. Automatic updates to a synced note need separate permission.

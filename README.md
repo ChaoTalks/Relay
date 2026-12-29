@@ -12,7 +12,7 @@
   <kbd>Python 3.11+</kbd> &nbsp; <kbd>macOS · Linux</kbd> &nbsp; <kbd>MCP</kbd> &nbsp; <a href="LICENSE"><kbd>MIT</kbd></a>
 </p>
 <p align="center">
-  <a href="#quick-start">Quick start</a> · <a href="PRODUCT.md">How it works</a> · <a href="INSTALL.md">Install</a> · <a href="#connect-your-agents">Connect agents</a> · <a href="SECURITY.md">Security</a>
+  <a href="#use-cases">Use cases</a> · <a href="#quick-start">Quick start</a> · <a href="PRODUCT.md">How it works</a> · <a href="INSTALL.md">Install</a> · <a href="#connect-your-agents">Connect agents</a> · <a href="SECURITY.md">Security</a>
 </p>
 
 You fix a pagination bug with Codex. Tomorrow, you open the same project in Claude Code and ask one question.
@@ -21,25 +21,33 @@ You fix a pagination bug with Codex. Tomorrow, you open the same project in Clau
 
 With [automatic handoff](INSTALL.md#automatic-handoff) enabled for both agents, Claude Code can see that you already tested 49 and 51 rows, that a page holds 50 and that the cursor determines when to stop. It can go straight to the 100-row case.
 
-You can skip the save and resume prompts. Even if Codex only reviewed the code, it can record what it confirmed and how. The next agent sees those two fields and checks them against the project. The previous goal, constraints and suggested next step stay out of the automatic read.
+You can skip the save and resume prompts. The next agent reads the findings and evidence, checks them against the project and takes its instructions from you. Relay keeps the note on this computer by default. A cloud agent may send it to its provider.
 
-Relay never reads your chat history. The agent follows project instructions, so closing the session early can lose the latest update. With the Relay skill you can still say **“Save my place”** or **“Pick up where I left off.”**
+[Walk through the fix and the regression test →](PRODUCT.md)
 
-The note stays on this computer by default. A cloud agent can send the brief to its provider. To switch computers, [set up sync for this note](local_mcp/README.md#pair-once-and-keep-syncing-after-login), authorize automatic updates separately and bring the code with you.
+## Use cases
+
+- **Hand a task to a teammate’s agent.** You own the API. Your teammate owns the web app. Does the app still show *Next* when the last page is full? Send that question and the cursor rules through a [shared folder](docs/folder.md#connect-the-reviewing-agent). Your teammate opens their agent and asks it to check the frontend code and reply. Your watcher collects the answer as a separate review.
+- **Write code on a Mac and ask Qwen on a Spark for a second opinion.** Have Codex [queue an approved brief](docs/dispatch.md) for the paired worker. Qwen suggests a missing test. A new Codex session can read the original brief and reply together, then run the test on the Mac.
+- **Pick up on a laptop tomorrow.** [Sync one progress note](local_mcp/README.md#pair-once-and-keep-syncing-after-login) and separately allow automatic updates. Check out the same code with Git. Even a read-only investigation can leave a useful clue about which test to try next.
+
+Relay never reads your chat history. Automatic handoff depends on the agent following project instructions. Closing the session early can lose the latest update. With the Relay skill you can still say **“Save my place”** or **“Pick up where I left off.”**
 
 Building an agent app? If you already have a user-visible conclusion and permission to save it, [pass it directly to Relay](local_mcp/README.md#reuse-a-finished-result) without asking a model to summarize it again.
 
-[Walk through a pagination bug from fix to regression test →](PRODUCT.md)
-
 ## Quick start
 
-Choose either route on macOS or Linux with Python 3.11+.
+Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay).
 
 **Ask your coding agent.** Open the project where you want to use Relay and send Codex this request.
 
 > Clone https://github.com/ChaoTalks/Relay.git into a temporary directory, install Relay for Codex in this project, run the self-check and use Relay’s `auto on` to enable local handoff in `AGENTS.md`, leaving sync off.
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. Open a fresh session after installation and work as usual. Review the project instructions before committing. [Check the settings or turn off automatic handoff](INSTALL.md#automatic-handoff).
+
+**Mac and Spark?** If [SSH and Qwen4 are ready](INSTALL.md#set-up-qwen4-on-spark-from-your-mac), substitute your Spark paths and send Codex this instead.
+
+> Clone `git@github.com:ChaoTalks/Relay.git` in a temporary directory, install Relay for Codex here, enable local handoff in `AGENTS.md`, and set up and pair the Qwen4 worker on my verified SSH host `spark` using `/srv/Qwen4-35B-A3B-FP8` and `/srv/q4env/bin/python`, sending only the built-in test and leaving sync off.
 
 **Try the CLI in a temporary project.** Run `git clone https://github.com/ChaoTalks/Relay.git && cd Relay` in your terminal. If you already have the source, open the directory containing `install.py`. The check below runs offline using only the Python standard library. You can try it without a GPU or a model account.
 

@@ -17,6 +17,39 @@ from local_mcp.store import SPACE, Problem
 REGISTRY = "devices.json"
 LIMIT = 256 * 1024
 LOCATE = 'import os; print(os.path.expanduser("~/.relay-worker/worker"))'
+# Only this fixed program goes through the remote shell. Installer files, trusted
+# paths and the timeout are data on stdin. Never unpack a project or a workspace.
+SETUP_QWEN4 = r"""
+import json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+os.umask(0o077)
+request = json.load(sys.stdin)
+model = Path(request["model"])
+entry = Path.home() / ".relay-worker-qwen4" / "worker"
+if not (model / "config.json").is_file():
+    print("qwen4_model_missing")
+elif not (model / "tokenizer-compat").is_dir():
+    print("qwen4_tokenizer_missing")
+elif not os.access(request["python"], os.X_OK):
+    print("qwen4_python_missing")
+else:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        (base / "examples").mkdir()
+        for name in ("install.py", "examples/qwen_worker.py", "examples/warm_worker.py"):
+            (base / name).write_bytes(request["files"][name].encode("utf-8"))
+        proc = subprocess.run([
+            sys.executable, "-IB", str(base / "install.py"), "worker", "--qwen4",
+            "--model", str(model), "--python", request["python"],
+            "--idle-seconds", str(request["idle"]),
+        ], capture_output=True, stdin=subprocess.DEVNULL, timeout=25)
+        if proc.returncode:
+            print("qwen4_setup_failed")
+        else:
+            changed = json.loads(proc.stdout)["changed"]
+            print("created" if changed else "unchanged", entry)
+"""
 # This program is identical for every device. The executable path travels on stdin.
 # Inspect adjacent examples as data. Never import or execute the worker to identify it.
 INSPECT = r"""
@@ -96,7 +129,7 @@ def _name(value):
     return value
 
 
-def _command(record, *, locate=False):
+def _command(record, *, script=INSPECT):
     argv = remote._command(SimpleNamespace(**record))
     return [
         argv[0],
@@ -107,7 +140,7 @@ def _command(record, *, locate=False):
         "-o",
         "PermitLocalCommand=no",
         *argv[1:-1],
-        "python3 -I -c " + shlex.quote(LOCATE if locate else INSPECT),
+        "python3 -I -c " + shlex.quote(script),
     ]
 
 
@@ -121,7 +154,7 @@ def _settings(opts, before):
     if before and any(record[k] != before[k] for k in record):
         raise Problem("device_name_conflict")
     if record["worker"] is None:
-        argv = _command({**record, "worker": "/.relay-worker/worker"}, locate=True)
+        argv = _command({**record, "worker": "/.relay-worker/worker"}, script=LOCATE)
         raw = remote._request(argv, b"", min(20, record["timeout"]))
         if not isinstance(raw, bytes) or not re.fullmatch(
             rb"/(?:[A-Za-z0-9_.-]+/)*\.relay-worker/worker\n", raw
@@ -129,6 +162,42 @@ def _settings(opts, before):
             raise Problem("invalid_device_response")
         record["worker"] = raw[:-1].decode("ascii")
     return record
+
+
+def setup_qwen4(root, name, host, model, python, idle, files):
+    """Provision only the dedicated adapter. The normal pairing path pins it afterwards."""
+    _name(name)
+    before = _all(root).get(name)
+    suffix = "/.relay-worker-qwen4/worker"
+    if before and (before["host"] != host or not before["worker"].endswith(suffix)):
+        raise Problem("device_name_conflict")
+    if before:
+        # A missing or changed pinned receiver requires investigation, never repair it.
+        get(root, name)
+    argv = _command({"host": host, "worker": suffix, "timeout": 45}, script=SETUP_QWEN4)
+    payload = {
+        "files": {
+            k: files[k].decode("utf-8")
+            for k in ("install.py", "examples/qwen_worker.py", "examples/warm_worker.py")
+        },
+        "model": model,
+        "python": python,
+        "idle": idle,
+    }
+    raw = remote._request(argv, json.dumps(payload).encode(), 45)
+    if raw in (
+        b"qwen4_model_missing\n",
+        b"qwen4_tokenizer_missing\n",
+        b"qwen4_python_missing\n",
+        b"qwen4_setup_failed\n",
+    ):
+        raise Problem(raw.decode().strip())
+    match = re.fullmatch(
+        rb"(created|unchanged) (/(?:[A-Za-z0-9_.-]+/)*\.relay-worker-qwen4/worker)\n", raw
+    )
+    if not match or {b".", b".."} & set(match[2].split(b"/")):
+        raise Problem("invalid_device_response")
+    return match[2].decode("ascii"), match[1] == b"created"
 
 
 def _fingerprint(record):

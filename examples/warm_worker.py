@@ -67,13 +67,15 @@ def private_directory(path):
     return path.resolve(strict=True)
 
 
-def address(directory, model, idle, *, regression_json=False):
+def address(directory, model, idle, *, regression_json=False, qwen4=False):
     # Do not connect a new deployment to a process with a different model or code.
     tag = hashlib.sha256()
     for part in (str(model), str(idle), sys.executable):
         tag.update(part.encode() + b"\0")
     if regression_json:
         tag.update(b"regression-json\0")
+    if qwen4:
+        tag.update(b"qwen4\0")
     for path in (Path(__file__), Path(__file__).with_name("qwen_worker.py")):
         tag.update(path.read_bytes())
     return directory / (tag.hexdigest()[:16] + ".sock")
@@ -105,7 +107,7 @@ def serve(listener, path, load, idle):
                 path.unlink()
 
 
-def start(path, model, idle, *, regression_json=False):
+def start(path, model, idle, *, regression_json=False, qwen4=False):
     # Caller holds the per-directory startup lock. Bind before spawning so the
     # first brief can queue while the child imports the offline model runtime.
     if path.exists():
@@ -130,6 +132,7 @@ def start(path, model, idle, *, regression_json=False):
                 "--listener",
                 str(listener.fileno()),
                 *(["--regression-json"] if regression_json else []),
+                *(["--qwen4"] if qwen4 else []),
             ],
             pass_fds=(listener.fileno(),),
             stdin=subprocess.DEVNULL,
@@ -139,8 +142,8 @@ def start(path, model, idle, *, regression_json=False):
         )
 
 
-def submit(directory, model, idle, item, *, regression_json=False):
-    path = address(directory, model, idle, regression_json=regression_json)
+def submit(directory, model, idle, item, *, regression_json=False, qwen4=False):
+    path = address(directory, model, idle, regression_json=regression_json, qwen4=qwen4)
     lock = os.open(
         directory / "start.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600
     )
@@ -154,7 +157,7 @@ def submit(directory, model, idle, item, *, regression_json=False):
             try:
                 client.connect(str(path))
             except (FileNotFoundError, ConnectionRefusedError):
-                start(path, model, idle, regression_json=regression_json)
+                start(path, model, idle, regression_json=regression_json, qwen4=qwen4)
                 client.connect(str(path))
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
@@ -174,31 +177,36 @@ def main():
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--idle-seconds", type=int, default=90)
-    parser.add_argument("--regression-json", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--regression-json", action="store_true")
+    mode.add_argument("--qwen4", action="store_true", help="Spark FP8 review with tokenizer-compat")
     parser.add_argument("--listener", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
     directory = private_directory(args.state_dir)
     model = args.model.resolve(strict=True)
     if not model.is_dir() or not 1 <= args.idle_seconds <= 600:
         parser.error("Supply a local model directory and idle timeout of 1–600 seconds")
+    profile = {}
+    if args.qwen4:
+        if not (model / "tokenizer-compat").is_dir():
+            parser.error("Qwen4 requires a local tokenizer-compat directory")
+        profile["qwen4"] = True
+    if args.regression_json:
+        profile["regression_json"] = True
     if args.listener is not None:
         signal.alarm(1800)
-        path = address(directory, model, args.idle_seconds, regression_json=args.regression_json)
+        path = address(directory, model, args.idle_seconds, **profile)
         with socket.socket(fileno=args.listener) as listener:
             if listener.getsockname() != str(path):
                 raise ValueError("Listener mismatch")
 
             def load():
-                if args.regression_json:
-                    return load_generator(model, regression_json=True)
-                return load_generator(model)
+                return load_generator(model, **profile)
 
             serve(listener, path, load, args.idle_seconds)
         return
     item = read_offer(sys.stdin.buffer)
-    sys.stdout.buffer.write(
-        submit(directory, model, args.idle_seconds, item, regression_json=args.regression_json)
-    )
+    sys.stdout.buffer.write(submit(directory, model, args.idle_seconds, item, **profile))
 
 
 if __name__ == "__main__":

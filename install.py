@@ -407,6 +407,8 @@ def worker(opts):
     model = opts.model.resolve(strict=True)
     if not model.is_dir() or not (model / "config.json").is_file():
         raise ValueError("Expected local model weights and config.json")
+    if opts.qwen4 and not (model / "tokenizer-compat").is_dir():
+        raise ValueError("Qwen4 requires tokenizer-compat in the model directory")
     if not 1 <= opts.idle_seconds <= 600:
         raise ValueError("Choose an idle timeout of 1 to 600 seconds")
     python = str(opts.python)
@@ -425,6 +427,8 @@ def worker(opts):
     if probe.returncode or not probe.stdout.strip():
         raise ValueError("Provide a trusted Python 3.11+ environment with vLLM already installed")
     target = Path.home() / (".relay-worker-json" if opts.regression_json else ".relay-worker")
+    if opts.qwen4:
+        target = Path.home() / ".relay-worker-qwen4"
     src = sources(("examples/warm_worker.py", "examples/qwen_worker.py"))
     data = {Path(name).name: value for name, value in src.items()}
     cmd = shlex.join(
@@ -439,6 +443,7 @@ def worker(opts):
             "--idle-seconds",
             str(opts.idle_seconds),
             *(["--regression-json"] if opts.regression_json else []),
+            *(["--qwen4"] if opts.qwen4 else []),
         ]
     )
     data["worker"] = ("#!/bin/sh\nset -eu\numask 077\nexec " + cmd + "\n").encode()
@@ -484,6 +489,30 @@ def pair_worker(root, opts, result):
         result.update(ok=False, error="skill_permission_required", network=False)
         return
     cmd = [str(root / PROGRAM / "relay"), "device", "add"]
+    if opts.setup_qwen4:
+        # Load the just-verified runtime, including when installing from a zipapp.
+        sys.path.insert(0, str(root / PROGRAM))
+        try:
+            from local_mcp import devices
+            from local_mcp.store import Problem
+        finally:
+            sys.path.pop(0)
+        try:
+            result["network"] = True
+            path, changed = devices.setup_qwen4(
+                root,
+                opts.pair,
+                opts.host or opts.pair,
+                str(opts.model),
+                str(opts.python),
+                opts.idle_seconds,
+                sources(("install.py", "examples/warm_worker.py", "examples/qwen_worker.py")),
+            )
+        except Problem as exc:
+            result.update(ok=False, error=str(exc))
+            return
+        result["worker"] = {"profile": "qwen4", "changed": changed}
+        cmd.append("--worker=" + path)
     if opts.host is not None:
         cmd.append("--host=" + opts.host)
     if opts.test_handoff:
@@ -532,9 +561,16 @@ def main():
         "--client", choices=CLIENTS, default="claude" if os.environ.get("CLAUDECODE") else "codex"
     )
     parser.add_argument("--model", type=Path)
-    parser.add_argument("--python", type=Path, default=Path(sys.executable))
+    parser.add_argument("--python", type=Path)
     parser.add_argument("--idle-seconds", type=int, default=90)
-    parser.add_argument(
+    profile = parser.add_mutually_exclusive_group()
+    profile.add_argument(
+        "--setup-qwen4",
+        action="store_true",
+        help="With --pair, install the dedicated Spark worker using remote --model and --python paths",
+    )
+    profile.add_argument("--qwen4", action="store_true", help="Install a local Qwen4 worker")
+    profile.add_argument(
         "--regression-json", action="store_true", help="Install a separate JSON test-data worker"
     )
     opts = parser.parse_args()
@@ -544,8 +580,19 @@ def main():
         parser.error("--host and --test-handoff require --pair")
     if opts.host == "":
         parser.error("--host requires a nonempty SSH destination")
-    if opts.regression_json and opts.action != "worker":
-        parser.error("--regression-json requires the worker action")
+    if (opts.regression_json or opts.qwen4) and opts.action != "worker":
+        parser.error("--regression-json and --qwen4 require the worker action")
+    if opts.setup_qwen4:
+        if not opts.pair or not all(p and p.is_absolute() for p in (opts.model, opts.python)):
+            parser.error(
+                "--setup-qwen4 requires --pair and absolute remote --model and --python paths"
+            )
+        if not 1 <= opts.idle_seconds <= 600:
+            parser.error("--idle-seconds must be between 1 and 600")
+    elif opts.action == "worker":
+        opts.python = opts.python or Path(sys.executable)
+    elif opts.model or opts.python:
+        parser.error("--model and --python require worker or --setup-qwen4")
     os.umask(0o077)
     try:
         if sys.platform not in ("darwin", "linux") or sys.version_info < (3, 11):

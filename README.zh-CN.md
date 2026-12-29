@@ -12,7 +12,7 @@
   <kbd>Python 3.11+</kbd> &nbsp; <kbd>macOS · Linux</kbd> &nbsp; <kbd>MCP</kbd> &nbsp; <a href="LICENSE"><kbd>MIT</kbd></a>
 </p>
 <p align="center">
-  <a href="#快速开始">快速开始</a> · <a href="PRODUCT.zh-CN.md">产品介绍</a> · <a href="INSTALL.zh-CN.md">安装指南</a> · <a href="#连接你的助手">连接助手</a> · <a href="#安全与隐私">安全与隐私</a>
+  <a href="#使用场景">使用场景</a> · <a href="#快速开始">快速开始</a> · <a href="PRODUCT.zh-CN.md">产品介绍</a> · <a href="INSTALL.zh-CN.md">安装指南</a> · <a href="#连接你的助手">连接助手</a> · <a href="#安全与隐私">安全与隐私</a>
 </p>
 
 今天用 Codex 修了分页导出。明天换 Claude Code 打开同一个项目，直接问一句。
@@ -21,25 +21,33 @@
 
 给两个助手都[开启自动交接](INSTALL.zh-CN.md#自动交接)后，Claude Code 就能看到上次的进度。每页 50 条，49 条和 51 条都测过了，是否还有下一页得看游标。它可以直接去查 100 条的情况。
 
-你不用提醒助手保存或读取。哪怕 Codex 只是看了代码，没改文件，也可以记下查到了什么、依据是什么。下一个助手只拿这两项去核对，不会自动读入上一轮的目标、限制和后续安排。
+进度默认存在本机，不用每次都提醒助手保存和读取。新会话只会自动读入上次的发现和依据，再按你这次的要求核对代码。用云端助手时，模型服务商也可能收到这份记录。
+
+[看完整示例，给分页导出补一条回归测试 →](PRODUCT.zh-CN.md)
+
+## 使用场景
+
+- **把任务交给同事的助手。** 你写接口，同事做前端。想知道最后一页刚好填满时，页面上还会不会显示“下一页”？把问题和游标规则发到[共享文件夹](docs/folder.zh-CN.md#让接收方的助手读到简报)。同事打开助手，让它查一下前端代码再回复。你这边启动收件后，Relay 会把答复作为一条新任务放进收件箱。
+- **在 Mac 上写代码，请 Spark 上的 Qwen 帮忙找漏测的情况。** 确认简报可以分享后，让 Codex [发给配对好的 Spark](docs/dispatch.zh-CN.md)。等 Qwen 提出建议，新开的 Codex 会话也能一起查到原问题和答复，在 Mac 上跑测试。
+- **明天换笔记本接着做。** 给[这份进度记录设好同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，再单独允许助手自动更新它。代码用 Git 切到同一版。哪怕今天只排查了问题，一行代码也没改，明天的助手也能知道哪些情况已经查过了。
 
 Relay 不翻聊天记录。自动交接靠助手照着项目说明做，中途关掉窗口，这轮进度可能还没写下来。装了项目技能，也可以说 **“先记到这儿”** 或 **“接着上次做”**。
 
-进度默认存在本机。用云端助手时，模型服务商也可能收到这份简报。换电脑前，先给这份记录[设好同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，再单独允许助手自动更新它。项目代码要另外带过去。
-
 如果你在开发助手应用，手里已经有一条给用户看的结论，征得同意后就能[直接交给 Relay 保存](local_mcp/README.zh-CN.md#复用一条现成的结论)，不用再请模型总结一遍。
-
-[看一个实际例子，怎么给分页导出补一条测试 →](PRODUCT.zh-CN.md)
 
 ## 快速开始
 
-准备一台装有 Python 3.11 或更高版本的 Mac 或 Linux 电脑。下面两种方式任选一种。
+准备一台装有 Python 3.11 或更高版本的 Mac 或 Linux 电脑，确认你能访问 [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay)。
 
 **直接让助手安装。** 在你要用 Relay 的项目里打开 Codex，发这句话就行。
 
 > 请把 https://github.com/ChaoTalks/Relay.git 克隆到临时目录，给当前项目安装 Relay 和 Codex 技能，自检通过后用 Relay 的 `auto on` 开启本机自动交接，允许更新 `AGENTS.md`，先别开同步。
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。装好后新开一个会话，像平常一样提需求。提交前看一眼项目说明的改动。[查看设置或关闭自动交接](INSTALL.zh-CN.md#自动交接)
+
+**想把 Mac 和 Spark 一起配好？** 如果 [SSH 和 Qwen4 都准备好了](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)，把下面两条路径换成 Spark 上的实际路径，改发这一句。
+
+> 请把 `git@github.com:ChaoTalks/Relay.git` 克隆到临时目录，在当前项目给 Codex 装好 Relay，更新 `AGENTS.md` 开启本机自动交接，再用已核验的 SSH 主机 `spark` 上的 `/srv/Qwen4-35B-A3B-FP8` 和 `/srv/q4env/bin/python` 安装并配对 Qwen4 接收端，只试发内置测试题，别开同步。
 
 **先在临时项目里试试。** 在终端运行 `git clone https://github.com/ChaoTalks/Relay.git && cd Relay`。已有源码就直接进入放着 `install.py` 的目录。接下来的自检可以离线运行，只用 Python 标准库，不需要 GPU 或模型账号。
 

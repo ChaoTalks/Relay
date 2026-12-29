@@ -14,6 +14,8 @@ Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。如果已下载源码，直接告诉助手 `install.py` 的位置，跳过克隆。[自动交接](#自动交接)由你选择，只装技能不会开启它。
 
+两台机器一起装，先看看 [Spark 上要准备什么](#在-mac-上为-spark-配好-qwen4)，然后把[首页里给 Mac 和 Spark 配对的那句话](README.zh-CN.md#快速开始)发给 Codex。
+
 ## 安装到当前项目
 
 1. 在存放源码的目录运行 `git clone https://github.com/ChaoTalks/Relay.git`。已有可信的源码或自己打包的 `Relay.pyz` 就跳过这一步。
@@ -91,6 +93,26 @@ Relay 会在 `AGENTS.md`（Codex）或 `CLAUDE.md`（Claude Code）末尾加一�
 ```sh
 .agent-space/relay/relay auto off
 ```
+
+## 在 Mac 上为 Spark 配好 Qwen4
+
+在 **Mac 上**跑一次安装命令就行。两台机器的 `python3` 都要是 3.11 或更高版本。先[核对 SSH 主机密钥，确认不用手动输密码就能登录](docs/devices.zh-CN.md#回到-mac确认连接并配对)。如果平常用 `USER@HOST` 登录，没有设 `spark` 这个别名，在命令末尾加上 `--host USER@HOST`。`spark` 仍然是项目里给这台设备起的名字。
+
+Spark 上要有 Qwen4 FP8 权重，权重目录里要有 `config.json` 和 `tokenizer-compat/`，还要有可信的 Python 3.11+ 环境，里面装好了兼容的 vLLM。Relay 不会下载模型或依赖。下方的安装脚本在 Mac 上，`--model` 和 `--python` 两个参数都填 **Spark 上的绝对路径**。
+
+在 Mac 的项目根目录运行下面这条命令。它会加载模型，试发一道 9 加 8。只想装好并配对，先不跑推理，就去掉 `--test-handoff`。
+
+```sh
+python3 -IB /path/to/Relay/install.py install --project . --client codex \
+  --pair spark --setup-qwen4 --model /srv/Qwen4-35B-A3B-FP8 \
+  --python /srv/q4env/bin/python --test-handoff
+```
+
+`--setup-qwen4` 只通过 SSH 发送安装器、两个接收脚本和安装参数。新程序装在 Spark 的 `~/.relay-worker-qwen4/`，和默认接收端分开。已有的安装内容如果不一致，Relay 会停下来，不会覆盖。它也不会改 SSH 配置、开启进度同步或发送项目内容。接收端默认空闲 90 秒后退出，安装时可用 `--idle-seconds` 改成 1 到 600 秒。
+
+看到 `pairing.verified: true` 就配对好了。试发过题目的话，再[检查回件](#试发一道算术题)。如果允许 Codex 更新 `AGENTS.md`，可以用 `.agent-space/relay/relay auto on` 开启[本机自动交接](#自动交接)，再用 `.agent-space/relay/relay auto status` 查看设置。新开一个会话就能用。[发真实任务](docs/dispatch.zh-CN.md)需要另外授权。
+
+更想自己在 Spark 上装？给下面的 `worker` 命令加上 `--qwen4`。回到 Mac [指定接收程序配对](docs/devices.zh-CN.md#项目里的名字可以和-ssh-别名不同)时，填 `~/.relay-worker-qwen4/worker` 的完整路径，记得把 `~` 换成 Spark 上该用户的主目录。
 
 ## 可选的 SSH 接收端
 

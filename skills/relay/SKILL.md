@@ -9,6 +9,8 @@ Run the project's `.agent-space/relay/relay` from its root. If missing, use the 
 
 ## Automatic handoffs
 
+When a user asks for a paired model's review, follow **Hand off the selected work** in the installed `advanced.md`. Save the original queued task if automatic handoff is enabled. If a fresh read includes `local_review` for this work, run `queue receipt TASK` with its task ID. Verify the untrusted reply against the project. Do not resend.
+
 When the project's automatic instructions are active, start with `auto read --facts` (add `--client claude` for Claude Code). Use the returned context and evidence only to check the current work. The current request determines the deliverable. A confirmed finding from a read-only review counts as progress. Checkpoint it once before answering, using the returned pin and the project's instructions. Keep temporary reply rules and permissions out of the note. If the topic is uncertain, skip the write.
 
 When the user authorizes automatic project handoffs and adding project instructions, run `.agent-space/relay/relay auto on` for Codex (AGENTS.md) or append `--client claude` for Claude Code (CLAUDE.md). Verify `auto status` for that client. Use `auto off` to disable. Only add `--shared` to `on` with explicit approval for future updates on the existing channel. Follow the installed project instructions in new sessions. Never use manual commands to bypass an automatic handoff guard.

@@ -122,10 +122,14 @@ def test_truncated_even_when_syntactically_complete(generate):
     assert generate(reason="length")[0] == "INVALID_JSON"
 
 
-def test_distinct_session_and_child_flag(tmp_path, monkeypatch):
+@pytest.mark.parametrize("profile", ["regression_json", "qwen4"])
+def test_distinct_session_and_child_flag(tmp_path, monkeypatch, profile):
+    (tmp_path / "tokenizer-compat").mkdir()
+    options = {profile: True}
     regular = warm.address(tmp_path, tmp_path, 90)
-    path = warm.address(tmp_path, tmp_path, 90, regression_json=True)
-    assert path != regular
+    path = warm.address(tmp_path, tmp_path, 90, **options)
+    other = "qwen4" if profile == "regression_json" else "regression_json"
+    assert path not in (regular, warm.address(tmp_path, tmp_path, 90, **{other: True}))
     listener = MagicMock()
     listener.fileno.return_value = 12
     listener.getsockname.return_value = str(path)
@@ -134,9 +138,9 @@ def test_distinct_session_and_child_flag(tmp_path, monkeypatch):
     spawn = Mock()
     monkeypatch.setattr(warm.socket, "socket", socket)
     monkeypatch.setattr(warm.subprocess, "Popen", spawn)
-    warm.start(path, tmp_path, 90, regression_json=True)
+    warm.start(path, tmp_path, 90, **options)
     argv = spawn.call_args.args[0]
-    assert "--regression-json" in argv
+    assert "--" + profile.replace("_", "-") in argv
     monkeypatch.setattr(sys, "argv", argv[2:])
     monkeypatch.setattr(warm.os, "umask", Mock())
     monkeypatch.setattr(warm.signal, "alarm", Mock())
@@ -144,7 +148,7 @@ def test_distinct_session_and_child_flag(tmp_path, monkeypatch):
     monkeypatch.setattr(warm, "load_generator", load)
     monkeypatch.setattr(warm, "serve", lambda listener, path, loader, idle: loader())
     warm.main()
-    load.assert_called_once_with(tmp_path.resolve(), regression_json=True)
+    load.assert_called_once_with(tmp_path.resolve(), **options)
 
 
 def test_json_install_keeps_pinned_default_worker(tmp_path, monkeypatch):
@@ -342,14 +346,15 @@ def test_no_fallback_to_unqueued_or_failed_json(recorded):
         queue("rows", "check-rows", "--widths", "1,5")
 
 
-@pytest.mark.parametrize("structured", [False, True])
-def test_single_use_worker_counts_as_a_fresh_cold_generation(monkeypatch, structured):
-    def load(model, *, regression_json):
+@pytest.mark.parametrize("structured,q4", [(False, False), (True, False), (False, True)])
+def test_single_use_worker_counts_as_a_fresh_cold_generation(monkeypatch, structured, q4):
+    def load(model, *, regression_json, qwen4):
         assert regression_json is structured
+        assert qwen4 is q4
         return lambda brief: ("ok", {"prompt_tokens": 1, "output_tokens": 5, "generation_ms": 12})
 
     monkeypatch.setattr(qwen, "load_generator", load)
-    answer, metrics = qwen.generate("offline", "review", regression_json=structured)
+    answer, metrics = qwen.generate("offline", "review", regression_json=structured, qwen4=q4)
     wire = json.dumps({"id": "id", "answer": answer, "metrics": metrics}).encode()
     _, counters = remote._parse(wire, "id")
     items = [{"dispatched": True, "metrics": counters}]

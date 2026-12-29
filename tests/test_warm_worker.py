@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
@@ -17,7 +18,66 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from examples import qwen_worker as qwen
 from examples.warm_worker import Session
+
+
+@pytest.mark.parametrize("qwen4", [False, True])
+def test_offline_review_config_and_prompt(tmp_path, monkeypatch, qwen4):
+    tokenizer = tmp_path / "tokenizer-compat"
+    tokenizer.mkdir()
+    env = {"PATH": "/bin", "VLLM_ENABLE_V1_MULTIPROCESSING": "0"}
+    monkeypatch.setattr(qwen.os, "environ", env)
+    llm = Mock()
+    sample = SimpleNamespace(text="ok", finish_reason="stop", token_ids=[1])
+    llm.return_value.generate.return_value = [
+        SimpleNamespace(prompt_token_ids=[2, 3], outputs=[sample])
+    ]
+    monkeypatch.setitem(
+        sys.modules, "vllm", SimpleNamespace(LLM=llm, SamplingParams=SimpleNamespace)
+    )
+    review = qwen.load_generator(tmp_path, **({"qwen4": True} if qwen4 else {}))
+    assert review("brief")[0] == "ok"
+    assert env["HF_HUB_OFFLINE"] == env["TRANSFORMERS_OFFLINE"] == "1"
+    config = llm.call_args.kwargs
+    template = llm.return_value.get_tokenizer.return_value.apply_chat_template.call_args
+    assert not template.kwargs["enable_thinking"]
+    messages = template.args[0]
+    assert "独立复核员" in messages[0]["content"] and messages[-1]["content"].endswith("brief")
+    assert ("只回复一个整数" in messages[0]["content"]) is qwen4
+    if qwen4:
+        assert env["VLLM_ENABLE_V1_MULTIPROCESSING"] == "1"
+        assert config["tokenizer"] == str(tokenizer) and config["tokenizer_mode"] == "hf"
+        assert config["kv_cache_dtype"] == "nvfp4"
+        assert config["attention_config"] == {"indexer_kv_dtype": "fp8"}
+        assert config["gpu_memory_utilization"] == 0.75
+        assert "num_gpu_blocks_override" not in config
+        assert [m["role"] for m in messages] == ["user"]
+    else:
+        assert env["VLLM_ENABLE_V1_MULTIPROCESSING"] == "0"
+        assert config["gpu_memory_utilization"] == 0.60 and config["num_gpu_blocks_override"] == 256
+        assert "tokenizer" not in config and "kv_cache_dtype" not in config
+        assert [m["role"] for m in messages] == ["system", "user"]
+
+
+def test_missing_tokenizer_or_incompatible_modes_fail_before_loading(tmp_path):
+    with pytest.raises(ValueError, match="tokenizer-compat"):
+        qwen.load_generator(tmp_path, qwen4=True)
+    with pytest.raises(ValueError, match="review only"):
+        qwen.load_generator(tmp_path, qwen4=True, regression_json=True)
+    for script in ("qwen_worker.py", "warm_worker.py"):
+        cmd = [sys.executable, "-IB", ROOT / "examples" / script, "--model", tmp_path]
+        if script == "warm_worker.py":
+            cmd.extend(["--state-dir", tmp_path])
+        proc = subprocess.run(
+            [*cmd, "--qwen4", "--regression-json"],
+            check=False,
+            capture_output=True,
+            input=b"",
+            timeout=10,
+        )
+        assert proc.returncode == 2 and not proc.stdout
+        assert b"--regression-json" in proc.stderr and b"--qwen4" in proc.stderr
 
 
 def offer(number=1, *, version=1, brief="两台机器各自完成了什么？"):

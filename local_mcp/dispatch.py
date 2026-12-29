@@ -262,42 +262,47 @@ def _read_reply(root, task, *, sample=None, for_rows=False):
         raise Problem("not_queued")
     with closing(Board(root, "relay-queue", read_only=True)) as b, b.db:
         b.db.execute("BEGIN")
-        if not b.db.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='relay_jobs'"
-        ).fetchone():
-            raise Problem("not_queued")
-        row = _get(b, task)
-        if row is None:
-            raise Problem("not_queued")
-        if sample is not None:
-            _check_sample(b, row, *sample)
-        pending = row["status"] in ("queued", "running", "uncertain") and row["review"] is None
-        if row["intent"] == "private" or (
-            not pending and (row["status"] not in ("checked", "review") or not row["review"])
+        return _reply_in_snapshot(b, task, sample=sample, for_rows=for_rows)
+
+
+def _reply_in_snapshot(b, task, *, sample=None, for_rows=False):
+    """Validate inside the caller's read transaction, including during automatic handoff."""
+    if not b.db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='relay_jobs'"
+    ).fetchone():
+        raise Problem("not_queued")
+    row = _get(b, task)
+    if row is None:
+        raise Problem("not_queued")
+    if sample is not None:
+        _check_sample(b, row, *sample)
+    pending = row["status"] in ("queued", "running", "uncertain") and row["review"] is None
+    if row["intent"] == "private" or (
+        not pending and (row["status"] not in ("checked", "review") or not row["review"])
+    ):
+        raise Problem("review_not_available")
+    if devices.get(b.root, row["device"], verify=False)["fingerprint"] != row["fingerprint"]:
+        raise Problem("device_binding_changed")
+    try:
+        link, view = exchange._current(b, task, row["offer"])
+        if (
+            link["version"] != row["version"]
+            or not link["review"]
+            or (not pending and link["review"] != row["review"])
         ):
             raise Problem("review_not_available")
-        if devices.get(root, row["device"], verify=False)["fingerprint"] != row["fingerprint"]:
-            raise Problem("device_binding_changed")
-        try:
-            link, view = exchange._current(b, task, row["offer"])
-            if (
-                link["version"] != row["version"]
-                or not link["review"]
-                or (not pending and link["review"] != row["review"])
-            ):
-                raise Problem("review_not_available")
-            answer = _answer(b, link)
-        except Problem as exc:
-            if for_rows:
-                raise Problem("review_not_available") from exc
-            raise
-        state, reason = _outcome(row, link)
-        if pending:
-            # A peer can commit its reply before a queue runner records the result.
-            row = dict(row) | {"status": state, "review": link["review"], "reason": reason}
-        elif row["status"] != state:
-            raise Problem("review_not_available")
-        return row, link, view, answer
+        answer = _answer(b, link)
+    except Problem as exc:
+        if for_rows:
+            raise Problem("review_not_available") from exc
+        raise
+    state, reason = _outcome(row, link)
+    if pending:
+        # A peer can commit its reply before a queue runner records the result.
+        row = dict(row) | {"status": state, "review": link["review"], "reason": reason}
+    elif row["status"] != state:
+        raise Problem("review_not_available")
+    return row, link, view, answer
 
 
 def _receipt(root, opts):

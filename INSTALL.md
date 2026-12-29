@@ -14,6 +14,8 @@ Open your target project in a coding agent that can run local commands and send 
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. If you already have a checkout, give your agent the path to `install.py` and skip the clone. [Automatic handoff](#automatic-handoff) is optional. Installing the skill alone leaves it off.
 
+To install on both machines, use the [Mac and Spark request](README.md#quick-start) after checking [what the Spark needs](#set-up-qwen4-on-spark-from-your-mac).
+
 ## Install in one project
 
 1. Run `git clone https://github.com/ChaoTalks/Relay.git` where you keep your source checkouts. Skip this if you already have the trusted source or a locally built `Relay.pyz`.
@@ -90,6 +92,26 @@ To turn automatic handoff off for Codex, run the following. The saved note remai
 ```sh
 .agent-space/relay/relay auto off
 ```
+
+## Set up Qwen4 on Spark from your Mac
+
+Run the installer **on your Mac**. Both machines need `python3` 3.11+. First [verify the SSH host key and noninteractive login](docs/devices.md#check-the-connection-and-pair-from-your-mac). If you connect as `USER@HOST` instead of using the alias `spark`, add `--host USER@HOST` and keep `spark` as the device name in this project.
+
+On the Spark, you need local Qwen4 FP8 weights with `config.json` and a `tokenizer-compat/` directory, plus a trusted Python 3.11+ environment with compatible vLLM. Relay downloads neither weights nor dependencies. Use absolute **Spark** paths for `--model` and `--python`. The installer path is on the Mac.
+
+From your project root, run the following if you want to load the model and send the built-in 9 + 8 test. Omit `--test-handoff` to install and pair without running inference.
+
+```sh
+python3 -IB /path/to/Relay/install.py install --project . --client codex \
+  --pair spark --setup-qwen4 --model /srv/Qwen4-35B-A3B-FP8 \
+  --python /srv/q4env/bin/python --test-handoff
+```
+
+`--setup-qwen4` sends the installer, two worker scripts and their settings over SSH. It installs in `~/.relay-worker-qwen4/` on the Spark, separate from the default worker. Relay won't overwrite a different installation, change SSH settings, sync notes or send project data. The worker exits after 90 idle seconds by default. Use `--idle-seconds` with a value from 1 to 600 to choose another interval at installation.
+
+Look for `pairing.verified: true` and, if requested, [check the test reply](#test-a-paired-worker). To enable [local handoff](#automatic-handoff) for Codex, allow the edit to `AGENTS.md` and run `.agent-space/relay/relay auto on`, then `.agent-space/relay/relay auto status`. Open a new session. [Sending a real task](docs/dispatch.md) requires separate approval.
+
+Prefer to install on the Spark yourself? Add `--qwen4` to the `worker` command below. When [pairing a custom path](docs/devices.md#use-a-different-name-or-worker-path), pass the full path to `~/.relay-worker-qwen4/worker` on the Spark, expanding `~` to the remote home directory.
 
 ## Optional SSH worker
 

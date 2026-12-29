@@ -227,6 +227,13 @@ def encode(packet):
 
 
 def _clear_anchor(db, name):
+    if (
+        name == CURRENT
+        and db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='automatic_review'"
+        ).fetchone()
+    ):
+        db.execute("DELETE FROM automatic_review")
     if db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_anchors'"
     ).fetchone():
@@ -323,8 +330,11 @@ def pause(root, opts, *, automatic=False):
             memory_action="save", name=CURRENT, task=opts.task, expect=opts.expect
         )
         result = _apply(board, save, brief=brief)
-        if automatic and result["changed"] and not shared:
-            automatic_handoff.keep_local(db, result["revision"])
+        if automatic and not shared:
+            if result["changed"]:
+                automatic_handoff.keep_local(db, result["revision"])
+            if opts.task:
+                automatic_handoff.pin_review(board, result["revision"], opts.task)
         return result
 
 

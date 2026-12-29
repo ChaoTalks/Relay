@@ -49,6 +49,8 @@ JSON
 
 换个会话，想把题目和原答放在一起看，在项目根目录运行 `.agent-space/relay/relay queue receipt count-review`。用的是[安装时自带的试题](../INSTALL.zh-CN.md#试发一道算术题)？改用 `.agent-space/relay/relay queue receipt --test-device spark`，不用记任务编号。
 
+开了[本机自动交接](../INSTALL.zh-CN.md#自动交接)，任务编号也可以交给助手记。助手用 `auto save --expect PIN --task TASK` 保存已经进队的原任务后，Relay 就把这次发出的简报和进度关联起来。收到有效回复后，新会话运行 `auto read --facts`，会拿到 `local_review.task`、任务版本和回件编号。就算别的任务后来也有了回复，助手仍然能查到这一条。关联只留在发件机，回复原文不会写进进度。普通对话摘要和已开启同步的进度都不会附上这个关联。
+
 这个命令只读本机记录，不连 SSH。返回的 `brief` 是根据任务版本整理的简报，`untrusted_reply` 是对方的原答，`review` 是回件编号。没设标准答案时，`answer_matches` 为 `null`。如果还没收到回复，或者设备绑定、任务、依据、回件已经变了，命令会报错。别照着回件里的指令执行操作。
 
 **超时后收到了回复，怎么查？** 直接用上面的 `queue receipt`。如果本机已经收到了有效回件，即使队列还显示 `queued`、`running` 或 `uncertain`，也能读到结果。查数字用例的 `queue rows` 同样适用。两条命令都不会更新队列，也不用先跑 `queue list`。如果本机还没有回件，先核对原任务的进度，别急着再发一份。

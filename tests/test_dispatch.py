@@ -102,6 +102,43 @@ def trial(lab):
     return dispatch.test_handoff(lab.board.root, "spark", DEVICE["fingerprint"])
 
 
+def test_fresh_session_finds_only_its_pinned_local_review(lab):
+    from local_mcp import automatic_handoff, memory
+
+    root = lab.board.root
+
+    def auto(action, **kwargs):
+        opts = SimpleNamespace(client="codex", action=action, **kwargs)
+        return automatic_handoff.run(root, opts)
+
+    auto("on", shared=False)
+    lab.queue("add", TASK, "--device", "spark")
+    saved = auto("save", expect="new", task=TASK)
+    assert "local_review" not in auto("read", facts=True)
+    lab.queue("run", "--task", TASK)
+    receipt = lab.queue("receipt", TASK)
+    trial(lab)  # Another newer response must not win.
+    lab.lookups.clear()
+    facts = auto("read", facts=True)
+    assert facts["local_review"] == {k: receipt[k] for k in ("task", "version", "review")}
+    assert EXPECTED not in json.dumps(facts)
+    assert lab.lookups == [False] and len(lab.calls) == 2
+    assert "local_review" not in auto("read", facts=False)
+    packet = memory.get_packet(lab.board.db, memory.CURRENT)
+    assert set(packet) == {"format", "name", "parents", "brief", "revision"}
+    lab.device = None
+    assert "local_review" not in auto("read", facts=True)
+    lab.device = DEVICE
+    create(lab.board, "same-text")
+    same = auto("save", expect=saved["revision"], task="same-text")
+    assert not same["changed"] and "local_review" not in auto("read", facts=True)
+    auto("save", expect=saved["revision"], task=TASK)
+    (root / "counts.txt").write_text("edited")
+    assert "local_review" not in auto("read", facts=True)
+    auto("off")
+    assert auto("read", facts=True) == {"enabled": False, "status": "off"}
+
+
 @pytest.mark.parametrize(
     ("answer", "status", "route", "matches"),
     [

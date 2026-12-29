@@ -4,6 +4,9 @@
 
 ## 0.7.0（尚未发布）
 
+- 用 `--pair spark --setup-qwen4` 从 [Mac 给 Spark 安装并配对 Qwen4](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)。原来的接收程序保留。只有试发题目或发送获准的任务时，才会调用模型。
+- 助手在本机自动保存已入队的任务后，新会话可以[查到对应的回复](docs/dispatch.zh-CN.md)，不用再问你任务编号，也不用翻别的任务。
+
 - Relay 有了[独立仓库](https://github.com/ChaoTalks/Relay)。按[安装指南](INSTALL.zh-CN.md)从源码安装后，可以一次检查命令行、MCP 读取和本机收发。
 - 应用已有给用户看的工作结论时，经明确授权可用 `auto save --expect PIN --conclusion` [直接保存](local_mcp/README.zh-CN.md#复用一条现成的结论)。可以新建记录，也可以更新相同结论格式的记录。
 - 用 `auto on` 给 Codex 或 Claude Code [开启自动交接](INSTALL.zh-CN.md#自动交接)。助手按项目说明查看进度，有了实质进展就在回复前记下来。`auto status` 查看设置，`auto off` 关闭，已有记录会保留。自动更新正在同步的记录需要单独同意。
