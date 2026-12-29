@@ -1,0 +1,147 @@
+# 安装 Relay
+
+[English](INSTALL.md) · **简体中文** · [产品介绍](PRODUCT.zh-CN.md) · [项目首页](README.zh-CN.md)
+
+Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码后，安装和自检都能离线完成。你只需要项目目录的写入权限，无需管理员权限或模型账号。安装器不会修改全局配置。
+
+克隆前，先确认你的 GitHub 账号有权访问 [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay)。如果平时用 SSH，把下文的 HTTPS 地址换成 `git@github.com:ChaoTalks/Relay.git` 即可。不要把访问令牌发给助手。
+
+## 让编程助手安装
+
+在你要用 Relay 的项目里打开能运行本机命令的助手，发这句话。
+
+> 请把 https://github.com/ChaoTalks/Relay.git 克隆到临时目录，给当前项目安装 Relay 和 Codex 技能，自检通过后用 Relay 的 `auto on` 开启本机自动交接，允许更新 `AGENTS.md`，先别开同步。
+
+用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。如果已下载源码，直接告诉助手 `install.py` 的位置，跳过克隆。[自动交接](#自动交接)由你选择，只装技能不会开启它。
+
+## 安装到当前项目
+
+1. 在存放源码的目录运行 `git clone https://github.com/ChaoTalks/Relay.git`。已有可信的源码或自己打包的 `Relay.pyz` 就跳过这一步。
+2. 进入**要用 Relay 的项目根目录**。下面的 `--project .` 指这个项目。把示例路径换成安装文件的实际路径，选一个会长期保留的 Python 环境，项目里的启动命令会记住解释器路径。
+3. 按下表选好 `--client`，再运行对应的安装命令。
+
+| `--client` | 安装内容 |
+| --- | --- |
+| `codex` | 命令行工具和 [Codex 技能](https://developers.openai.com/codex/skills/)，技能位于 `.agents/skills/relay/` |
+| `claude` | 命令行工具和 [Claude Code 技能](https://code.claude.com/docs/en/skills)，技能位于 `.claude/skills/relay/` |
+| `both` | 命令行工具和以上两种项目技能 |
+| `generic` | 只安装命令行工具，适合其他能运行本机命令的助手 |
+
+**从源码安装**
+
+```sh
+python3 -IB "/path/to/Relay/install.py" install --project . --client codex
+```
+
+**已有可信的单文件安装包时，也可以用它安装**
+
+```sh
+python3 -IB "/path/to/Relay.pyz" install --project . --client codex
+```
+
+安装后，程序放在 `.agent-space/relay/`。项目技能文件可能会出现在 `git status` 里，里面没有你的设备信息。安装器会保留已有配置和其他技能。
+
+## 确认安装结果
+
+即使命令正常退出，也要看一眼返回的 JSON。`ok`、`checks.mcp_read` 和 `checks.local_reply` 都是 `true`，说明安装器能启动命令行工具，也能在临时工作区通过 MCP 读任务、收回复。本机自检不会改动你的项目任务。以后想再查一次，在项目根目录运行下面两条命令。
+
+```sh
+python3 -IB .agent-space/relay/install.py doctor --project .
+.agent-space/relay/relay --help
+```
+
+命令行可以马上用。`skills` 列出了这次装好的技能，有些客户端要新开一次会话才能发现它们。
+
+**命令能用，技能没装上。** 如果返回 `skill_permission_required: true`，说明助手还不能往项目的技能目录写文件。通过客户端正常的授权流程允许写入，再跑一次原来的安装命令就能补上。不要手动覆盖同名文件。
+
+**原来能用，现在打不开了。** 如果最近移动或删除过虚拟环境，先试试第二条命令。早期版本的 `doctor` 可能查不出这类问题。可以恢复原来的 Python 环境，或者用可用的 Python [卸载旧版](#更换客户端或卸载)，再重新安装。
+
+默认只在本机安装，不连接其他设备，也不发任务。跨机协作可以用[共享文件夹](docs/folder.zh-CN.md)，也可以按下面的步骤配 SSH。无论选哪种方式，`.agent-space/` 都要留在本机。发送前先检查简报，收到回复后自己核对。详见[安全说明](SECURITY.zh-CN.md)。
+
+## 自动交接
+
+每台电脑上，给你常用的助手各开一次就行。比如用 Codex，在项目根目录运行下面两行，先开启，再看看设置。
+
+```sh
+.agent-space/relay/relay auto on
+.agent-space/relay/relay auto status
+```
+
+用 Claude Code 就运行 `.agent-space/relay/relay auto on --client claude`。查看和关闭时，也要在 `auto status` 和 `auto off` 后面加上 `--client claude`。省略这个参数，操作的都是 Codex。
+
+Relay 会在 `AGENTS.md`（Codex）或 `CLAUDE.md`（Claude Code）末尾加一小段说明，保留原来的内容。**提交代码前，记得看一眼 Git 里的改动。** 这段说明可能会跟着仓库走，开关只在本机的这个项目里生效。
+
+新开一个会话，像往常一样提需求就行。新版项目说明让助手做两件事。
+
+1. 接手项目时，先用 `auto read --facts` 查看 `relay-current`。记录可用时，只取上次的进度和依据，再对照项目核实。接下来做什么、怎么回答，都看你这次的要求。
+2. 有了明确结论或决定，就在回复前用 `auto save` 记一次，核对返回的版本号。只看了代码、没改文件也算。私密工作、无关问题或你说过不要记的内容都跳过。仅限本轮的要求、凭据和聊天原文也不写进记录。
+
+如果读完以后又有人改过、两边的版本有冲突、检查发现依据过期，或你已让 Relay 忘掉这份记录，Relay 都会拦下这次保存。`--facts` 只影响这次读取。本机仍保留完整记录，获准同步时也会传送全部字段。
+
+自动交接靠助手照着项目说明做。Relay 不翻聊天历史，也不监听退出，所以不能保证每轮都存下来，尤其是中途关掉窗口时。用云端助手，模型服务商也可能收到简报。想自己决定什么时候交接，装好项目技能后，直接说“先记到这儿”或“接着上次做”也行。
+
+**想把 Relay 接进自己的应用？** 如果应用已经拿到了展示给用户的结论，征得明确同意后，可以[直接保存这条结论](local_mcp/README.zh-CN.md#复用一条现成的结论)。只加项目说明无法自动取得这段文字。普通对话和已有 Relay 任务照原来的方式交接。
+
+**想换电脑？** 先给 `relay-current` [设好同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，项目代码另外带过去。如果这份记录已有同步通道，确认当前简报和今后的更新都可以发给对方，再运行 `.agent-space/relay/relay auto on --shared`。用 Claude Code 的话，末尾加上 `--client claude`。这一步只允许助手自动更新共享记录，不会启动同步。要是后台已经在同步，新版本可能马上就会发出去。
+
+本机自动保存的进度不会被空目录里已经运行的同步进程发出去。看到 `memory_automatic_local_only` 时，先检查内容。需要共享时，先配对，再按上面的步骤授权。
+
+不用了，运行下面这行就能关闭 Codex 的自动交接。保存的进度还在，跨机同步要另外关。
+
+```sh
+.agent-space/relay/relay auto off
+```
+
+## 可选的 SSH 接收端
+
+只在本机切换助手的话，可以跳过这一节。要让另一台机器上的模型帮忙复核，先在**跑模型的机器上**准备好离线权重和装有 vLLM 的 Python 3.11+ 环境。下面两个参数都用绝对路径。
+
+```sh
+python3 -IB "/path/to/Relay/install.py" worker \
+  --model "/absolute/path/to/model" \
+  --python "/absolute/path/to/venv/bin/python"
+```
+
+程序安装在当前用户的 `~/.relay-worker/`，首次执行复核任务时才会加载模型。安装器不下载模型，也不修改 SSH 配置。要[生成数字回归用例](docs/ssh.zh-CN.md#生成数字测试用例)，先确认接收机支持约束解码，再加 `--regression-json` 安装到独立的 `~/.relay-worker-json/` 目录，并使用单独的设备名。普通文字复核使用默认程序。
+
+回到**发任务的机器**，先核对 SSH 主机密钥，确认不用手动输密码就能登录。把 `spark` 换成这台主机的 SSH 别名，在项目根目录运行以下命令。
+
+```sh
+.agent-space/relay/relay device add spark
+.agent-space/relay/relay device check spark
+```
+
+检查通过，说明接收程序与配对时保存的指纹一致。想知道模型能不能正常回答，可以先试试下面的算术题。准备交接项目时，再看[设备配对](docs/devices.zh-CN.md)和[任务派发](docs/dispatch.zh-CN.md)。助手可以从你选的工作中整理简报，确认可以发给这台设备后再入队。
+
+## 试发一道算术题
+
+如果对方已经装好默认接收程序，你也核对过 SSH 主机密钥，安装时就可以让助手顺便试一次。
+
+> 用我提供的 Relay 源码在当前项目装好 Relay 和 Codex 技能，配对我核对过的 SSH 主机 `spark`，只发一次内置的 9 加 8，别发项目内容。
+
+在项目根目录，把示例路径换成实际路径后运行 `python3 -IB "/path/to/Relay/install.py" install --project . --client codex --pair spark --test-handoff`。本机已经装好 Relay 的话，用 `.agent-space/relay/relay device add spark --test-handoff` 就行。
+
+- **只配对**就去掉 `--test-handoff`。Relay 会通过 SSH 核对接收程序的信息，已有的指纹也会重新检查。配对不启动模型。如果 `spark` 只是你在项目里起的名字，加上 `--host HOST` 指定核验过的 SSH 地址。这两条命令都不会帮你配 SSH 或安装远端程序。
+- **想让模型答题**，就明确告诉助手可以加上 `--test-handoff`。这次只发固定的算术题简报，不含项目内容。之后要发项目任务，仍须征得你的同意。
+
+安装时配对，结果看 `pairing.verified`。单独跑 `device add`，看 `verified`。如果安装器提示 `skill_permission_required`，它还没连 SSH。先在客户端里允许写入项目技能，再执行原来的安装命令。
+
+`handoff.review` 里有回件编号，就说明已经收到回复。只有原样答出 `17`，`handoff.answer_matches` 才是 `true`。比如示例里的 Qwen 会按要求解释依据，哪怕算对了，也会留给你复核（`handoff.status` 为 `review`）。看到安装器返回 `ok`，只能说明这几步都走完了。
+
+在同一个项目里，设备名和绑定的接收程序没变时，再试也只会看到原来的任务（`handoff.reused: true`）。如果结果里有 `handoff.dispatched`，就能看出这次是否发出了题目。遇到报错或暂时没收到回复，别自动重发。先在本机用 `.agent-space/relay/relay queue list` 看进度，拿到回件编号后，再用 `.agent-space/relay/relay read REVIEW_ID` 查看回复。把 `REVIEW_ID` 换成实际编号。
+
+换个会话，直接告诉助手“帮我查一下上次发给 spark 的测试题和原答，只看本地记录”。也可以自己运行 `.agent-space/relay/relay queue receipt --test-device spark`。查看[其他任务的回件](docs/dispatch.zh-CN.md)时，用原任务编号。
+
+## 更换客户端或卸载
+
+重新执行相同的安装命令时，安装器会先检查文件是否完整。如果原来只装了 `generic`，用同一份安装包就能补装技能。想换客户端组合或升级程序，请先卸载，再装新版。装好后，给常用的助手重新开启自动交接。记录已经配对的话，先核对接收方，再决定是否允许自动更新。
+
+**程序已经是新版，项目说明还是旧的？** 看看 `AGENTS.md` 或 `CLAUDE.md` 里的 `auto read` 有没有带 `--facts`。如果是 Relay 在本机加的原文，再跑一次 [`auto on`](#自动交接) 就能更新。随仓库复制来的段落会原样保留。有人改过这段说明时，先核对改动。即使需要手动清理这段文字，`auto off` 也能撤销自动交接授权。
+
+卸载前，先给开启过的助手逐一[关掉自动交接](#自动交接)。想顺便取消配对，再运行 `.agent-space/relay/relay device forget spark`。然后在项目根目录卸载 Relay。
+
+```sh
+python3 -IB .agent-space/relay/install.py uninstall --project .
+```
+
+卸载只会移除当前项目里的 Relay 程序和技能。任务、回件、配对记录、其他文件和远端的接收程序都会保留。如果有人改过安装清单里的文件，卸载会中止，方便你先看一下改了什么。

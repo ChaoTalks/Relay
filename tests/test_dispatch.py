@@ -1,0 +1,702 @@
+"""Offline queue tests with real project state and no access to external workers."""
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from local_mcp import devices, dispatch, exchange, remote
+from local_mcp.server import invoke
+from local_mcp.store import SPACE, Board, Problem
+
+DEVICE = {
+    "host": "offline-reviewer",
+    "worker": "/opt/relay/test-worker",
+    "fingerprint": "a" * 64,
+    "timeout": 60,
+}
+TASK = "count"
+EXPECTED = "seventeen-unique"
+
+
+def create(board, task=TASK, **fields):
+    return invoke(
+        board,
+        "work_create",
+        {
+            "task": task,
+            "goal": "Count observations.",
+            "context": "The two samples contain 9 and 8 observations.",
+            "next_step": "Give the result only.",
+            **fields,
+        },
+    )
+
+
+@pytest.fixture
+def lab(tmp_path, monkeypatch):
+    parser = argparse.ArgumentParser()
+    dispatch.add_parser(parser.add_subparsers(required=True))
+
+    def queue(*args):
+        opts = parser.parse_args(["queue", *args])
+        return dispatch.run(tmp_path, opts)
+
+    def row(task=TASK):
+        return next(item for item in queue("list")["items"] if item["task"] == task)
+
+    def offline(*args, **kwargs):
+        pytest.fail("Only the local dispatch double may run")
+
+    def get(root, name, *, verify=True):
+        assert root == tmp_path and name == "spark"
+        state.lookups.append(verify)
+        if state.device is None:
+            raise Problem("device_not_found")
+        return dict(state.device)
+
+    def send(root, opts, offer_id):
+        assert root == tmp_path
+        for field in ("host", "worker", "timeout"):
+            assert getattr(opts, field) == DEVICE[field]
+        packet = exchange.read(root, opts.task, offer_id)
+        state.calls.append((opts.task, packet))
+        if state.during_send:
+            state.during_send()
+        return {**exchange.reply(root, opts.task, offer_id, state.answer), "dispatched": True}
+
+    monkeypatch.setattr(devices, "get", get)
+    monkeypatch.setattr(remote, "_dispatch", send)
+    monkeypatch.setattr(remote, "_request", offline)
+    with closing(Board(tmp_path, "owner")) as board:
+        state = SimpleNamespace(
+            queue=queue,
+            row=row,
+            board=board,
+            device=dict(DEVICE),
+            lookups=[],
+            calls=[],
+            during_send=None,
+            answer=EXPECTED,
+        )
+        (tmp_path / "counts.txt").write_text("9 and 8")
+        create(board, files=["counts.txt"])
+        yield state
+
+
+def check(item, status, route):
+    assert (item["task"], item["status"], item["route"]) == (TASK, status, route)
+
+
+def trial(lab):
+    return dispatch.test_handoff(lab.board.root, "spark", DEVICE["fingerprint"])
+
+
+@pytest.mark.parametrize(
+    ("answer", "status", "route", "matches"),
+    [
+        ("17", "checked", "verified", True),
+        ("18", "review", "codex", False),
+        ("17 records", "review", "codex", False),
+    ],
+)
+def test_first_handoff_only_sends_the_sample_and_reuses_the_receipt(
+    lab, answer, status, route, matches
+):
+    lab.answer = answer
+    create(lab.board, "unrelated", context="PRIVATE PROJECT TEXT")
+    lab.queue("add", "unrelated", "--device", "spark")
+    original = lab.row("unrelated")
+    item = trial(lab)
+    assert item["dispatched"] is True and item["reused"] is False
+    assert (item["status"], item["route"]) == (status, route)
+    assert item["answer_matches"] is matches
+    assert item["review"] == exchange.status(lab.board, item["task"])["review"]
+    assert item["review"].startswith("relay-")
+    assert True in lab.lookups
+    [(task, packet)] = lab.calls
+    assert task == item["task"] and task not in (TASK, "unrelated")
+    assert "PRIVATE PROJECT TEXT" not in packet["brief"]
+    assert "9" in packet["brief"] and "8" in packet["brief"] and "17" not in packet["brief"]
+    sample = invoke(lab.board, "work_read", {"task": task})
+    assert sample["files"] == [] and sample["version"] == 1
+
+    again = trial(lab)
+    assert again["reused"] is True and again["dispatched"] is False
+    assert again["review"] == item["review"] and again["answer_matches"] is matches
+    assert lab.row("unrelated") == original and len(lab.calls) == 1
+
+
+def test_first_handoff_never_retries_a_lost_reply(lab):
+    def lose_reply():
+        raise Problem("worker_timeout")
+
+    lab.during_send = lose_reply
+    item = trial(lab)
+    assert item["status"] == "uncertain" and item["reason"] == "worker_timeout"
+    assert item["answer_matches"] is None and item["review"] is None
+    lab.during_send = None
+    again = trial(lab)
+    assert again["reused"] is True and again["dispatched"] is False
+    assert again["status"] == "uncertain" and again["answer_matches"] is None
+    assert len(lab.calls) == 1
+
+
+def test_first_handoff_already_claimed_before_sending(lab):
+    def competing_trial():
+        lab.during_send = None
+        other = trial(lab)
+        assert other["status"] == "running" and other["answer_matches"] is None
+        assert other["reused"] is True and other["dispatched"] is False
+        assert lab.queue("run")["items"] == []
+
+    lab.answer = "17"
+    lab.during_send = competing_trial
+    assert trial(lab)["status"] == "checked"
+    assert len(lab.calls) == 1
+
+
+def test_first_handoff_never_adopts_a_user_task_with_the_sample_id(lab, monkeypatch):
+    name = trial(lab)["task"]
+    other = lab.board.root / "another-project"
+    other.mkdir()
+    monkeypatch.setattr(devices, "get", lambda *a, **kw: dict(DEVICE))
+    with closing(Board(other, "owner")) as board:
+        create(board, name, context="Do not send this user task.")
+        before = invoke(board, "work_read", {"task": name})
+        with pytest.raises(Problem):
+            dispatch.test_handoff(other, "spark", DEVICE["fingerprint"])
+        assert invoke(board, "work_read", {"task": name}) == before
+        assert exchange.status(board, name) == {"status": "unshared"}
+    assert len(lab.calls) == 1
+
+
+def test_first_handoff_rejects_a_changed_local_binding(lab):
+    lab.device["fingerprint"] = "b" * 64
+    with pytest.raises(Problem, match="device_binding_changed"):
+        trial(lab)
+    assert not lab.calls and not lab.queue("list")["items"]
+
+
+def test_first_handoff_rechecks_the_worker_before_dispatch(lab, monkeypatch):
+    def get(root, name, *, verify=True):
+        if verify:
+            raise Problem("device_changed")
+        return dict(DEVICE)
+
+    monkeypatch.setattr(devices, "get", get)
+    item = trial(lab)
+    assert item["status"] == "stale" and item["reason"] == "device_changed"
+    assert item["answer_matches"] is None and not lab.calls
+
+
+def read_receipt(lab, *selector):
+    # A failed read must not persist a refresh, even when a reply is stale.
+    before = tuple(lab.board.db.iterdump())
+    sent = len(lab.calls)
+    lab.lookups.clear()
+    try:
+        return lab.queue("receipt", *selector)
+    finally:
+        assert tuple(lab.board.db.iterdump()) == before
+        assert len(lab.calls) == sent and not any(lab.lookups)
+
+
+@pytest.mark.parametrize(
+    ("options", "matches"),
+    [
+        (["--intent", "check", "--expect", EXPECTED], True),
+        (["--intent", "check", "--expect", "different"], False),
+        (["--intent", "check"], None),
+        ([], None),
+    ],
+)
+def test_receipt_shows_the_original_brief_and_untrusted_reply(lab, options, matches):
+    lab.queue("add", TASK, "--device", "spark", *options)
+    [item] = lab.queue("run", "--task", TASK)["items"]
+    [(_, packet)] = lab.calls
+    result = read_receipt(lab, TASK)
+    assert result["task"] == TASK and result["review"] == item["review"]
+    assert result["brief"] == packet["brief"]
+    assert result["untrusted_reply"] == lab.answer
+    assert result["answer_matches"] is matches
+    assert "counts.txt" not in json.dumps(result)
+
+
+@pytest.mark.parametrize(("answer", "matches"), [("17", True), ("17 records", False)])
+def test_receipt_selects_only_the_bound_sample_even_after_another_job(lab, answer, matches):
+    lab.answer = answer
+    sample = trial(lab)
+    lab.answer = "Unrelated work"
+    lab.queue("add", TASK, "--device", "spark")
+    lab.queue("run", "--task", TASK)
+    result = read_receipt(lab, "--test-device", "spark")
+    assert result == read_receipt(lab, sample["task"])
+    assert result["task"] == sample["task"] and result["review"] == sample["review"]
+    assert result["brief"] == lab.calls[0][1]["brief"]
+    assert result["untrusted_reply"] == answer and result["answer_matches"] is matches
+    assert "Unrelated work" not in json.dumps(result)
+
+
+@pytest.mark.parametrize("args", [(), (TASK, "--test-device", "spark")])
+def test_receipt_requires_exactly_one_selector(lab, args):
+    with pytest.raises(SystemExit) as error:
+        read_receipt(lab, *args)
+    assert error.value.code == 2
+
+
+@pytest.mark.parametrize("args", [(TASK,), ("--test-device", "spark")])
+def test_receipt_does_not_initialize_an_empty_project(tmp_path, args, monkeypatch):
+    def local_device(root, name, *, verify=True):
+        assert not verify
+        return dict(DEVICE)
+
+    monkeypatch.setattr(devices, "get", local_device)
+    parser = argparse.ArgumentParser()
+    dispatch.add_parser(parser.add_subparsers(required=True))
+    opts = parser.parse_args(["queue", "receipt", *args])
+    with pytest.raises(Problem):
+        dispatch.run(tmp_path, opts)
+    assert not (tmp_path / SPACE).exists()
+
+
+@pytest.mark.parametrize("change", ["pending", "reply", "file", "revoked", "binding"])
+def test_receipt_rejects_missing_or_stale_replies_without_echoing_text(lab, change):
+    lab.answer = "Untrusted private reply"
+    lab.queue("add", TASK, "--device", "spark")
+    if change != "pending":
+        [item] = lab.queue("run", "--task", TASK)["items"]
+        if change == "reply":
+            with closing(Board(lab.board.root, "codex")) as reviewer:
+                invoke(reviewer, "work_claim", {"task": item["review"], "version": 1})
+        elif change == "file":
+            (lab.board.root / "counts.txt").write_text("Changed after the review")
+        elif change == "revoked":
+            exchange.revoke(lab.board.root, TASK)
+        else:
+            lab.device["fingerprint"] = "b" * 64
+    with pytest.raises(Problem) as error:
+        read_receipt(lab, TASK)
+    details = json.dumps(error.value.details)
+    assert lab.answer not in details and "The two samples" not in details
+
+
+def test_receipt_never_uses_an_old_sample_after_device_replacement(lab):
+    old = trial(lab)
+    lab.device["fingerprint"] = "b" * 64
+    with pytest.raises(Problem):
+        read_receipt(lab, "--test-device", "spark")
+    new = dispatch.test_handoff(lab.board.root, "spark", lab.device["fingerprint"])
+    assert old["task"] != new["task"]
+    assert read_receipt(lab, "--test-device", "spark")["task"] == new["task"]
+
+
+def test_receipt_never_confuses_a_user_task_with_the_builtin_sample(lab):
+    name = dispatch._sample_task("spark", DEVICE["fingerprint"])
+    create(lab.board, name, context="Private project context")
+    lab.answer = "17"
+    lab.queue("add", name, "--device", "spark", "--intent", "check", "--expect", "17")
+    lab.queue("run", "--task", name)
+    assert read_receipt(lab, name)["answer_matches"] is True
+    with pytest.raises(Problem, match="queue_conflict") as error:
+        read_receipt(lab, "--test-device", "spark")
+    assert "Private project context" not in json.dumps(error.value.details)
+
+
+def test_add_only_pins_local_authorization_and_keeps_expected_text_out_of_storage(lab):
+    before = invoke(lab.board, "work_read", {"task": TASK})
+    result = lab.queue("add", TASK, "--device", "spark", "--intent", "check", "--expect", EXPECTED)
+    check(result, "queued", "remote")
+    assert not lab.row()["review"]
+    assert not lab.calls and lab.lookups and not any(lab.lookups)
+    state = exchange.status(lab.board, TASK)
+    assert state["status"] == "open"
+    offer = exchange.read(lab.board.root, TASK, state["id"])
+    assert EXPECTED not in json.dumps([offer, result, lab.queue("list")])
+    for path in (lab.board.root / SPACE).rglob("*"):
+        if path.is_file():
+            assert EXPECTED.encode() not in path.read_bytes()
+    items = lab.queue("run", "--task", TASK)["items"]
+    assert len(items) == 1
+    check(items[0], "checked", "verified")
+    assert lab.calls == [(TASK, offer)] and True in lab.lookups
+    assert lab.row()["review"] == exchange.status(lab.board, TASK)["review"]
+    assert invoke(lab.board, "work_read", {"task": TASK}) == before
+    lab.queue("run")
+    assert len(lab.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        [],
+        ["--intent", "judgment"],
+        ["--intent", "check"],
+        ["--intent", "check", "--expect", "seventeen"],
+        ["--intent", "check", "--expect", EXPECTED.upper()],
+    ],
+)
+def test_judgment_and_inexact_checks_only_recommend_codex(lab, options, monkeypatch):
+    def no_client(*args, **kwargs):
+        pytest.fail("A route recommendation must not start a client")
+
+    monkeypatch.setattr(subprocess, "Popen", no_client)
+    lab.queue("add", TASK, "--device", "spark", *options)
+    lab.queue("run")
+    item = lab.row()
+    check(item, "review", "codex")
+    assert item["review"].startswith("relay-") and len(lab.calls) == 1
+
+
+def test_private_and_unqueued_work_never_issue_an_offer(lab):
+    create(lab.board, "another", to="codex")
+    check(lab.queue("add", TASK, "--intent", "private"), "private", "local")
+    lab.queue("run", "--limit", "3")
+    assert not lab.calls and not lab.lookups
+    assert lab.row()["review"] is None
+    for task in (TASK, "another"):
+        assert exchange.status(lab.board, task) == {"status": "unshared"}
+
+
+@pytest.mark.parametrize("when", ["before_add", "after_add"])
+def test_reuse_an_existing_answer_without_dispatch(lab, when):
+    key = exchange.issue(lab.board.root, TASK)["id"]
+    args = ("add", TASK, "--device", "spark", "--intent", "check", "--expect", EXPECTED)
+    if when == "after_add":
+        lab.queue(*args)
+    receipt = exchange.reply(lab.board.root, TASK, key, EXPECTED)
+    if when == "before_add":
+        check(lab.queue(*args), "checked", "verified")
+    lab.queue("run")
+    check(lab.row(), "checked", "verified")
+    assert lab.row()["review"] == receipt["task"]
+    assert not lab.calls
+
+
+@pytest.mark.parametrize("change", ["version", "file", "revoked", "reissued", "device"])
+def test_authorization_does_not_follow_a_new_version_offer_or_device(lab, change):
+    root = lab.board.root
+    lab.queue("add", TASK, "--device", "spark")
+    if change == "version":
+        invoke(lab.board, "work_claim", {"task": TASK, "version": 1})
+    elif change == "file":
+        (root / "counts.txt").write_text("Updated independently")
+    elif change == "device":
+        lab.device["fingerprint"] = "b" * 64
+    else:
+        exchange.revoke(root, TASK)
+        if change == "reissued":
+            exchange.issue(root, TASK)
+    before = exchange.status(lab.board, TASK)
+    lab.queue("run")
+    assert lab.row()["status"] == "stale"
+    assert exchange.status(lab.board, TASK) == before
+    assert not lab.calls
+
+
+def test_cancellation_and_limit_only_dispatch_the_selected_tasks(lab):
+    for name in ("one", "two", "three"):
+        create(lab.board, name)
+        lab.queue("add", name, "--device", "spark")
+    lab.queue("add", TASK, "--device", "spark")
+    assert lab.queue("cancel", TASK)["status"] == "cancelled"
+    lab.queue("run", "--task", "three")
+    assert [task for task, _ in lab.calls] == ["three"]
+    lab.queue("run", "--watch", "0", "--limit", "1")
+    assert len(lab.calls) == 2
+    lab.queue("run")
+    assert sorted(task for task, _ in lab.calls) == ["one", "three", "two"]
+    assert lab.row()["status"] == "cancelled"
+
+
+def test_timeout_cannot_be_automatically_retried(lab):
+    def lose_reply():
+        raise Problem("worker_timeout")
+
+    lab.during_send = lose_reply
+    lab.queue("add", TASK, "--device", "spark")
+    lab.queue("run")
+    assert lab.row()["status"] == "uncertain" and not lab.row()["review"]
+    lab.during_send = None
+    lab.queue("run")
+    lab.queue("run", "--task", TASK)
+    duplicate = lab.queue("add", TASK, "--device", "spark")
+    assert duplicate["status"] == "uncertain" and not duplicate["created"]
+    lab.queue("run")
+    assert len(lab.calls) == 1 and lab.row()["status"] == "uncertain"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("add", TASK),
+        ("add", TASK, "--device", "spark", "--expect", EXPECTED),
+        ("add", TASK, "--intent", "private", "--expect", EXPECTED),
+        ("add", TASK, "--device", "spark", "--intent", "check", "--expect", " "),
+        ("run", "--limit", "0"),
+        ("run", "--limit", "129"),
+        ("run", "--watch", "-1"),
+        ("run", "--watch", "nan"),
+        ("run", "--watch", "3601"),
+    ],
+)
+def test_invalid_approval_or_polling_bounds_fail_locally(lab, args):
+    with pytest.raises(Problem):
+        lab.queue(*args)
+    assert not lab.calls and not lab.lookups
+    assert lab.queue("list")["items"] == []
+
+
+def test_repeated_add_preserves_the_original_consent(lab):
+    lab.queue("add", TASK, "--device", "spark")
+    original = exchange.status(lab.board, TASK)
+    assert not lab.queue("add", TASK, "--device", "spark")["created"]
+    with pytest.raises(Problem, match="queue_conflict"):
+        lab.queue("add", TASK, "--device", "other")
+    with pytest.raises(Problem, match="queue_conflict"):
+        lab.queue("add", TASK, "--device", "spark", "--intent", "check")
+    assert exchange.status(lab.board, TASK) == original
+    assert not lab.calls
+
+
+def test_unready_inputs_never_create_a_job_or_offer(lab):
+    (lab.board.root / "counts.txt").unlink()
+    with pytest.raises(Problem):
+        lab.queue("add", TASK, "--device", "spark")
+    assert lab.queue("list")["items"] == []
+    assert exchange.status(lab.board, TASK) == {"status": "unshared"}
+    assert not lab.calls and not any(lab.lookups)
+
+
+def test_a_locally_edited_review_loses_verified_status(lab):
+    lab.queue("add", TASK, "--device", "spark", "--intent", "check", "--expect", EXPECTED)
+    lab.queue("run")
+    receipt = lab.row()
+    check(receipt, "checked", "verified")
+    with closing(Board(lab.board.root, "codex")) as reviewer:
+        invoke(reviewer, "work_claim", {"task": receipt["review"], "version": 1})
+    assert lab.row()["status"] == "stale"
+    lab.queue("run")
+    assert len(lab.calls) == 1
+
+
+def test_empty_watch_expires_and_only_new_explicit_approvals_are_dispatched(lab, monkeypatch):
+    now = 0.0
+    approve_after_wait = False
+
+    def sleep(wait):
+        nonlocal now
+        assert 0 < wait <= 0.5
+        now += wait
+        if approve_after_wait:
+            lab.queue("add", TASK, "--device", "spark")
+
+    clock = SimpleNamespace(monotonic=lambda: now, sleep=sleep, time=time.time)
+    monkeypatch.setattr(dispatch, "time", clock)
+    assert lab.queue("run", "--watch", "1.25")["items"] == []
+    assert now == 1.25 and not lab.calls and not lab.lookups
+    approve_after_wait = True
+    items = lab.queue("run", "--watch", "3", "--limit", "1")["items"]
+    assert len(items) == 1 and len(lab.calls) == 1
+    check(items[0], "review", "codex")
+
+
+def test_withdraw_in_flight_rejects_a_late_reply(lab):
+    lab.queue("add", TASK, "--device", "spark")
+    lab.during_send = lambda: lab.queue("cancel", TASK)
+    lab.queue("run")
+    item = lab.row()
+    assert item["status"] == "cancelled" and item["review"] is None
+    assert exchange.status(lab.board, TASK) == {"status": "revoked"}
+    lab.queue("run")
+    assert len(lab.calls) == 1
+
+
+def test_worker_does_not_hold_a_writer_lock_or_allow_a_second_process_to_dispatch(lab):
+    # Launch an independent, fully stubbed queue runner during the simulated cold start.
+    child = """
+import argparse, json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from local_mcp import devices, dispatch, remote
+def forbidden(*args, **kwargs):
+    raise SystemExit(88)
+remote._dispatch = remote._request = forbidden
+devices.get = lambda *a, **kw: json.loads(sys.argv[3])
+parser = argparse.ArgumentParser()
+dispatch.add_parser(parser.add_subparsers(required=True))
+dispatch.run(Path(sys.argv[2]), parser.parse_args(["queue", "run"]))
+"""
+
+    def competing_runner():
+        lab.board.db.execute("PRAGMA busy_timeout=100")
+        lab.board.db.execute("BEGIN IMMEDIATE")
+        lab.board.db.rollback()
+        subprocess.run(
+            [
+                sys.executable,
+                "-IB",
+                "-c",
+                child,
+                str(ROOT),
+                str(lab.board.root),
+                json.dumps(DEVICE),
+            ],
+            check=True,
+            cwd=lab.board.root,
+            env={"PATH": str(lab.board.root)},
+            timeout=5,
+            capture_output=True,
+        )
+
+    lab.queue("add", TASK, "--device", "spark")
+    lab.during_send = competing_runner
+    lab.queue("run")
+    assert len(lab.calls) == 1
+    check(lab.row(), "review", "codex")
+
+
+LATE_ROWS = '{"rows":[[9,8],[17]]}'
+ROW_QUERY = ("rows", TASK, "--widths", "2,1")
+
+
+@pytest.mark.parametrize("recorded", [False, True], ids=["late", "recorded"])
+@pytest.mark.parametrize("expected", [None, LATE_ROWS, "different"])
+@pytest.mark.parametrize("reason", ["device_binding_changed", "device_not_found"])
+def test_list_invalidates_replies_when_binding_is_lost(lab, recorded, expected, reason):
+    options = ("--intent", "check", "--expect", expected) if expected else ()
+    lab.queue("add", TASK, "--device", "spark", *options)
+    offer = exchange.status(lab.board, TASK)["id"]
+    review = exchange.reply(lab.board.root, TASK, offer, LATE_ROWS)["task"]
+    if recorded:
+        item = lab.row()
+        assert item["review"] == review
+        assert item["route"] == ("verified" if expected == LATE_ROWS else "codex")
+    if reason == "device_binding_changed":
+        lab.device["fingerprint"] = "b" * 64
+    else:
+        lab.device = None
+    for query in (("receipt", TASK), ROW_QUERY):
+        with pytest.raises(Problem, match=reason):
+            lab.queue(*query)
+    item = lab.row()
+    check(item, "stale", "local")
+    assert item["reason"] == reason and item["review"] is None
+    assert lab.row() == item
+    assert not lab.calls and not any(lab.lookups)
+
+
+def test_list_leaves_an_unanswered_job_queued_without_looking_up_a_device(lab):
+    lab.queue("add", TASK, "--device", "spark")
+    lab.device = None
+    lab.lookups.clear()
+    check(lab.row(), "queued", "remote")
+    assert not lab.calls and not lab.lookups
+
+
+@pytest.mark.parametrize(
+    ("pending", "expected", "reason"),
+    [
+        ("queued", None, "independent_review"),
+        ("running", "another answer", "mismatch"),
+        ("uncertain", LATE_ROWS, None),
+    ],
+    ids=["external-review", "in-flight-mismatch", "timeout-exact-match"],
+)
+@pytest.mark.parametrize("command", ["receipt", "rows"])
+def test_late_reply_is_readable_before_queue_refresh(lab, pending, expected, reason, command):
+    options = ("--intent", "check", "--expect", expected) if expected else ()
+    lab.queue("add", TASK, "--device", "spark", *options)
+    if pending == "running":
+        dispatch._claim(lab.board.root, TASK)
+    elif pending == "uncertain":
+
+        def lose_reply():
+            raise Problem("worker_timeout")
+
+        lab.during_send = lose_reply
+        lab.queue("run", "--task", TASK)
+
+    # The peer committed a reply but no queue runner has reconciled it yet.
+    row = dispatch._get(lab.board, TASK)
+    assert row["status"] == pending and row["review"] is None
+    reply = exchange.reply(lab.board.root, TASK, row["offer"], LATE_ROWS)["task"]
+    before = tuple(lab.board.db.iterdump())
+    sent = len(lab.calls)
+    lab.lookups.clear()
+    if command == "rows":
+        rows = lab.queue(*ROW_QUERY)
+        assert rows["review"] == reply and rows["rows"] == [[9, 8], [17]]
+        assert rows["semantic_check_required"] is True
+        with pytest.raises(Problem, match="invalid_rows"):
+            lab.queue("rows", TASK, "--widths", "1,2")
+    else:
+        result = lab.queue("receipt", TASK)
+        check(result, "review" if reason else "checked", "codex" if reason else "verified")
+        assert result["review"] == reply and result["untrusted_reply"] == LATE_ROWS
+        assert result["reason"] == reason
+        assert result["answer_matches"] is (None if expected is None else expected == LATE_ROWS)
+    assert tuple(lab.board.db.iterdump()) == before
+    assert len(lab.calls) == sent and not any(lab.lookups)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "unqueued",
+        "pending",
+        "binding",
+        "binding-after-refresh",
+        "source",
+        "file",
+        "revoke",
+        "edited",
+        "wrong-review",
+        "private",
+        "cancelled",
+        "stale",
+    ],
+)
+def test_late_reply_does_not_bypass_local_guards(lab, case):
+    board = lab.board
+    if case != "unqueued":
+        lab.queue("add", TASK, "--device", "spark")
+    if case not in ("unqueued", "pending"):
+        offer = exchange.status(board, TASK)["id"]
+        review = exchange.reply(board.root, TASK, offer, LATE_ROWS)["task"]
+        if case in ("binding", "binding-after-refresh"):
+            if case == "binding-after-refresh":
+                assert lab.row()["review"] == review
+            lab.device["fingerprint"] = "b" * 64
+        elif case == "source":
+            invoke(board, "work_claim", {"task": TASK, "version": 1})
+        elif case == "file":
+            (board.root / "counts.txt").write_text("different")
+        elif case == "revoke":
+            exchange.revoke(board.root, TASK)
+        elif case == "edited":
+            with closing(Board(board.root, "codex")) as reviewer:
+                invoke(reviewer, "work_claim", {"task": review, "version": 1})
+        elif case == "wrong-review":
+            board.db.execute("UPDATE relay_jobs SET status='review',review='relay-other'")
+        else:
+            board.db.execute("UPDATE relay_jobs SET status=?", (case,))
+    before = tuple(board.db.iterdump())
+    lab.lookups.clear()
+    for query in (("receipt", TASK), ROW_QUERY):
+        with pytest.raises(Problem) as error:
+            lab.queue(*query)
+        details = json.dumps(error.value.details)
+        assert "The two samples" not in details and "[[9,8],[17]]" not in details
+    assert tuple(board.db.iterdump()) == before
+    assert not lab.calls and not any(lab.lookups)

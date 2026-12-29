@@ -1,0 +1,787 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<title>接力台 · Relay</title>
+<style>
+:root {
+  --paper:#f7f7f2; --ink:#202b28; --muted:#61716c; --line:#dddfd7;
+  --jade:#116c5b; --dark:#0c5548; --wash:#e7f2ec; --warn:#88511a; --soft:#ffefd8;
+  --mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body { margin:0; background:var(--paper); color:var(--ink); font:15px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; -webkit-font-smoothing:antialiased }
+button,select,textarea,input { font:inherit; color:inherit }
+button,select,summary { cursor:pointer }
+button { border:0; padding:0; background:transparent }
+:focus-visible { outline:3px solid #75bda6; outline-offset:3px }
+button:disabled { cursor:default; opacity:.53 }
+h1,h2,h3,p,dl,dt,dd,ol { margin:0 }
+h2,h3 { font-weight:610; letter-spacing:.005em }
+h3 { font-size:16px; line-height:1.55 }
+p,dd,code,h1,span { overflow-wrap:anywhere }
+code { font:.92em/1.5 var(--mono) }
+svg { display:block; width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none }
+.icon-set { position:absolute; width:0; height:0; overflow:hidden }
+.row { display:flex; align-items:center; gap:8px; min-width:0 }
+.wrap { width:min(1180px,calc(100% - 88px)); margin-inline:auto }
+header { border-bottom:1px solid var(--line) }
+.head { height:78px; display:flex; justify-content:space-between; align-items:center; gap:16px }
+.brand { gap:12px; font-weight:680; font-size:20px; line-height:1; letter-spacing:.01em }
+.brand svg { width:39px; height:39px }
+.brand .word { letter-spacing:-.02em; font-weight:540; color:#495b54 }
+.brand b { font-weight:500; color:#889690 }
+.tools { gap:20px; font-size:13px; color:var(--muted) }
+.local { color:var(--dark); font-weight:550; white-space:nowrap }
+.light { width:8px; height:8px; border-radius:50%; background:#29876a; box-shadow:0 0 0 4px #deece3; margin-right:3px; flex:none }
+.offline .light { background:#a1692b; box-shadow:0 0 0 4px var(--soft) }
+.stamp { font-variant-numeric:tabular-nums; border-left:1px solid #d8dcd4; padding-left:20px }
+.refresh { width:34px; height:34px; justify-content:center; border:1px solid #d5dcd5; border-radius:50%; margin-left:-10px; background:#ffffff80 }
+.refresh:hover:not(:disabled),.tiny:hover:not(:disabled) { color:var(--jade); background:var(--wash) }
+.refresh.spinning svg { animation:spin .85s linear infinite }
+@keyframes spin { to { transform:rotate(360deg) } }
+main { padding:46px 0 42px }
+.grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(364px,39%); gap:clamp(40px,6vw,90px); align-items:start }
+article { min-width:0; padding:5px 0 }
+.eyebrow { flex-wrap:wrap; gap:10px; font-size:13px; color:var(--muted) }
+.eyebrow svg { width:16px; height:16px }
+.id { font:500 13px/1.5 var(--mono); color:#435c53; word-break:break-word }
+.id svg { width:15px; height:15px; opacity:.75 }
+.id:hover { color:var(--jade) }
+.version { color:#53645e; font:12px var(--mono); background:#e9ebe5; border-radius:5px; padding:4px 7px }
+.status { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--dark); background:var(--wash); border-radius:20px; padding:4px 11px; line-height:1.45; font-weight:550 }
+.status::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+h1 { margin:20px 0 17px; font-size:clamp(26px,2.4vw,35px); font-weight:660; line-height:1.42; letter-spacing:-.022em; text-wrap:pretty; white-space:pre-wrap }
+.metadata { display:flex; align-items:center; flex-wrap:wrap; gap:9px 14px; font-size:14px; color:var(--muted) }
+.metadata strong { font-size:14px; color:var(--ink); font-weight:580 }
+.metadata svg { color:#8b9690; width:19px }
+.notice { padding:12px 15px; border-radius:9px; font-size:14px; color:var(--warn); background:var(--soft); margin-top:18px; line-height:1.65 }
+#serviceError { margin:0 0 24px; justify-content:space-between; display:flex; gap:14px; align-items:center }
+.notice button { flex:none; text-decoration:underline; text-underline-offset:3px; color:inherit }
+.facts { margin-top:28px; border-top:1px solid var(--line) }
+.fact { display:grid; grid-template-columns:105px minmax(0,1fr); gap:18px; padding:23px 0; border-bottom:1px solid var(--line) }
+.fact dt { display:flex; align-items:flex-start; gap:9px; color:#496258; font-weight:580; font-size:14px; line-height:1.9 }
+.fact dt svg { margin-top:4px; color:#648377 }
+.fact dd { line-height:1.85; white-space:pre-wrap; color:#2e3b36; font-size:15.5px; unicode-bidi:plaintext }
+.fact dd { min-width:0 }
+.data-scroll { overflow-x:auto; margin-top:13px; border:1px solid var(--line); border-radius:10px }
+table { width:100%; border-collapse:collapse; background:#ffffff80; white-space:nowrap; line-height:1.5; font-size:13px; font-variant-numeric:tabular-nums }
+th,td { padding:6px 11px; text-align:center; border-bottom:1px solid #e7e8e0 }
+th { background:#ecefe8; color:#486054; font-weight:560 }
+tbody tr:last-child td { border-bottom:0 }
+tbody tr:hover { background:var(--wash) }
+.fact dd.empty { color:#707e77 }
+.fact.next { background:#e7f0e9; border:0; color:var(--dark); border-radius:12px; margin-top:22px; padding:20px 21px; grid-template-columns:84px minmax(0,1fr) }
+.next dt,.next dt svg { color:var(--jade) }
+.next dd { color:#194d3e; font-weight:520 }
+.mobile-jump { display:none }
+aside { min-width:0; background:#fff; border:1px solid var(--line); border-radius:18px; box-shadow:0 5px 18px #293e3410,0 1px 2px #293e3405; scroll-margin-top:16px }
+.tabs { display:flex; align-items:stretch; justify-content:space-between; gap:12px; padding:0 25px; border-bottom:1px solid #e7e9e3 }
+.tabs button { flex:1; min-height:64px; justify-content:center; font-weight:550; color:var(--muted); position:relative; padding-top:2px; white-space:nowrap }
+.tabs button[aria-selected="true"] { color:var(--jade); font-weight:630 }
+.tabs button[aria-selected="true"]::after { content:""; position:absolute; bottom:-1px; left:0; right:0; height:3px; background:var(--jade); border-radius:5px 5px 0 0 }
+.tabs button:hover { color:var(--dark) }
+.panel { padding:24px 28px 28px }
+.share-head { justify-content:space-between; flex-wrap:wrap; margin-bottom:7px }
+#shareStatus[data-status="unshared"] { background:#f0f2ee; color:#596b62 }
+#shareStatus[data-status="revoked"],#shareStatus[data-status="stale"] { background:var(--soft); color:var(--warn) }
+#sharePanel .path { margin:10px 0 14px }
+#sharePanel .path code { white-space:pre-wrap }
+#sharePanel .btn { width:100%; margin-top:12px }
+#shareDirectory { padding:10px 12px; border:1px solid #cfd9d2; border-radius:8px; font:13px/1.6 var(--mono); background:#fafbf8; margin-top:7px; width:100%; color:var(--ink) }
+#shareDirectory[aria-invalid=true] { border-color:#ad652f }
+#sharePanel .secondary { margin-top:6px }
+.watch-toggle { display:flex; gap:8px; align-items:center; margin-top:15px; cursor:pointer; font-weight:450 }
+.watch-toggle input { width:16px; height:16px; margin:0; accent-color:var(--jade); flex:none }
+.share-help { padding-top:12px; margin-top:20px; border-top:1px solid #e7e9e3 }
+.share-help code { white-space:pre-wrap }
+.intro,.secondary { color:var(--muted); font-size:13.5px; line-height:1.73 }
+.intro { margin-bottom:23px }
+.steps { padding:0; list-style:none }
+.step { position:relative; padding:0 0 25px 41px }
+.step:last-child { padding-bottom:0 }
+.step:not(:last-child)::before { content:""; position:absolute; width:1px; left:13px; top:31px; bottom:4px; background:#dfe5df }
+.num { width:27px; height:27px; display:flex; align-items:center; justify-content:center; position:absolute; left:0; top:-1px; color:#697871; font:550 13px/1 var(--mono); background:#f0f2ee; border-radius:50% }
+.num svg { display:none; width:16px; height:16px; stroke-width:2.3 }
+[data-step="active"] .num { background:var(--jade); color:#fff }
+[data-step="done"] .num { background:var(--wash); color:var(--jade) }
+[data-step="done"] .num span { display:none }
+[data-step="done"] .num svg { display:block }
+.step .secondary { margin:5px 0 12px }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:8px; border:1px solid #d4ddd6; min-height:41px; padding:8px 16px; background:white; color:#2c5144; font-weight:560; font-size:14px; line-height:1.4; border-radius:9px; transition:background-color .15s,border-color .15s }
+.btn svg { width:16px; height:16px }
+.btn:hover:not(:disabled) { background:#eff6f1; border-color:#adc6ba }
+.primary,.step[data-step="active"] .btn:not(:disabled) { color:white; background:var(--jade); border-color:var(--jade) }
+.primary:hover:not(:disabled),.step[data-step="active"] .btn:hover:not(:disabled) { background:var(--dark); border-color:var(--dark) }
+.btn:disabled { color:#63736a; background:#f5f6f3; border-color:#dfe4df; opacity:.78 }
+.path { overflow-wrap:anywhere; background:#f4f6f2; padding:8px 9px 8px 12px; gap:8px; border-radius:8px; color:#42574e }
+.path code { flex:1; min-width:0; font-size:12px; line-height:1.5; user-select:all }
+.tiny { flex:none; border-radius:6px; color:var(--jade); width:32px; height:32px; display:flex; justify-content:center; align-items:center }
+.tiny svg { width:16px; height:16px }
+details { margin-top:10px; color:var(--muted); font-size:13px }
+summary { width:fit-content; font-weight:520; color:var(--jade) }
+details p { white-space:pre-wrap; padding:9px 0 0 }
+#chatExchange { padding-top:10px; border-top:1px solid #e4e9e1 }
+#chatExchange[open] summary { font-weight:600 }
+#copyChat { margin:9px 0 14px; color:var(--jade); font-size:14px; font-weight:560; text-align:left }
+#copyChat svg { width:16px; height:16px }
+#chatAnswer { font-family:inherit; font-size:14px; line-height:1.6; font-weight:400; background:#fafbf8 }
+#chatAnswer[aria-invalid="true"] { border-color:#ad652f }
+#chatCount { margin:4px 0 10px; font-variant-numeric:tabular-nums; text-align:right; line-height:1.5 }
+#chatStale { margin-top:9px; font-size:13px }
+#commandCopy { margin-top:12px }
+.config-fields { display:grid; grid-template-columns:1fr 1fr; gap:14px }
+label,.legend { display:block; font-weight:560; font-size:14px; color:#35463f; min-width:0 }
+select { display:block; background:#f9faf7; border:1px solid #dbe2dc; border-radius:8px; width:100%; height:42px; font-size:14px; font-weight:450; margin-top:7px; padding-inline:8px }
+fieldset { margin:19px 0 0; border:0; padding:0; min-width:0 }
+legend { padding:0 }
+.access { display:flex; gap:20px; margin:7px 0 3px; flex-wrap:wrap }
+.access label { display:flex; align-items:center; gap:7px; font-weight:450; cursor:pointer; padding:3px 0 }
+input[type="radio"] { accent-color:var(--jade); width:16px; height:16px; margin:0 }
+.caution { color:var(--warn) }
+.config-preview { margin:18px 0 12px }
+textarea { display:block; width:100%; min-width:0; resize:vertical; margin-top:8px; border-radius:8px; padding:13px; color:#25453a; background:#f4f6f1; border:1px solid #e4e9e0; font:12px/1.6 var(--mono); overflow-wrap:anywhere; white-space:pre-wrap }
+#copyConfig { width:100% }
+#configInfo { margin-top:14px }
+footer { display:flex; align-items:flex-start; gap:9px; border-top:1px solid var(--line); margin-top:38px; padding-top:18px; color:var(--muted); font-size:13px; line-height:1.7 }
+footer svg { margin-top:2px; width:16px; height:16px }
+#toast { position:fixed; bottom:max(22px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); color:#fff; background:#203e35; padding:11px 18px; border-radius:10px; box-shadow:0 4px 24px #16372e21; font-size:14px; z-index:5; max-width:calc(100% - 32px); text-align:center; width:max-content }
+dialog { width:min(460px,calc(100% - 36px)); padding:24px; color:var(--ink); border:1px solid var(--line); border-radius:16px }
+dialog::backdrop { background:#10231d55 }
+dialog .btn { margin-top:16px }
+@media(max-width:990px) {
+  .wrap { width:calc(100% - 56px) }
+  .grid { gap:32px }
+  .fact,.fact.next { grid-template-columns:1fr; gap:7px; padding-block:17px }
+  .fact dt { align-items:center }
+  .fact dt svg { margin:0 }
+  .panel { padding:22px }
+}
+@media(max-width:815px) {
+  .head { height:68px }
+  .wrap { width:min(640px,calc(100% - 40px)) }
+  main { padding:25px 0 }
+  .grid { grid-template-columns:minmax(0,1fr); gap:28px }
+  .mobile-jump { display:inline-flex; margin-left:auto; color:var(--jade); font-size:13px; font-weight:540; align-items:center; gap:3px }
+  .mobile-jump svg { width:15px; height:15px }
+  .facts { margin-top:19px }
+  .brand { font-size:18px; gap:8px }
+  .brand svg { width:33px; height:33px }
+  .stamp { display:none }
+  .step { padding-bottom:22px }
+  footer { margin-top:26px }
+}
+@media(max-width:420px) {
+  .wrap { width:calc(100% - 32px) }
+  .tools { gap:16px; font-size:12px }
+  .brand { font-size:17px; gap:6px }
+  .tabs { padding:0 12px; gap:6px }
+  .tabs button { font-size:14px; min-height:56px }
+  .panel { padding:18px 16px 20px }
+  .step { padding-left:36px }
+  .config-fields { grid-template-columns:1fr }
+  .fact.next { padding:16px }
+  .eyebrow { gap:8px }
+}
+@media(prefers-reduced-motion:reduce) { .refresh.spinning svg { animation:none } .btn { transition:none } }
+</style>
+</head>
+<body>
+<svg class="icon-set" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+<defs>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.5"/><path d="M15 5V4a1.5 1.5 0 0 0-1.5-1.5H5a2 2 0 0 0-2 2v9A1.5 1.5 0 0 0 4.5 15H5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M3 12h17m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10zM13 3v7h7M8 14h8m-8 3h5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="m9 15 6-6M7.5 11.5 5 14a4.2 4.2 0 0 0 6 6l2.5-2.5m-6-6L4 15M16.5 12.5 19 10a4.2 4.2 0 0 0-6-6l-2.5 2.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 19V6c0-1.1.9-2 2-2h5l2 3h7c1.1 0 2 .9 2 2v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1Zm0-9h18"/></symbol>
+</defs>
+</svg>
+<header>
+  <div class="wrap head">
+    <div class="row brand">
+      <svg viewBox="0 0 40 40" aria-hidden="true" stroke-width="4.7" stroke-linecap="round">
+        <path stroke="#227f69" d="M5 25 18 12a9.6 9.6 0 1 1 13.6 13.6L27 30.2"/>
+        <path stroke="#0b4f44" d="M35 15 22 28a9.6 9.6 0 1 1-13.6-13.6L13 9.8"/>
+        <path stroke="var(--paper)" stroke-width="8.5" d="m11 19 5-5"/>
+        <path stroke="#227f69" d="M5 25 18 12"/>
+      </svg>
+      <span>接力台</span><b>·</b><span class="word">Relay</span>
+    </div>
+    <div class="row tools">
+      <span class="row local" id="local"><span class="light"></span><span id="connection">本机服务</span></span>
+      <span class="stamp" id="stamp">正在读取</span>
+      <button class="row refresh" id="refresh" type="button" title="刷新任务" aria-label="刷新任务">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11a8.5 8.5 0 1 0-2.4 7M20.5 4.5V11H14"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <div id="serviceError" class="notice" role="alert" hidden>
+    <span id="serviceErrorText"></span><button id="retry" type="button">重新读取</button>
+  </div>
+  <div class="grid">
+    <article aria-labelledby="goal">
+      <div class="row eyebrow">
+        <button class="row id" type="button" id="taskCopy" title="复制任务编号" aria-label="复制任务编号" disabled>
+          <span id="task">当前任务</span><svg aria-hidden="true"><use href="#i-copy"/></svg>
+        </button>
+        <span class="version" id="version" hidden></span>
+        <span class="status" id="state" hidden></span>
+        <button class="mobile-jump" id="jump" type="button">去交接<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v14m-6-6 6 6 6-6"/></svg></button>
+      </div>
+      <h1 id="goal">正在读取任务…</h1>
+      <div class="metadata" id="metadata" hidden>
+        <span>最近更新者　<strong id="actor"></strong></span>
+        <svg aria-hidden="true"><use href="#i-next"/></svg>
+        <span>交给　<strong id="to"></strong></span>
+      </div>
+      <div class="notice" id="decision" role="status" hidden></div>
+      <dl class="facts">
+        <div class="fact">
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h13M4 18h9"/></svg>当前进展</dt>
+          <dd id="context">—</dd>
+        </div>
+        <div class="fact">
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9v6m6-6v6"/></svg>约束</dt>
+          <dd id="constraints">—</dd>
+        </div>
+        <div class="fact">
+          <dt><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8 12 3 3 5-6"/></svg>结论与依据</dt>
+          <dd id="evidence">—</dd>
+        </div>
+        <div class="fact next">
+          <dt><svg aria-hidden="true"><use href="#i-next"/></svg>下一步</dt><dd id="next_step">—</dd>
+        </div>
+      </dl>
+    </article>
+    <aside id="exchange" aria-label="选择交接方式">
+      <div class="tabs" role="tablist" aria-label="交接方式">
+        <button class="row" type="button" role="tab" id="shareTab" aria-controls="sharePanel" aria-selected="true">跨机协作</button>
+        <button class="row" type="button" role="tab" id="mcpTab" aria-controls="mcpPanel" aria-selected="false" tabindex="-1"><svg aria-hidden="true"><use href="#i-link"/></svg>MCP 连接</button>
+        <button class="row" type="button" role="tab" id="fileTab" aria-controls="filePanel" aria-selected="false" tabindex="-1">手动交接</button>
+      </div>
+      <section id="sharePanel" role="tabpanel" aria-labelledby="shareTab" class="panel">
+        <div role="status" aria-live="polite">
+          <div class="row share-head">
+            <h3 id="shareTitle">共享任务简报</h3>
+            <span class="status" id="shareStatus">读取中</span>
+          </div>
+          <p class="intro" id="shareNote">正在检查本机交接记录…</p>
+        </div>
+        <div id="shareIdBox" hidden>
+          <label for="copyShareId">交接编号</label>
+          <div class="row path"><code id="shareId"></code><button id="copyShareId" class="tiny" type="button" aria-label="复制交接编号" title="复制交接编号"><svg aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+        </div>
+        <div id="shareSetup" hidden>
+          <label for="shareDirectory">这台电脑上的同步文件夹</label>
+          <input id="shareDirectory" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" dir="ltr" maxlength="4096" aria-describedby="directoryHelp shareError" placeholder="/…/iCloud Drive/Relay-Reviews">
+          <p class="secondary" id="directoryHelp">输入项目以外的专用目录绝对路径，首次使用请选空目录。两台电脑需已启用同一文件夹的同步。</p>
+          <label class="watch-toggle"><input id="autoCollect" type="checkbox" checked>发送后自动收件，最多等 1 小时</label>
+          <p class="secondary caution" id="shareError" role="alert" hidden></p>
+          <button id="copySend" class="btn primary" type="button" disabled><svg aria-hidden="true"><use href="#i-copy"/></svg><span id="copySendLabel">复制发送和收件命令</span></button>
+          <p class="secondary" id="sendHelp">核对简报后，在本机终端运行命令并保持运行。页面只生成命令，每 5 秒查看本机状态。</p>
+          <details id="sendPreview" hidden><summary>查看本机命令</summary><p><code id="sendCommand" dir="ltr"></code></p></details>
+        </div>
+        <div class="notice" id="shareBlocked" hidden></div>
+        <div id="shareReview" hidden>
+          <label for="copyReviewId">待复核任务编号</label>
+          <div class="row path"><code id="reviewId"></code><button id="copyReviewId" class="tiny" type="button" aria-label="复制复核任务编号" title="复制复核任务编号"><svg aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+          <label for="reviewCommand">Codex 只读复核命令</label>
+          <textarea id="reviewCommand" dir="ltr" readonly rows="4" spellcheck="false"></textarea>
+          <button id="copyReview" class="btn primary" type="button" disabled><svg aria-hidden="true"><use href="#i-copy"/></svg>复制复核命令</button>
+          <p class="secondary">在本机终端执行后，Codex 会核对原任务和回复。回复内容应视为待验证的外部建议。</p>
+        </div>
+        <div class="share-help">
+          <details>
+            <summary>另一台电脑如何接手？</summary>
+            <p>先等简报同步到另一台电脑，再在那里的 MCP 客户端中配置 Relay 的 stdio 命令。请替换为接收端的绝对路径与当前交接编号。</p>
+            <p><code id="peerExample" dir="ltr"></code></p>
+            <p>接收端用 relay_read 读取简报，复核后用 relay_reply 回传一次建议。只授予可信客户端回复权限。若收件已超时，请核对任务后重新运行收件命令。</p>
+          </details>
+          <details>
+            <summary>使用 SSH 直连</summary>
+            <p>SSH 通过单独的命令行工具操作。它与同步文件夹共用当前任务的交接状态，任一路径收到的回复都会显示在这里。此页面不会发起 SSH 连接。</p>
+          </details>
+        </div>
+      </section>
+      <section id="filePanel" role="tabpanel" aria-labelledby="fileTab" class="panel" hidden>
+        <p class="intro">这里还没有直连 Muse。先导出简报，再通过本机文件或聊天交接。回复会交给 Codex 复核。</p>
+        <ol class="steps">
+          <li id="step1" class="step" data-step="active">
+            <span class="num" aria-hidden="true"><span>1</span><svg><use href="#i-check"/></svg></span>
+            <h3 id="exportTitle">导出任务简报</h3>
+            <p id="exportNote" class="secondary">确认当前内容适合分享，生成简报和回复模板。</p>
+            <button class="btn" type="button" id="export" disabled><svg aria-hidden="true"><use href="#i-page"/></svg><span id="exportLabel">导出到本机</span></button>
+            <div id="folderBox" class="row path" hidden>
+              <code id="folder" dir="auto"></code>
+              <button id="copyFolder" class="tiny" type="button" aria-label="复制文件夹路径" title="复制路径"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </li>
+          <li id="step2" class="step">
+            <span class="num" aria-hidden="true"><span>2</span><svg><use href="#i-check"/></svg></span>
+            <h3>把简报交给 Muse</h3>
+            <p class="secondary" id="promptNote">让 Muse 读取 <code>brief.md</code>，把意见写进 <code>reply.md</code>。</p>
+            <button class="btn" id="copyPrompt" type="button" disabled><svg aria-hidden="true"><use href="#i-copy"/></svg>复制给 Muse 的提示</button>
+            <details id="promptPreview" hidden><summary>查看提示内容</summary><p id="prompt"></p></details>
+            <details id="chatExchange" hidden>
+              <summary>只用聊天交接</summary>
+              <p>如果 Muse 在手机上，或无法读取本机文件，请把下方简报发给它。复制内容不含本机路径。</p>
+              <div class="notice" id="chatStale" role="alert" hidden>任务内容已变化。请核对新版本，重新复制简报并向 Muse 获取新回复。</div>
+              <button class="row" id="copyChat" type="button" disabled><svg aria-hidden="true"><use href="#i-copy"/></svg><span id="copyChatLabel">复制聊天简报</span></button>
+              <label for="chatAnswer">粘贴 Muse 的回复</label>
+              <textarea id="chatAnswer" rows="4" autocomplete="off" spellcheck="false" aria-describedby="chatCount" placeholder="请先核对回复，移除密钥和文件路径。"></textarea>
+              <div id="chatCount">0 / 1,800 字</div>
+              <button type="button" class="btn" id="paste" disabled><span id="pasteLabel">提交给 Codex 复核</span></button>
+            </details>
+          </li>
+          <li id="step3" class="step">
+            <span class="num" aria-hidden="true"><span>3</span><svg><use href="#i-check"/></svg></span>
+            <h3 id="importTitle">导入回复</h3>
+            <p class="secondary" id="importNote" aria-live="polite">写好回复后再导入。原任务会保持不变。</p>
+            <button class="btn" id="import" type="button" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4q0 2 2 2h12q2 0 2-2v-4"/></svg>
+              <span id="importLabel">导入并交给 Codex</span>
+            </button>
+            <div id="importedBox" hidden>
+              <div class="row path"><code id="imported"></code><button class="tiny" id="copyImported" type="button" title="复制待复核任务编号" aria-label="复制待复核任务编号"><svg aria-hidden="true"><use href="#i-copy"/></svg></button></div>
+              <button id="commandCopy" class="btn" type="button" hidden><svg aria-hidden="true"><use href="#i-copy"/></svg>复制 Codex 只读复核命令</button>
+            </div>
+          </li>
+        </ol>
+        <div id="exchangeError" class="notice" role="alert" hidden></div>
+      </section>
+      <section id="mcpPanel" role="tabpanel" aria-labelledby="mcpTab" class="panel" hidden>
+        <p class="intro">适用于支持本地 stdio 的客户端。这里只为当前任务生成连接配置，不会更改你的应用设置。</p>
+        <div class="config-fields">
+          <label>客户端<select id="agent"><option value="codex">Codex</option><option value="claude">Claude Code</option><option value="other">其他客户端</option><option value="muse">Muse</option></select></label>
+          <label>配置格式<select id="format"><option value="codex">Codex TOML</option><option value="json">JSON</option><option value="stdio">stdio 命令</option></select></label>
+        </div>
+        <fieldset>
+          <legend class="legend">任务权限</legend>
+          <div class="access">
+            <label><input type="radio" value="reader" name="access" checked>只读</label>
+            <label><input type="radio" value="participant" name="access">参与协作</label>
+          </div>
+          <p class="secondary" id="accessNote">只允许读取当前任务的摘要和最新内容。</p>
+        </fieldset>
+        <label class="config-preview">连接配置<textarea id="configText" rows="8" readonly spellcheck="false" autocomplete="off"></textarea></label>
+        <button id="copyConfig" class="btn primary" type="button" disabled><svg aria-hidden="true"><use href="#i-copy"/></svg><span id="copyConfigLabel">复制配置</span></button>
+        <div class="notice" id="configError" role="alert" hidden>
+          <span id="configErrorText"></span> <button id="retryConfig" type="button">重新生成</button>
+        </div>
+        <p class="secondary" id="configInfo">复制到客户端的 MCP 设置中，再请它用 work_read 读取当前任务。是否连接成功请在客户端确认。</p>
+      </section>
+    </aside>
+  </div>
+  <footer><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4 4 7 8 9 4-2 8-5 8-9V6z"/><path d="m8.5 11.5 2.5 2.5 4.5-4.5"/></svg>
+    <span>工作空间保存在本机。只分享你核对过的内容，接入的客户端可能使用云端模型。</span>
+  </footer>
+</main>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+<dialog id="manual"><h3>请手动复制</h3><p class="secondary">浏览器未允许访问剪贴板。请复制下方已选中的文字。</p><textarea id="manualText" readonly rows="6" aria-label="待复制内容"></textarea><button class="btn" id="closeManual" type="button">关闭</button></dialog>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const show = (id, yes) => { $(id).hidden = !yes; };
+const text = (id, value) => {
+  const label = String(value ?? "");
+  if ($(id).textContent !== label) $(id).textContent = label;
+};
+const names = new Map([["codex","Codex"],["claude","Claude Code"],["peer","另一台电脑"],["muse","Muse"],["user","你"]]);
+const agentName = name => names.get(name) || name || "未指定";
+const states = new Map([["open","待接手"],["active","处理中"],["done","已完成"]]);
+const reasons = new Map([
+  ["wait","相关任务暂停发布或依赖尚未就绪。请等上游确认后再导出。"],
+  ["review","输入已变更或文件缺失，请先在原任务中复核并更新。"],
+  ["recheck","当前结果需要重新验证。请完成本地检查后再交接。"]
+]);
+const errors = new Map([
+  ["forbidden","本机页面地址已失效。请从启动接力台的终端重新打开。"],
+  ["not_found","找不到这项任务。请核对启动时使用的项目和任务编号。"],
+  ["workspace_changed","内容已变化。请刷新并核对最新版本，再重试。"],
+  ["invalid_share_directory","请输入项目外的绝对路径，以 / 开头。请勿使用 ~、上级目录或控制字符。"],
+  ["storage_unavailable","暂时无法访问本地工作空间。请确认目录可用后再试。"],
+  ["muse_sensitive_text","简报中可能有敏感内容或文件路径。请先在原任务中删去这些信息。"],
+  ["muse_source_not_ready","原任务或依赖尚未就绪。请先核对文件和验证状态。"],
+  ["muse_stale_or_unknown","这份回复与当前任务版本不匹配。请保留原文件，按新版重新交接。"],
+  ["muse_exchange_exists","已有同名文件夹。请先备份并移走旧文件夹，再重新导出。"],
+  ["muse_brief_changed","简报已被改动。请先备份旧文件夹，再从原任务重新导出。"],
+  ["muse_reply_mismatch","回复首行与原模板不匹配，请使用本次导出的模板。"],
+  ["muse_invalid_reply","请在回复模板首行下填写 1 至 1,800 字，不要包含密钥或文件路径。"],
+  ["muse_already_imported","原回复已经导入。改动后的内容不会覆盖原有复核任务。"],
+  ["muse_private_directory_required","请使用只有你本人可访问的本机交接目录。"],
+  ["muse_unsafe_or_missing_exchange","无法读取交接文件夹。请检查两份文件是否存在且未被替换。"],
+  ["muse_unsafe_file","交接文件不符合安全要求。请使用原文件，避免软链接或硬链接。"],
+  ["muse_file_changing","文件仍在写入，请等保存完成后重试。"],
+  ["muse_file_too_large","回复文件过大，请缩短内容后重试。"]
+]);
+let current = null, reading = false, saving = "", online = false, toastTimer;
+let readEpoch = 0, configEpoch = 0, configKey = "", lastContext = null;
+let chatSnapshot = null;
+let folderEpoch = 0, folderTimer, folderCommands = null;
+const exchanges = new Map([
+  ["unshared",["尚未共享","把简报交给另一台电脑","只分享当前任务的简报，源码、聊天记录和工作空间数据库留在本机。"]],
+  ["open",["等待回复","交接已开启","这里显示本机记录，无法确认对方是否已收到。收件命令已在运行时，无需重复发送。"]],
+  ["answered",["已收到回复","交给 Codex 复核","回复已单独建成复核任务，原任务保持不变。"]],
+  ["stale",["已失效","请重新核对简报","任务版本或输入已变化。旧交接不能继续收件，确认最新内容后可发起新一轮。"]],
+  ["revoked",["已撤销","交接已关闭","对方已收到的内容无法撤回。重新运行发送命令将开启新一轮交接。"]]
+]);
+function message(err) {
+  return errors.get(err.message) || "本机请求未完成。请确认接力台仍在运行，然后重试。";
+}
+function toast(value) {
+  clearTimeout(toastTimer);
+  text("toast",value); show("toast",true);
+  toastTimer = setTimeout(() => show("toast",false),2500);
+}
+async function copy(value,label) {
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    toast("已复制" + label);
+  } catch {
+    $("manualText").value = value;
+    if (!$("manual").open) $("manual").showModal();
+    $("manualText").focus();
+    $("manualText").select();
+  }
+}
+async function api(data) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(),12000);
+  try {
+    const response = await fetch("./api",{
+      method:"POST",mode:"same-origin",cache:"no-store",credentials:"omit",
+      redirect:"error",referrerPolicy:"strict-origin",signal:controller.signal,
+      headers:{"Content-Type":"application/json","X-Relay":"1"},body:JSON.stringify(data)
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok || !payload.result) throw new Error(payload.error || "failed");
+    return payload.result;
+  } finally { clearTimeout(timer); }
+}
+function renderContext(raw) {
+  if (lastContext === raw) return;
+  lastContext = raw;
+  const field = $("context");
+  field.classList.toggle("empty",!raw);
+  const [first,...lines] = (raw || "").trim().split(/\r?\n/);
+  const heading = first.match(/^(.*?)每行依次为([^。]+)。?$/);
+  const columns = heading ? heading[2].split("、") : [];
+  const rows = lines.map(line => line.trim().split(/\s+/));
+  if (!heading || columns.length < 2 || columns.length > 8 || !rows.length ||
+      rows.some(row => row.length !== columns.length)) {
+    text("context",raw || "暂无进展记录");
+    return;
+  }
+  const scroll = document.createElement("div");
+  scroll.className = "data-scroll";
+  const table = document.createElement("table");
+  table.setAttribute("aria-label","任务明细");
+  const header = table.createTHead().insertRow();
+  for (const column of columns) {
+    const th = document.createElement("th");
+    th.scope = "col"; th.textContent = column; header.append(th);
+  }
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const value of row) tr.insertCell().textContent = value;
+  }
+  scroll.append(table);
+  field.replaceChildren(document.createTextNode(heading[1]),scroll);
+}
+function updateSend() {
+  const watching = $("autoCollect").checked;
+  const command = watching ? folderCommands?.watch : folderCommands?.send;
+  text("copySendLabel",watching ? "复制发送和收件命令" : "复制发送命令");
+  text("sendHelp",watching ?
+    "请在本机终端运行并保持开启。命令发送运行时的最新简报，页面每 5 秒查看本机状态。" :
+    "在本机终端运行，发送最新简报并检查一次回复。稍后可再次运行以收件。");
+  text("sendCommand",command);
+  show("sendPreview",!!command);
+  $("copySend").disabled = !online || !!saving || !command;
+}
+function prepareFolder() {
+  clearTimeout(folderTimer);
+  const epoch = ++folderEpoch;
+  folderCommands = null;
+  updateSend();
+  show("shareError",false);
+  $("shareDirectory").removeAttribute("aria-invalid");
+  const directory = $("shareDirectory").value;
+  if (!directory || !current || $("shareSetup").hidden) return;
+  const snapshot = current.snapshot;
+  folderTimer = setTimeout(async () => {
+    try {
+      const commands = await api({action:"folder-commands",snapshot,directory});
+      if (epoch !== folderEpoch || current.snapshot !== snapshot) return;
+      folderCommands = commands;
+      updateSend();
+    } catch (err) {
+      if (epoch !== folderEpoch) return;
+      if (err.message === "invalid_share_directory") $("shareDirectory").setAttribute("aria-invalid","true");
+      text("shareError",message(err));
+      show("shareError",true);
+    }
+  },230);
+}
+function renderShare(item, previous) {
+  const {status,id,review} = item.exchange;
+  const [label,title,note] = exchanges.get(status);
+  const blocked = reasons.get(item.decision) || (item.share_blocked && message(new Error(item.share_blocked)));
+  const answered = status === "answered";
+  text("shareStatus",label);
+  $("shareStatus").dataset.status = status;
+  text("shareTitle",title); text("shareNote",note);
+  show("shareIdBox",status === "open");
+  text("shareId",id);
+  show("shareSetup",!answered && !blocked);
+  show("shareBlocked",!!blocked); text("shareBlocked",blocked);
+  show("shareReview",answered);
+  text("reviewId",review);
+  $("reviewCommand").value = item.review_command || "";
+  text("peerExample",'python3 -IB "/接收端/Relay/local_mcp/pair.py" peer --folder "/接收端/同步目录" --id ' +
+    (id || "交接编号") + " --allow-reply");
+  if (answered && previous && previous.exchange.review !== review) toast("已收到跨机回复，请在跨机协作中复核");
+  prepareFolder();
+}
+function controls() {
+  const allowed = online && current && current.snapshot && current.decision === "current" && !saving;
+  updateSend();
+  $("copyReview").disabled = !allowed || !current?.review_command;
+  $("export").disabled = !allowed || !!current?.exported;
+  $("import").disabled = !allowed || !current?.exported || !current?.reply_ready || !!current?.imported;
+  $("copyPrompt").disabled = !allowed || !current?.exported || !current?.prompt;
+  const chat = current?.exported && !current.reply_ready && !current.imported && !!current.chat_prompt;
+  const stale = !!chatSnapshot && chatSnapshot !== current?.snapshot;
+  const size = Array.from($("chatAnswer").value.trim()).length;
+  show("chatExchange",chat);
+  show("chatStale",stale);
+  $("copyChat").disabled = !allowed || !chat;
+  text("copyChatLabel",stale ? "清空旧回复并复制新版简报" : "复制聊天简报");
+  $("chatAnswer").readOnly = !!saving || !chat || stale;
+  $("chatAnswer").setAttribute("aria-invalid",String(size > 1800));
+  $("chatCount").classList.toggle("caution",size > 1800);
+  text("chatCount",size > 1800 ? "请再删减 " + (size - 1800) + " 字" : size + " / 1,800 字");
+  $("paste").disabled = !allowed || !chat || stale || !chatSnapshot || !size || size > 1800;
+  text("pasteLabel",saving === "paste" ? "正在提交…" : "提交给 Codex 复核");
+  $("refresh").disabled = !!saving || reading;
+  $("retry").disabled = !!saving || reading;
+  text("exportLabel",saving === "export" ? "正在导出…" : "导出到本机");
+  text("importLabel",saving === "import" ? "正在导入…" : "导入并交给 Codex");
+}
+function render(item) {
+  const previous = current;
+  current = item;
+  renderShare(item,previous);
+  $("taskCopy").disabled = false;
+  text("task",item.task); text("version","v" + item.version);
+  text("state",states.get(item.state) || "待确认");
+  show("version",true); show("state",true); show("metadata",true);
+  text("goal",item.goal); text("actor",agentName(item.actor)); text("to",agentName(item.to));
+  renderContext(item.context);
+  for (const [id,placeholder] of [["constraints","未列出额外约束"],["evidence","尚未提交结论"],["next_step","待确认"]]) {
+    text(id,item[id] || placeholder);
+    $(id).classList.toggle("empty",!item[id]);
+  }
+  const reason = reasons.get(item.decision);
+  text("decision", reason); show("decision",!!reason);
+  const exported = !!item.exported, imported = !!item.imported, ready = !!item.reply_ready;
+  if (imported || !previous) {
+    $("chatAnswer").value = "";
+    $("chatExchange").open = false;
+    chatSnapshot = null;
+  }
+  $("step1").dataset.step = exported ? "done" : "active";
+  $("step2").dataset.step = ready || imported ? "done" : exported ? "active" : "waiting";
+  $("step3").dataset.step = imported ? "done" : ready ? "active" : "waiting";
+  text("exportTitle",exported ? "简报已导出" : "导出任务简报");
+  text("exportNote",exported ? "简报和回复模板位于下方文件夹。" : "确认当前内容适合分享，生成简报和回复模板。");
+  show("export",!exported); show("folderBox",exported);
+  text("folder",exported ? item.folder : "");
+  show("promptPreview",exported && !!item.prompt);
+  text("prompt",item.prompt);
+  show("copyPrompt",!ready && !imported);
+  text("importTitle",imported ? "已交给 Codex 复核" : "导入回复");
+  text("importNote",imported ? "待复核任务编号如下。原任务未改动。" :
+    ready ? "已检测到回复。请先核对 reply.md，再确认导入。" :
+    exported ? "正在等候 reply.md。页面会自动检查，由你确认导入。" :
+    "写好回复后再导入。原任务会保持不变。");
+  show("import",!imported); show("importedBox",imported);
+  text("imported",item.imported);
+  show("commandCopy",imported && !!item.command);
+  if (previous && previous.snapshot !== item.snapshot) {
+    show("exchangeError",false);
+    if (previous.exported && !exported) {
+      text("exchangeError","之前的交接文件已失效。请核对任务版本、简报和回复首行，避免覆盖已有回复。");
+      show("exchangeError",true);
+    } else if (previous.reply_ready && ready) {
+      text("exchangeError","回复或任务内容已更新。请重新核对 reply.md 后再导入。");
+      show("exchangeError",true);
+    }
+    if (previous.version !== item.version) toast("任务已更新到 v" + item.version + "，请重新核对");
+  }
+  controls();
+}
+async function refresh(manual=false) {
+  if (reading || saving) return;
+  const epoch = ++readEpoch;
+  reading = true;
+  $("refresh").classList.toggle("spinning",manual);
+  controls();
+  try {
+    const result = await api({action:"read"});
+    if (epoch !== readEpoch) return;
+    online = true;
+    show("serviceError",false);
+    $("local").classList.remove("offline"); text("connection","本机运行");
+    text("stamp","已检查 " + new Date().toLocaleTimeString("zh-CN",{hour12:false}));
+    if (!current || current.snapshot !== result.snapshot) render(result);
+    else if (manual && !folderCommands) prepareFolder();
+    if (manual) toast("已刷新任务");
+  } catch (err) {
+    if (epoch !== readEpoch) return;
+    online = false;
+    $("local").classList.add("offline"); text("connection","连接中断");
+    text("serviceErrorText",message(err)); show("serviceError",true);
+    if (!current) { text("goal","暂时无法读取任务"); text("stamp","未同步"); }
+  } finally {
+    if (epoch === readEpoch) {
+      reading = false; $("refresh").classList.remove("spinning"); controls();
+    }
+  }
+}
+async function exchange(action) {
+  if (saving || !current?.snapshot || $(action).disabled) return;
+  const snapshot = current.snapshot;
+  const request = {action,snapshot};
+  if (action === "paste") {
+    if (chatSnapshot !== snapshot) return;
+    request.answer = $("chatAnswer").value.trim();
+    if (!request.answer || Array.from(request.answer).length > 1800) return;
+  }
+  ++readEpoch; reading = false; saving = action;
+  $("refresh").classList.remove("spinning");
+  show("exchangeError",false); controls();
+  let failure = "";
+  try {
+    const result = await api(request);
+    if (action === "export") {
+      toast("简报与回复模板已导出");
+    } else {
+      toast(result.created ? "已新建待复核任务" : "已找到原有复核任务");
+    }
+  } catch (err) {
+    failure = message(err);
+    if (action === "paste" && err.message === "muse_invalid_reply") {
+      failure = "请粘贴 1 至 1,800 字的纯文本回复，移除密钥、文件路径等敏感内容后再提交。";
+    }
+    if (err.message === "workspace_changed") failure = "内容已变化，刚才的操作未提交。请刷新并重新核对，再确认操作。";
+  } finally {
+    saving = "";
+    await refresh();
+    if (failure) { text("exchangeError",failure); show("exchangeError",true); }
+  }
+}
+function selectedConfig() {
+  return {agent:$("agent").value,format:$("format").value,
+    access:document.querySelector("input[name=access]:checked").value};
+}
+async function loadConfig(force=false) {
+  const opts = selectedConfig(), key = JSON.stringify(opts);
+  if (!force && configKey === key && $("configText").value) return;
+  const epoch = ++configEpoch;
+  const writing = opts.access === "participant";
+  text("accessNote",writing ? "允许认领、更新和转交当前任务。请只授权给信任的客户端。" : "只允许读取当前任务的摘要和最新内容。");
+  $("accessNote").classList.toggle("caution",writing);
+  $("copyConfig").disabled = true;
+  $("configText").value = "";
+  $("configText").placeholder = "正在生成本机配置…";
+  text("copyConfigLabel",opts.format === "stdio" ? "复制命令" : "复制配置");
+  show("configError",false);
+  try {
+    const result = await api({action:"config",...opts});
+    if (epoch !== configEpoch) return;
+    if (!result.text) throw new Error("invalid_config");
+    $("configText").value = result.text;
+    $("copyConfig").disabled = false;
+    configKey = key;
+  } catch (err) {
+    if (epoch !== configEpoch) return;
+    $("configText").placeholder = "";
+    text("configErrorText",message(err)); show("configError",true);
+  }
+}
+const tabs = [$("shareTab"),$("mcpTab"),$("fileTab")];
+function selectTab(next,focus=false) {
+  for (const tab of tabs) {
+    const active = tab === next;
+    tab.setAttribute("aria-selected",String(active));
+    tab.tabIndex = active ? 0 : -1;
+    show(tab.getAttribute("aria-controls"),active);
+  }
+  if (focus) next.focus();
+  if (next === $("mcpTab")) loadConfig();
+}
+for (const tab of tabs) {
+  tab.addEventListener("click",() => selectTab(tab));
+  tab.addEventListener("keydown",event => {
+    if (!["ArrowRight","ArrowLeft","Home","End"].includes(event.key)) return;
+    event.preventDefault();
+    const offset = event.key === "ArrowRight" ? 1 : -1;
+    const next = event.key === "Home" ? tabs[0] : event.key === "End" ? tabs.at(-1) :
+      tabs[(tabs.indexOf(tab) + offset + tabs.length) % tabs.length];
+    selectTab(next,true);
+  });
+}
+$("jump").addEventListener("click",() => {
+  $("exchange").scrollIntoView({block:"start"});
+  tabs.find(t => t.getAttribute("aria-selected") === "true").focus({preventScroll:true});
+});
+$("agent").addEventListener("change",() => {
+  $("format").value = $("agent").value === "codex" ? "codex" : "json";
+  loadConfig();
+});
+$("format").addEventListener("change",() => loadConfig());
+document.querySelectorAll("input[name=access]").forEach(el => el.addEventListener("change",() => loadConfig()));
+$("retryConfig").addEventListener("click",() => loadConfig(true));
+$("shareDirectory").addEventListener("input",prepareFolder);
+$("autoCollect").addEventListener("change",updateSend);
+$("copySend").addEventListener("click",() => copy($("sendCommand").textContent,"本机命令"));
+$("copyShareId").addEventListener("click",() => copy(current?.exchange.id,"交接编号"));
+$("copyReviewId").addEventListener("click",() => copy(current?.exchange.review,"复核任务编号"));
+$("copyReview").addEventListener("click",() => copy(current?.review_command,"只读复核命令"));
+$("copyConfig").addEventListener("click",() => copy($("configText").value,"连接配置"));
+$("copyFolder").addEventListener("click",() => copy(current?.folder,"文件夹路径"));
+$("copyPrompt").addEventListener("click",() => copy(current?.prompt,"交接提示"));
+$("copyChat").addEventListener("click",() => {
+  if ($("copyChat").disabled || !current?.chat_prompt) return;
+  if (chatSnapshot && chatSnapshot !== current.snapshot) $("chatAnswer").value = "";
+  chatSnapshot = current.snapshot;
+  controls();
+  copy(current.chat_prompt,"聊天简报");
+});
+$("chatAnswer").addEventListener("input",() => {
+  if (!chatSnapshot && current && $("chatAnswer").value.trim()) chatSnapshot = current.snapshot;
+  controls();
+});
+$("copyImported").addEventListener("click",() => copy(current?.imported,"待复核任务编号"));
+$("commandCopy").addEventListener("click",() => copy(current?.command,"只读复核命令"));
+$("taskCopy").addEventListener("click",() => copy(current?.task,"任务编号"));
+$("closeManual").addEventListener("click",() => $("manual").close());
+$("manual").addEventListener("close",() => { $("manualText").value = ""; });
+for (const id of ["export","import","paste"]) $(id).addEventListener("click",() => exchange(id));
+for (const id of ["refresh","retry"]) $(id).addEventListener("click",() => refresh(true));
+document.addEventListener("visibilitychange",() => { if (!document.hidden) refresh(); });
+refresh();
+setInterval(() => { if (!document.hidden) refresh(); },5000);
+</script>
+</body>
+</html>

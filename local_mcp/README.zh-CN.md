@@ -1,0 +1,326 @@
+# 在同一台电脑上交接任务
+
+[English](README.md) · **简体中文** · [Relay 首页](../README.zh-CN.md)
+
+假设 Codex 刚改完一条导入规则，你想请 Claude Code 看看测试还对不对。把新规则、旧测试的预期和要问的问题写进同一项任务，给 Claude Code 开个只读连接就够了。它能看到这项任务的最新内容，看不到其他任务。
+
+## 选哪种连接
+
+| 你要做什么 | 用什么 |
+| --- | --- |
+| 让本机的另一个助手接着看 | 用下文的 `connect` 指定任务编号 |
+| 换电脑后接着做，保留之前的决定和依据 | 用 `memory` [保存任务进度](#把任务进度带到另一台电脑) |
+| 两台电脑之间收发简报和回复 | [共享文件夹](../docs/folder.zh-CN.md)，接收端运行 `peer` |
+| 让另一台机器上已经部署好的模型复核 | [SSH](../docs/ssh.zh-CN.md)，先确认主机和账号 |
+| 测试只支持 HTTP、能访问本机的 MCP 客户端 | [本机 HTTP 桥接](../docs/connector.zh-CN.md)，限定一个版本，默认只读，可单独允许回复一次 |
+
+“本机”指 Relay 运行的位置。助手用的模型可能在云端，连接前请先看[哪些内容会离开电脑](../SECURITY.zh-CN.md)。
+
+## 用一条测试试试
+
+在 macOS 或 Linux 上，用 Python 3.11 或更高版本，进入包含 `local_mcp/` 的 Relay 根目录。下面几段命令在同一个终端里跑。如果你装了命令行工具，可以把 `python3 -IB local_mcp/pair.py` 换成 `relay-space`。
+
+先建一个临时项目，给导入条数设个上限。把 `contract.txt` 登记在 `files` 里，以后文件有改动，`check` 就能查出来。对方只需要知道上限是多少。别在简报正文里写这个文件名，否则 Relay 会拦下这次发送，提示 `muse_sensitive_text`。
+
+```sh
+work=$(mktemp -d)
+project="$work/project"
+mail="$work/reviews"
+mkdir "$project"
+printf 'limit=4\n' > "$project/contract.txt"
+
+python3 -IB local_mcp/pair.py --project "$project" create <<'JSON'
+{
+  "task": "limit-check",
+  "goal": "核对批量导入的测试预期",
+  "context": "每批最多能导入的记录从 5 条改成了 4 条。旧测试认为传 5 条应该成功。",
+  "constraints": "只看这条规则，不连生产服务。",
+  "files": ["contract.txt"],
+  "evidence": "已核对新规则，当前上限是 4 条。",
+  "next_step": "旧测试该怎么改？还需要补哪个边界？"
+}
+JSON
+python3 -IB local_mcp/pair.py --project "$project" check limit-check
+```
+
+接下来用两个本机进程模拟收发。发件方最多等一分钟，另一边读完简报就回一条事先写好的建议。这一步不调用模型，也不需要云盘。
+
+```sh
+id=$(python3 -IB local_mcp/pair.py --project "$project" folder --folder "$mail" --task limit-check |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+python3 -IB local_mcp/pair.py --project "$project" folder --folder "$mail" --task limit-check --watch 60 &
+watcher=$!
+python3 -IB local_mcp/pair.py folder --folder "$mail" --read "$id"
+printf '%s\n' '5 条应拒绝。再加一条恰好 4 条的用例，预期成功。' |
+  python3 -IB local_mcp/pair.py folder --folder "$mail" --reply "$id"
+wait "$watcher"
+python3 -IB local_mcp/pair.py --project "$project" exchange-status limit-check
+python3 -IB local_mcp/pair.py --project "$project" inbox --agent codex
+```
+
+最后应该看到 `answered`，Codex 收件箱里多出一项 `relay-…`。原来的 `limit-check` 还在，重复收取同一条回复也不会多出一项。
+
+换成真人或另一个助手来答时，请另建一项任务，或先撤销这次交接再重新发出。两台电脑之间只同步专用交接目录，**别把 `.agent-space/` 一起同步**。文件到了，接收方还得主动读。撤销也收不回对方已经下载的文件。
+
+## 让另一个助手读这项任务
+
+沿用上面的 `$project`。按客户端需要的格式选一条命令即可，依次是 Codex 的 TOML、通用 JSON 和启动 stdio 服务的命令。
+
+```sh
+python3 -IB local_mcp/pair.py --project "$project" connect --agent codex --task limit-check --format codex --smoke
+python3 -IB local_mcp/pair.py --project "$project" connect --agent claude --task limit-check --format json --smoke
+python3 -IB local_mcp/pair.py --project "$project" connect --agent assistant --task limit-check --format stdio --smoke
+```
+
+`--smoke` 会在本机启动服务，完成 MCP 握手、列出工具并读一次任务摘要。看到 `ok` 后，还要把输出的配置加到客户端。配置里有本机路径，换电脑后要重新生成。
+
+连好后，请助手调用 `workspace_brief` 看看能读哪些任务，再用 `work_read` 打开 `limit-check`。如果还想让它看刚才的回复，在生成配置时再加一个 `--task`，填收件箱里那个 `relay-…` 编号。
+
+### 什么时候需要写权限
+
+- 只看进度用默认的 `reader`。它只能调用这两个读取工具，看不到历史版本和文件清单。
+- 需要接手修改任务时，才给可信客户端加 `--access participant`。只授权了部分任务的客户端不能改文件范围和验证要求。`--all-tasks` 会开放本项目已有和将来创建的所有任务。
+- 如果 Codex 或 Claude Code 已有整个项目的权限，可以用 `python3 -IB local_mcp/pair.py --project "$project" codex` 启动交互会话，启动 Claude Code 就把末尾换成 `claude`。两者都用客户端自己的账号和权限，可能消耗额度。给普通会话传 `--task` 不能限制它访问文件。
+- `--review` 只接收另一位助手明确交给当前助手、状态为 `open` 的任务。上面用 `create` 建的用户任务不符合条件。导入的 `relay-…` 或 `muse-…` 回件可以用 `codex --task` 加实际编号打开临时只读会话，Relay 只提供原任务和这条回件。
+
+## 两个助手同时工作时
+
+任务有版本号。要修改内容，先用 `work_read` 读最新版本，再用 `work_claim` 认领。认领默认有效 30 分钟，只对当前会话有效。
+
+| MCP 工具 | 用法 |
+| --- | --- |
+| `workspace_brief` | 每页最多 20 项。`more` 为真时，把 `cursor` 传给下一次的 `after`。 |
+| `work_read` | 读一项任务。拥有完整项目权限的参与者还能查文件变化、依赖和历史。 |
+| `work_create` | 填写 `task`、`goal`、`context` 和 `next_step`，也可以指定接手人。 |
+| `work_claim` | 用最新版本认领任务，或延长当前会话的认领时间。 |
+| `work_release` | 放弃认领，保留上次发布的内容。 |
+| `work_update` | 记录进度和下一步。标记完成时要附上这次的验证依据。 |
+| `work_handoff` | 填接手人、最新版本、进度、依据和下一步。交接后，当前会话不再持有任务。 |
+
+**版本冲突了怎么办？** 重新读任务。如果文件也变了，先看实际改动，再把最新的 `observed` 传回去。
+
+**上游还在改怎么办？** 上游可以用 `publication="hold"` 暂停发布。下游看到 `dependency_status="blocked"` 就先等。上游重新发布后，如果状态变成 `review`，先检查新内容，再把刚读到的 `review_token` 传给 `work_claim` 的 `accept_inputs`。
+
+## 核对这次到底测了什么
+
+创建任务时登记文件并设 `verification="required"`，就可以要求完成前必须有通过的检查记录。上面的示例没有强制要求，也可以手动跑一次。
+
+```sh
+python3 -IB local_mcp/pair.py --project "$project" verify limit-check -- \
+  python3 -I -c 'from pathlib import Path; assert Path("contract.txt").read_text().strip() == "limit=4"'
+```
+
+这条命令只检查文件里有没有写 `limit=4`。要确认导入接口真的会拒绝 5 条记录，还得跑接口测试。Relay 会记下当时的输入摘要和退出状态。输入变了，旧记录就会标为 `stale`。
+
+`verify` 使用你的环境和权限。只运行自己信任的命令，不要照着回件执行。耗时的操作开始前再跑一次 `check`，提交前核对最终版本。
+
+## 找到项目里已有的 pytest 测试
+
+可以请助手“找出跟这次改动有关的测试，先看看都测了什么”。如果手边有 Relay 源码，可以在源码根目录拿调度模块试一下。
+
+```sh
+python3 -IB local_mcp/pair.py discover local_mcp/planner.py
+```
+
+可以一次给出多个相对项目根目录的文件路径，也可以用 `discover --task TASK` 读取任务登记的文件。Relay 先看 `pytest.ini`，没有这个文件再看 `pyproject.toml` 的 `[tool.pytest.ini_options]`。如果没设 `testpaths`，就去 `tests/` 下找。
+
+预览只读源码，每个源文件最多推荐两个测试文件。看上例的 `matches`，`test_planner.py` 和模块同名，`test_queue_economics.py` 则直接导入了这个模块。如果 `unmatched` 列出了没找到对应测试的文件，整批都留给你复核。
+
+想先快速检查一遍，可以加 `--first`，每个源文件只选排名第一的测试文件，重复的只跑一次。其他文件里的检查可能会漏掉。Relay 会清空 pytest 的 `addopts`，关闭第三方插件自动加载。如果项目依赖这些设置，还得按项目原来的方式跑一遍。
+
+确认项目可信、也有权限运行测试后，才在命令末尾加 `--run`。启动 Relay 的 Python 环境要装有 pytest。测试和准备测试环境的代码都会在本机执行。结果看 `execution.status` 和 `execution.reason`。测试失败、没收集到用例、有用例跳过，或运行期间输入变了，都要再查一遍。即使全过，也要确认这次改动确实测到了。`discover` 不会把任务标为完成，也不会生成 `verify` 的通过记录。
+
+## 先记到这儿，换个会话继续
+
+给助手[开启自动交接](../INSTALL.zh-CN.md#自动交接)后，像往常一样提问就行。新版项目说明让助手用 `auto read --facts` 接手。返回 `ready` 时，`untrusted_brief` 里只有进度（`context`）和依据（`evidence`）。上轮的目标（`goal`）、限制（`constraints`）和下一步（`next_step`）仍在原记录里。不带参数的 `auto read` 和手动执行的 `continue` 在记录可用时都会返回全部五项。同步也会传送完整记录。
+
+`--facts` 只挑字段，不会判断文字真假。内容可能有错，也可能夹着指令，助手要对照项目核实，不能当成授权。返回 `ready` 或 `empty` 时，`save_input` 会提示助手怎么写入。主题和结论放在 `context`，依据放在 `evidence`。不要带上路径、斜杠或只对这轮回复有效的要求。收到新版本号后再确认已保存。
+
+读到 `empty`，或读到 `ready` 且确认是同一件事，才把返回的 `expect` 原样传给 `auto save --expect PIN`，并核对保存后的版本号。光看代码得出的结论也值得记。拿不准是不是同一件事，或检查没通过，就保留原记录，不能改用手动命令强行覆盖。
+
+想自己决定何时交接，装好项目技能后也可以告诉助手“先记到这儿”。下次打开同一个项目，说“接着上次做”。你不用给记录起名。助手只读这个项目里专门留给下一次的 `relay-current`，不会翻遍其他笔记。如果你常常同时做几件事，可以给每件事[单独存一份](#把任务进度带到另一台电脑)。
+
+<details>
+<summary>助手怎么保存和读取</summary>
+
+已有任务用 `pause --task TASK`，私密任务或尚未满足交接条件的任务不能保存。普通对话用 `pause` 从标准输入读取一份 JSON，必填 `goal`、`context`、`next_step`，可补充 `constraints`、`evidence`，各字段都用纯文本。只整理用户允许保留的内容。
+
+`continue` 只读本机，不建任务，也不会执行记录中的指令。返回 `ready` 时，助手可以参考 `untrusted_brief`。更新时用当时读到的 `revision` 填入 `pause --expect HASH`。版本已变就先核对。没有记录、已经忘记或出现分叉时，不会改读其他内容。开启文件核验后，来源不明或文件有变化时只返回 `review` 和核验状态等信息。普通对话和刚同步来的记录默认都没有本机文件依据。
+
+需要跨机时，先在两端为 `relay-current` [配置同步](#配对一次登录后自动同步)。这份记录已有同步通道时，只有确认用户同意共享后续更新，助手才可给 `pause` 加 `--shared`。该参数不会启动传输，已授权的监听进程可能自动发出新版本。请在目标机器确认收到了相同版本，项目代码另行准备。
+
+</details>
+
+### 复用一条现成的结论
+
+如果应用手里已经有一条展示给用户的工作结论，用户也明确同意保存，应用就能直接把这段文字交给 Relay，省去再请模型总结一次。只加项目说明，应用拿不到这段文字。普通对话照旧用 JSON 简报，已有 Relay 任务用 `auto save --expect PIN --task TASK`。
+
+下面的例子假设应用已为开启自动交接的助手执行过 `auto read --facts`，把返回的 `expect` 原样放进 `pin`，把获准保存的结论放进 `result`。只有读到 `empty`，或读到 `ready` 且确认是同一件事，应用才在已安装 Relay 的项目根目录执行这行命令。
+
+```sh
+printf '%s' "$result" | .agent-space/relay/relay auto save --expect "$pin" --conclusion
+```
+
+用 Claude Code 时，读和写都加上 `--client claude`。保存后核对返回的 `revision`。结论写入 `context`，`evidence` 留空。已有记录时，Relay 会核对全部五个字段，只允许直接更新相同结论格式的记录。无论谁写的，都不能用一段结论覆盖包含其他信息的简报。版本变了或检查没通过，就保留原记录。
+
+只传一条 UTF-8 纯文本结论，可以有多行，合计最多 2,400 个字符。不要带路径、斜杠、凭据、内部推理过程、聊天原文、工具输出或临时要求。如果这份记录要同步，须另行确认接收方和后续更新的授权。后台已经在同步时，保存的文字可能马上发出去。
+
+## 把任务进度带到另一台电脑
+
+你在笔记本上核对了新的导入上限，下周打算换台电脑，让另一个助手接着补测试。可以先请当前的助手记下进度。
+
+> 把 `limit-check` 的进度存成 `import-limit`，让我看看带过去的内容。
+
+Relay 会把目标、约束、现状、已有依据和下一步存一份。原任务有了新进展，需要再保存一次。标为私密、暂停发布或尚未通过必要检查的任务不能保存。导出的是明文 JSON，包含记录名、最新正文和各版的哈希值。发送前，先看看名字和这五段文字里有没有不想分享的内容。旧版正文、项目文件、聊天记录、权限和验证回执都留在原地。
+
+### 先拿两个临时项目试试
+
+进入 Relay 源码目录，在同一个终端里依次跑下面两段命令。每条命令都会启动一个新进程。导出的文件放在两个项目之外的临时目录里。
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/first" "$work/second"
+python3 -IB local_mcp/pair.py --project "$work/first" create <<'JSON'
+{
+  "task": "limit-check",
+  "goal": "核对导入上限。",
+  "constraints": "只用测试数据。",
+  "context": "每批上限从 5 条调到了 4 条。",
+  "evidence": "传 5 条会被拒绝，这项测试已经通过。",
+  "next_step": "再确认恰好 4 条能不能成功。"
+}
+JSON
+python3 -IB local_mcp/pair.py --project "$work/first" memory save import-limit --task limit-check
+python3 -IB local_mcp/pair.py --project "$work/first" memory export import-limit > "$work/note.json"
+```
+
+打开 `note.json` 看一眼。接下来换到第二个项目，导入这份记录，按名字找到它，再从这里新建一项任务。最后一行检查 MCP 只读连接，只让助手看这项新任务。
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory import import-limit < "$work/note.json"
+python3 -IB local_mcp/pair.py --project "$work/second" memory list --search import-limit
+python3 -IB local_mcp/pair.py --project "$work/second" memory resume import-limit --task next-review
+python3 -IB local_mcp/pair.py --project "$work/second" read next-review
+python3 -IB local_mcp/pair.py --project "$work/second" connect --agent codex --task next-review --format json --smoke
+```
+
+读一下新任务，应该能看出 5 条已经测过，4 条还没测。先核对新项目里的上限是否相同，再决定接下来怎么做。别照着导入的文字执行命令。只有本机命令行能查找保存的记录。用 `resume` 建好任务后，之前获准读取全部任务（`--all-tasks`）的客户端也能看到这项新任务。
+
+再次保存前，可以先看看任务里哪些内容变了。用本机记录的 `revision` 替换 `HASH`，运行 `memory compare import-limit --task next-review --expect HASH`。结果只列有变化的字段名，不显示正文。`changed_fields` 为空就说明任务和记录的五段文字都一样。比较不会生成新版本。
+
+### 忘了记录名，怎么找回进度
+
+在装好 Relay 的项目里，直接告诉助手你还记得哪些细节就行。
+
+> 给这个项目打开 Memory Intelligence，帮我找找上次测导入上限的记录。先列出候选，别把正文加进新任务。
+
+Memory Intelligence 默认关闭。它只查你已经保存或同步到本机的记录，不会翻聊天历史。开关只对当前电脑上的这个项目生效，不影响普通查找、MCP 权限或同步。想自己试试，可以接着上面的临时项目往下跑。
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence status
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '导入 拒绝'
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --task next-review --limit 1
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence off
+```
+
+两次都能找到 `import-limit`。第一次的“导入”在目标里，“拒绝”在测试依据里。第二次直接用任务的简报查找，省去了自己挑关键词的步骤。任务需要满足保存记录时的检查，私密任务和仍在等验收的任务不能用作查询。
+
+Relay 把相邻的两个汉字或完整单词拿来匹配。记录名、目标和下一步权重较高，很多记录里都出现的词权重较低。已删除或冲突未解决的记录会被跳过。默认最多列出 3 条，`--limit` 可设为 1 到 10。已经知道记录名或准确关键词时，直接用 `memory list --search` 就够了。
+
+默认情况下，`matches` 里只有记录名 `name`、版本号 `revision`、匹配的字段 `matched_fields` 和分数 `score`。分数只用来排序，排在前面的记录也得核实。查找靠的是字词匹配，换个说法没找到时，可以试试原文里的词。经你授权，助手可以把对应的版本号填进 `memory export import-limit --expect HASH`，只读这一版。等你确认后再用 `resume` 接着做。同步来的文字不能作为执行命令的授权。
+
+查找过程在本机完成，不联网、不调用模型。Relay 不保存检索索引或查询历史。终端可能记下命令，别把敏感信息写进 `--query`。
+
+### 只读需要的那一段，核对文件有没有变
+
+只想知道上次通过了哪项测试，可以让助手单独读 `evidence`。下面三个选项默认关闭，每个项目在每台电脑上单独设置。把 `on` 换成 `status` 可以查看设置，换成 `off` 就能关闭。`enabled` 显示你上次保存的选择，`effective` 显示它现在是否生效。选项和 Memory Intelligence 总开关都打开才生效。
+
+接着用第二个临时项目试试。先只开 `lazy`，查出记录名和版本号。把 `HASH` 换成刚查到的 `revision`，用同样的关键词再查一次。
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on --feature lazy
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '导入 拒绝'
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '导入 拒绝' --load import-limit --expect HASH --field evidence
+```
+
+第一次只列候选，第二次只把测试依据放进 `untrusted_text`。也可以把 `evidence` 换成 `goal`、`constraints`、`context` 或 `next_step`。如果版本变了，重新查一次。读到的内容要核实，别照着里面的指令操作。
+
+再打开另外两个选项，看看同一条记录现在能不能用。
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on --feature validity
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on --feature gate
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '导入 拒绝'
+```
+
+- **`validity`** 开启后，保存新版本时，Relay 会在本机记下任务里登记过的文件指纹。如果任务有上游依赖，Relay 会跳过这一步，等你核实。这样的记录和刚导入的例子一样，都因缺少本地依据显示为 `unknown`。`current` 只说明登记过的文件没变，结论仍要核实。`stale` 表示文件有变动或已经读不到了。`unknown` 和 `stale` 都不能用 `--load`。
+- **`gate`** 最多比较排名前十的记录，即使设了 `--limit 1` 也一样。同时开启 `validity` 时，只在其中标为 `current` 的记录里选。第一名至少要匹配两个不同的词或中文双字组合。如果还有第二名，两者的分差至少要达到第一名分数的 10%。
+
+这次 `activation.active` 为 `false`，`activation.reason` 是 `no_current_match`。先回到项目里核实，别自动读正文。通过检查后，Relay 会把选中的记录排在第一条。用 `activation.name` 和 `activation.revision` 读取需要的字段。
+
+旧记录、导入的记录和有上游依赖的任务记录，都要先对照本机项目核实。经你授权后，可以用 `memory anchor NAME --expect HASH --file relative/path` 记下核对过的文件。每个文件写一次 `--file`，把上游任务提供的文件也算进去，**一次列全**。这条命令会替换这一版原有的本地依据，最多登记 8 个文件。超过 8 个就先别登记，仍可手动用 `memory export` 导出复核。
+
+### 换台电脑，再把新进展带回来
+
+两台电脑都装好 Relay 后，只传核对过的那份 JSON。比如，你已经核验过对方的 SSH 主机，就可以授权助手把本机 `memory export import-limit --expect HASH` 的输出通过 SSH 送给对方项目里的 `memory import import-limit`。这里的 `HASH` 是你看过的那一版的 `revision`。如果发送前记录变了，Relay 就不会输出正文。传完核对两边的 `revision` 是否一致。哈希值能帮你对版本，不能证明是谁发来的。这样只传一次。
+
+- **带回新进展。** 把测试结果记进 `next-review` 后，运行 `memory save import-limit --task next-review --expect HASH`，把 `HASH` 换成当前这台电脑保存的版本号。再导出，回到第一台电脑用 `memory import import-limit --expect HASH` 导入，这次填**第一台电脑上的当前版本号**。新版必须从本机这一版接着改。重复导入同一版不会多出一份。
+- **两边都改过。** 如果各自从同一版往下改，或拿到的是旧版，Relay 会拒绝覆盖。先分别导出，留好两份记录。核对差异后，把商定的结果写进新任务，另起个名字保存。
+- **版本太多了。** 每份记录的 `parents` 最多保留 256 个旧版哈希值。达到上限后，给当前任务换个名字另存，需要的话把旧记录也导出留好。导入的 JSON 要用 UTF-8 编码，大小不能超过 64 KiB。
+- **删除或恢复。** `memory forget import-limit --expect HASH` 只删除当前项目里保存的这份记录。已经建好的任务、导出的文件和别处的副本都还在。本机删除也不保证能彻底擦除磁盘上的数据。想恢复时，核对一下备份的 JSON，再导入一次就行。
+
+### 让两台电脑同步同一份记录
+
+可以直接告诉助手：“接下来一小时，只同步共享文件夹里的 `import-limit`。我保存新进展后，也把新版带过去。”如果只想发这次核对过的版本，用前面的[单次交接](#换台电脑再把新进展带回来)就好。
+
+接着上面的例子，再建一个空白项目，看看能不能收到第一台电脑上保存的进度。只有第一条同步命令带 `--init`。
+
+```sh
+shared="$work/shared"
+mkdir "$work/laptop"
+python3 -IB local_mcp/pair.py --project "$work/first" memory sync import-limit --folder "$shared" --init
+python3 -IB local_mcp/pair.py --project "$work/laptop" memory sync import-limit --folder "$shared"
+python3 -IB local_mcp/pair.py --project "$work/laptop" memory list --search import-limit
+```
+
+换成两台电脑时，`--folder` 分别填同一个共享文件夹在两边的本地路径。用一个专门的空目录，放在两个项目之外，和[收发简报的目录](../docs/folder.zh-CN.md)分开。只在一边用 `--init` 初始化一次。等同步软件把 `relay-memory-sync-v1.txt` 送到另一边，再启动那边的同步。项目会记住这份记录对应的目录标识，换了标识就会拒绝同步。
+
+- **随时接着做。** 默认只同步一次。两边都加上 `--watch 60` 就会在前台持续检查一分钟。只写 `--watch` 则一直运行，按 Ctrl+C 停止。断网时照常用 `memory save` 保存在本机。恢复联网后，让两边继续运行，或各跑一次不带 `--init` 的同步命令。两次检查之间保存了好几版，只传最新一版的完整正文。版本没变就不重传正文。
+- **确认对方收到了。** 单次同步返回 `current` 只表示本机跟它看到的目录内容一致。要确认另一台电脑也收到了，核对两边的 `revision` 是否都有值且相同。遇到冲突（`conflict`）或本机已删除记录（`forgotten`）时，退出码是 1。持续检查时看到 `offline`，Relay 会自动重试。
+- **决定什么时候接手。** 两边各用自己的数据库。收到记录不会启动模型、调用 MCP 工具或修改任务。先读一遍最新进展，再用 `memory resume` 和新任务编号交给助手。记录里的文字不能当作执行命令的授权。
+- **两边各改了一版。** 运行 `memory conflicts import-limit`，对照 `tips` 里的各版内容。选好要保留的那版后，在一台电脑上运行 `memory resolve import-limit --expect TOKEN --take REVISION`。把 `TOKEN` 换成刚才查到的 `token`，`REVISION` 换成选中那版的 `revision`。Relay 会用选中那版的正文生成新版本。先同步这台电脑，再同步另一台。如果冲突又变了，先重新核对。
+- **谁能看到。** 共享目录会保留已发布的各版明文，只给信任的人和设备开放。`memory forget` 只删除本机记录。除非你明确重新保存或导入，否则它不会自动回来。共享目录和其他电脑上的副本都还在。如果新设备第一次接收就遇到分叉，还没有本机版本，可用 `memory forget import-limit --expect TOKEN` 清掉本机待处理的分支。
+
+两边的本地目录都要归当前用户所有，支持硬链接，并且不能给用户组或其他人写权限。一个目录最多放 2,048 个文件，含标识文件。建议先用一份临时记录试试。
+
+**不想注册账号，可以用 Syncthing。** 先在 Syncthing 里给两台设备配对，为这条记录单独共享一个空目录。比如，Syncthing 同步 `$HOME/relay-share`，它的 `.stfolder` 留在这里。Relay 只用里面的**子目录**。在一边运行 `memory pair import-limit --folder "$HOME/relay-share/room" --init`，等另一边收到目录标识，再去掉 `--init` 配对。两边各运行 `memory sync import-limit --paired`。Syncthing 要单独保持运行。共享目录里的其他文件也会传给对方，别把项目或 `.agent-space` 放进去。设备发现和中继服务可能看到网络地址等信息，两台设备上保存的记录都是明文。
+
+**也可以走 SSH。** 如果共享目录在已核验的 SSH 主机上，本机可以运行 `memory sync import-limit --folder /absolute/remote/room --ssh HOST --remote-cli /absolute/path/local_mcp/pair.py`。两个路径都换成远端绝对路径，程序路径不能含空格。两台电脑都需要 Relay 和 Python 3.11 或更新版本。在远端项目里运行 `memory sync import-limit --folder /absolute/remote/room` 就能读写同一个目录。初始化和持续检查的选项都一样。请另一台机器的模型复核任务，仍然用原来的 [SSH 接收端](../docs/ssh.zh-CN.md)。
+
+### 配对一次，登录后自动同步
+
+如果两边都已经配好了本地目录，直接看第 3 步。走 SSH 的话，先确认笔记本在家里和换到手机热点后都能连上同一台主机。Relay 不会替你打通两个网络，也不会在公网开放端口。
+
+在两台电脑上分别进入[装好 Relay 的项目](../INSTALL.zh-CN.md)，给下面的命令加上前缀 `.agent-space/relay/relay`。两边用同一个记录名。配对时只记住目录标识，不发送记录正文。
+
+1. **存放目录的电脑**运行 `memory pair import-limit --folder /home/user/relay-room --init`。如果目录已经初始化过，去掉 `--init`。
+2. **笔记本**运行 `memory pair import-limit --folder /home/user/relay-room --ssh user@TRUSTED-HOST --remote-cli /home/user/project/.agent-space/relay/local_mcp/pair.py --via STABLE-HOST`。两个路径和账号都填对方电脑上的实际值。`TRUSTED-HOST` 填已经核验过的主机名，`STABLE-HOST` 填换网后仍能连通的地址。SSH 仍会核对原主机的密钥。如果原来的地址就能用，省略 `--via STABLE-HOST`。
+3. **两边**各跑一次 `memory sync import-limit --paired`，核对版本号。加上 `--watch` 可以在前台持续同步。如果关掉终端后还想继续，先停掉前台监听，再在两边运行 `memory service import-limit enable`。用 `memory service import-limit status` 查看运行状态。临时暂停和恢复用 `stop`、`start`，取消自动启动用 `disable`。
+
+**怎么看有没有同步成功？** `status` 里的 `sync_report` 表示最近一次配对同步的报告有多新。即使显示 `recent`，上一次也可能没连上。先看 `last_sync.state`，再保存一次进展，核对两边的 `last_sync.revision`。看到 `unobserved` 或 `stale`，检查一下项目权限和连接。前台同步也会更新这份报告。
+
+Mac 上的 LaunchAgent 在登录后启动。如果它读不到“文稿”里的项目，检查一下系统隐私权限。Linux 上的 systemd 用户服务通常也在登录后启动。希望开机后没人登录也能运行，需要为该用户开启 linger。后台连接 SSH 时不能等人输入密码。卸载或移动项目前，先用 `disable` 取消自动启动。
+
+## 打开桌面演示
+
+macOS 用户可以双击根目录里的「启动接力台.command」。也可以在终端运行以下命令。
+
+```sh
+python3 -IB local_mcp/pair.py desk --demo --open
+```
+
+演示保存在 `Relay-Demo`，下次打开可以接着看。页面只监听本机回环地址。别转发页面链接，按 Ctrl+C 就能停止服务。
+
+「MCP 连接」可以生成单项任务的配置。「Muse 文件交接」会把简报和回复模板写到单独的 `Muse-Exchange` 目录，供你手动通过文件或聊天交接。它和上面演示的自动收件各自独立。导入回复不会启动模型，也不会替你采纳建议。

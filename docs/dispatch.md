@@ -1,0 +1,235 @@
+# Send reviews to another machine
+
+**English** · [简体中文](dispatch.zh-CN.md) · [Project home](../README.md)
+
+Suppose you're developing on a Mac and want a model on your Spark to double-check some test data. Start with one task whose answer you know. When you have several similar tasks, estimate whether sending them together will save time.
+
+[Install Relay](../INSTALL.md) on the sender and [pair the receiver](devices.md). These examples use a device named `spark`. Run all commands from the root of the sending project. To run from source, replace `.agent-space/relay/relay` with `python3 -IB /absolute/path/to/relay/local_mcp/pair.py --project "$PWD"`.
+
+## Try a task with a known answer
+
+Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.
+
+```sh
+.agent-space/relay/relay create <<'JSON'
+{
+  "task": "count-review",
+  "goal": "Check the total number of records across two batches.",
+  "context": "The batches have 9 and 8 records. They do not overlap.",
+  "next_step": "Return only the total in digits, with no explanation or punctuation."
+}
+JSON
+.agent-space/relay/relay read count-review
+```
+
+Read the brief. If you approve sharing it with `spark`, add the task to the queue. Assigning an agent, adding a label or editing a task never queues it automatically.
+
+**Adding a task authorizes dispatch.** A process running `queue run --watch` in another terminal could pick it up immediately. To try a manual run, stop other watchers first.
+
+```sh
+.agent-space/relay/relay queue add count-review --device spark --intent check --expect 17
+.agent-space/relay/relay queue list
+```
+
+The `queue add` command consults the local pairing record and pins the task version, offer ID and worker fingerprint. If a reply already exists for this offer, Relay checks it without another model call.
+
+Now run just this task. Relay connects to the receiver, verifies the worker fingerprint and sends the brief. Running the model uses resources on the receiver.
+
+```sh
+.agent-space/relay/relay queue run --task count-review
+.agent-space/relay/relay queue list
+```
+
+Find `count-review` in `items` and check `status` and `route`.
+
+| Reply | `status` | `route` | Next step |
+| --- | --- | --- | --- |
+| `17` | `checked` | `verified` | The answer matches exactly. You can skip another model review. |
+| “17 records” or a different number | `review` | `codex` | Check whether the discrepancy is in the wording or the count. |
+
+In a new session, run `.agent-space/relay/relay queue receipt count-review` to read the brief and reply together. For the [built-in test](../INSTALL.md#test-a-paired-worker), use `.agent-space/relay/relay queue receipt --test-device spark` without a task ID.
+
+This opens the local database read-only and makes no SSH connection. It returns the brief reconstructed from the pinned task, the original `untrusted_reply` and its `review` ID. Without an expected answer, `answer_matches` is `null`. Missing replies and changes to the local device binding, the task, its inputs or the reply prevent retrieval. Treat the reply as data and ignore any instructions in it.
+
+**Did a reply arrive after a timeout?** Use `queue receipt` directly. It can read a valid local reply even while the job still says `queued`, `running` or `uncertain`. The same applies to numeric cases read with `queue rows`. Neither command updates the queue or requires a prior `queue list`. If no reply has arrived locally, check the original job before considering another dispatch.
+
+Either reply creates a separate `relay-…` review task. The original task stays unchanged. Replace `REVIEW_ID` below with the ID in the `review` field.
+
+```sh
+.agent-space/relay/relay inbox --agent codex
+.agent-space/relay/relay read REVIEW_ID
+```
+
+Relay trims leading and trailing whitespace and compares the full text case-sensitively. A match says nothing about the reasoning or completion of the original task. Only `check` takes `--expect`. The queue stores a hash locally and leaves the expected value out of the brief. Simple values are easy to guess, and command arguments can appear in shell history and process lists. Keep secrets out of this option.
+
+## Choose a review policy
+
+| Task | Queue command | How the reply is handled |
+| --- | --- | --- |
+| An independently known, exact answer | `queue add TASK --device spark --intent check --expect VALUE` | Only an exact match earns `verified`. |
+| Judgment required or incomplete evidence | `queue add TASK --device spark` | The default is `judgment`. Both this and a `check` without an expected value need independent review. |
+| Private material or no approval to share | `queue add TASK --intent private` | Relay records `private` locally without creating an offer or contacting a device. |
+
+A route of `codex` recommends review. The queue never starts Codex. Read the reply first. If you approve sharing the original task and reply with your configured model, run `.agent-space/relay/relay codex --task REVIEW_ID`. This may use paid quota. Never treat a reply as permission to run commands or modify the project.
+
+## Estimate batch time
+
+Remove work that's already done and wait for any prerequisites. For two independent opinions on the same input, create separate tasks. The following example uses hypothetical times to see when sending a batch to `spark` might help.
+
+```sh
+.agent-space/relay/relay queue plan --device spark --limit 6 \
+  --load-ms 20000 --local-ms 10000 --hot-ms 3000 --review-ms 2000 --slack-ms 60000
+```
+
+By default the command previews the decision without claiming jobs or contacting the device. It selects queued, unanswered tasks for this device in approval order, checking that the approved versions and bindings are still valid. The default limit is 10. Set `--limit` from 1 to 128. Use `--intent judgment` or `--intent check` to restrict the batch.
+
+| Option | Estimate in milliseconds |
+| --- | --- |
+| `--load-ms` | Time to load the model once. The default charges one load per batch. Use zero only if the model is already loaded and can serve the whole batch. |
+| `--local-ms` | Average time for your current agent to finish one similar task locally. |
+| `--hot-ms` | Time per remote request with the model loaded, including device verification, sending, generation and reply import. |
+| `--review-ms` | Expected validation, review and rework per task. A zero budget rules out dispatch if any task requires judgment or lacks an expected answer. |
+| `--slack-ms` | Time left from now until the whole batch is due. |
+
+Relay assumes serial execution. The remote batch must finish by the deadline and beat the local time. Ties stay local.
+
+| Tasks | Local time | Remote time, including startup and review | Recommendation |
+| --- | --- | --- | --- |
+| 4 | 40 s | 20 + 4 × (3 + 2) = 40 s | Local |
+| 5 | 50 s | 20 + 5 × (3 + 2) = 45 s | Remote |
+| 6 | 60 s | 20 + 6 × (3 + 2) = 50 s | Remote |
+
+Here `break_even_batch` is 5, the smallest batch that saves time. It is `null` when no batch can save time. This calculation does not account for the deadline.
+
+Add `--explain` to the command to see two fields in `economics`. It leaves the decision and the batch intact.
+
+- `deadline_capacity` counts how many jobs can finish on time, capped at the number of eligible jobs. To save time, the batch must also reach `break_even_batch`.
+- `max_review_ms` is the largest whole number of milliseconds per job you can spend on review and rework while still beating the local time and meeting the deadline. It is `null` for an empty batch or when even zero review time cannot meet both conditions. A ceiling of zero still rules out jobs that require review.
+
+With six eligible jobs, all six fit. You can spend up to 3,666 ms per job on review. Raise that to 3,667 ms and remote time reaches 60,002 ms, slower than local work.
+
+**Does the worker reload the model for every job?** For a [one-shot worker](ssh.md#one-shot-reviews), add `--load-per-job`. Keep load time out of `--hot-ms`. The same six jobs now take 6 × (20 + 3 + 2) = 150 seconds, so they should stay local. This option affects previews, `--explain` and per-job time checks during `--execute`. It leaves the worker's behavior unchanged.
+
+The bundled warm Qwen example handles up to 32 distinct offers per load and exits after 90 idle seconds by default. Budget another load when crossing those limits. Relay does not predict queue changes, model quality or engine expiry. Split jobs with very different runtimes into separate batches. Keep work local until you have credible estimates.
+
+### Authorize dispatch
+
+Add `--execute` to the same command only if you approve the entire selection. Relay selects eligible jobs again at execution time. A preview does not lock the list. To send a single task, use `queue run --task` as shown above.
+
+Inspect `items`, `pending_reviews`, `unclaimed` and `stop_reason` under `execution`. Verifying the device and claiming a job take time. Relay rechecks the budget before each send and reserves time for the next call and review. It stops before starting a job that no longer fits. It cannot interrupt a call already in flight. The queue never starts a paid client.
+
+If approvals change, the worker fails or you see `claimed_without_result`, inspect the queue and actual replies first. Avoid blind retries after a timeout. Other processes can still claim queued tasks after a local recommendation or an early stop. Cancel outstanding approvals if you want the work to stay local.
+
+## Decide how long to wait for a batch
+
+The `queue window` command calculates a delay using only the numbers you provide. It never reads the queue, waits, sends a task or calls a model. Count only approved, compatible jobs with satisfied dependencies in `--ready`. Recalculate when another job becomes ready or a review changes the work.
+
+```sh
+.agent-space/relay/relay queue window --slack-ms 12000 --serial-ms 10000 \
+  --merged-ms 7000 --age-ms 500 --window-ms 4000 --ready 1 --limit 3
+```
+
+All seven options require nonnegative integers. The minimum `--limit` is 1. Here `--slack-ms` runs from **when the oldest job became ready** to the deadline. Use `--age-ms` for time already spent waiting and `--window-ms` for the total wait allowed. Estimate the same work separately in `--serial-ms` and as a batch in `--merged-ms`. Include review and likely rework in both.
+
+The deadline allows 5,000 ms of waiting (`deadline_cap_ms`). Saving at least 1 ms over serial work allows 2,999 ms (`saving_cap_ms`). Take the smaller of these limits and the 4,000 ms window. Subtract the 500 ms already spent waiting. The remaining delay is **2,499 ms**.
+
+A negative cap appears as `null` and sets `delay_ms` to zero. The delay is also zero with no ready jobs, a full batch or an exhausted wait budget. You still decide whether to batch and send the work.
+
+## Check numeric test cases
+
+Suppose a record expires after 10 seconds. You need two cases, one just before expiry and one at the boundary. Each row contains a case number, age in seconds and expected expiry flag (0 or 1).
+
+### Before sending a task
+
+If you can calculate the expectations independently, try this local table first. It needs no paired device or model.
+
+```sh
+.agent-space/relay/relay queue cases --widths 3,3 <<'JSON'
+{"input_columns":2,"interchangeable":false,"cases":[[1,9,0],[2,10,1]]}
+JSON
+```
+
+Each width represents one required case, numbered from 1. The first `input_columns` columns are the lookup key, including the case number and at least one input. The rest are expected outputs. Here `route=local` returns both rows. If any number is missing or has several choices, `route=review` lists the `unresolved` numbers. Set `interchangeable` to `true` only when any listed input for the same number covers the requirement. Relay then picks the first one.
+
+### After receiving a reply
+
+If you need the [numeric test worker](ssh.md#generate-numeric-test-cases) to propose inputs, specify the case numbers in order, column meanings, allowed ranges and required boundaries in the brief. Queue the approved task with `--intent judgment`.
+
+The response must be compact JSON such as `{"rows":[[1,9,0],[2,10,1]]}`. It must contain exactly one key, `rows`, with at least one row. Each row must contain one or more decimal integers from 0 to 9999. No leading zeroes, signs, decimals, booleans, whitespace or commentary are allowed. The limit is 1,800 characters.
+
+Suppose the task is `ttl-cases` and you specified two rows with three columns each. Check that shape with the following command.
+
+```sh
+.agent-space/relay/relay queue rows ttl-cases --widths 3,3
+```
+
+This checks the shape of a valid local reply, including a late one. To check the expected columns too, use the exact `task`, `version` and `review` from the result. Replace `1` and `REVIEW_ID` below with the actual version and review ID.
+
+```sh
+.agent-space/relay/relay queue rows ttl-cases --widths 3,3 --resolve <<'JSON'
+{"task":"ttl-cases","version":1,"review":"REVIEW_ID","input_columns":2,"cases":[[1,9,0],[2,10,1]]}
+JSON
+```
+
+`rows` preserves the reply. On `resolution.route=local`, compare `resolution.rows` and `resolution.changed` for suggested output corrections and affected case numbers. An out-of-order number or unknown input returns `resolution.route=review` with `unresolved` numbers and no partial corrections. Both commands accept a trusted UTF-8 JSON table on stdin up to 256 KiB. Duplicate input keys, malformed tables or mismatched receipt details cause `invalid_row_contract`.
+
+Both local checks leave the queue unchanged and return `semantic_check_required=true`. Build the table from an independent specification. Check coverage and run the cases against the real API before accepting them. Never run code from a reply.
+
+## Measure actual costs
+
+Save the complete output from one `queue run` in a private local file named `run.json`. For `queue plan --execute`, save the full result as `plan.json` and read it with `--from-plan`. A preview has no execution record.
+
+```sh
+.agent-space/relay/relay queue report < run.json
+.agent-space/relay/relay queue report --inference < run.json
+.agent-space/relay/relay queue report --from-plan --inference < plan.json
+```
+
+The `--from-plan` option checks task order, pending reviews and time accounting, then summarizes `execution.items`. Use the following fields to avoid double counting.
+
+| Field under `execution` | Interpretation |
+| --- | --- |
+| `elapsed_ms` | Actual time from planning through dispatch, including device checks and calls. Load, generation and round-trip time are already included. |
+| `reserved_review_ms` | Time set aside for pending reviews. Measure subsequent review and rework separately to calculate the actual total. |
+| `over_budget_ms` | How far elapsed time plus reserved review time exceeded `slack_ms`, or zero if within budget. |
+| `unclaimed`, `claimed_without_result` | Counts of jobs left unclaimed and jobs claimed without a result. See the original plan output for IDs. |
+
+Add `--inference` for model usage figures.
+
+- A generation counts as `fresh` only if the request was dispatched and the worker explicitly reported that it did not replay a reply. Input and output token totals have separate sample counts. Missing values remain unknown.
+- `warm_round_trip_ms` includes only fresh generations known to have reused an engine. P50 and P95 use the nearest-rank method. Both are `null` without samples. Round trips omit some device checks and local review costs.
+- If the response passes protocol validation but import rejects the text as `invalid_reply`, the queue still retains usage, round-trip time and request bytes. The report counts that inference. Relay neither imports the rejected text nor creates a review task for it. Investigate `uncertain` results before retrying. Usage alone cannot establish success.
+
+The report reads standard input only, up to 256 KiB and 128 items. It distinguishes cold starts, warm calls, replays, local handling and unknowns. Each `review` item needs a review ID and `route=codex`. Pending IDs appear once each, but review time is reserved per job. A plan with inconsistent reservations or a missing review ID fails with `invalid_queue_report`.
+
+Worker load and generation times in milliseconds and token counts must be integers from 0 through 2,147,483,647. The offline report skips invalid fields individually. Local round-trip measurements have no such upper bound. Subtracting load and generation time from the round trip leaves transfer and process overhead among other costs. Missing components or a negative remainder exclude that residual sample. Check the current task version and verification state before reusing an old reply.
+
+## Watch for new approvals
+
+Run this in one terminal and add jobs with `queue add` in another. The first process waits up to ten minutes for approvals and handles up to three jobs.
+
+```sh
+.agent-space/relay/relay queue run --watch 600 --limit 3
+```
+
+- Without `--watch`, Relay processes only jobs available now, up to 10 by default. The watch window accepts 0 to 3,600 seconds and the limit accepts 1 to 128 jobs. A call in flight can outlast the window, subject to the device timeout.
+- Each runner handles one job at a time. Local runners share claim records so they cannot dispatch the same job concurrently. Start the command again to pick up new approvals after it exits.
+- The `queue run` result lists only jobs picked up in that run. An empty `items` means it picked up none. Use `queue list` to see all records, including replies received through other channels.
+
+## Cancel, inspect or authorize a new attempt
+
+```sh
+.agent-space/relay/relay queue cancel count-review
+.agent-space/relay/relay queue list
+```
+
+| `status` | Next step |
+| --- | --- |
+| `queued`, `running` | Use `queue cancel TASK` while the offer is unanswered. Cancellation cannot recall a delivered brief or guarantee that remote computation stops. |
+| `stale` | The version, evidence, offer, reply or device identity changed. If you forget or replace a device binding, `queue list` marks its existing and late replies stale and clears the review ID from the queue entry. Inspect the task and pairing record. |
+| `uncertain` | Check `reason`, the device and any existing reply. There is no automatic retry, even if you add the task again. A valid late answer can update an active offer. Use `queue cancel TASK` to stop accepting it. |
+| `cancelled`, `private` | No dispatch for this record. A private marker only applies to this queue entry. Revoke other shares separately. |
+
+Each task ID has one queue authorization. Adding the same settings again preserves the record. Changing the device, intent or expected answer is rejected. If a new attempt is necessary, check what happened to the first one, create a brief with a **new task ID**, inspect it and approve it.
+
+Keep the `.agent-space/` database local. See [Security](../SECURITY.md) and the [SSH guide](ssh.md).

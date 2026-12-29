@@ -1,0 +1,4 @@
+interface:
+  display_name: "Relay"
+  short_description: "Save your place or pick up where you left off"
+  default_prompt: "Use $relay to pick up where I left off in this project."

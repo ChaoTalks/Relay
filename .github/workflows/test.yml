@@ -1,0 +1,45 @@
+name: Relay tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install "pytest>=8" "ruff>=0.8"
+      - run: ruff check --no-cache install.py local_mcp scripts tests examples
+      - name: Install and verify Relay in a clean project
+        run: |
+          out=$(mktemp -d)
+          project=$(mktemp -d)
+          python -IB scripts/package_relay.py --installer --output "$out/Relay.pyz"
+          python -IB scripts/package_relay.py --source --output "$out/Relay-source.zip"
+          python -IB scripts/package_relay.py --output "$out/Relay.zip"
+          cd "$project"
+          python -IB "$out/Relay.pyz" install --project . --client both
+          python -IB .agent-space/relay/install.py doctor --project .
+          .agent-space/relay/relay --help
+          python -IB "$out/Relay.pyz" uninstall --project .
+      - run: python -B -m pytest -q -p no:cacheprovider
+      - name: Verify packaged CLI and desktop asset outside the repository
+        run: |
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip install --no-deps "$RUNNER_TEMP"/wheels/*.whl
+          cd "$RUNNER_TEMP"
+          relay-space --help
+          python -I -c 'from importlib.resources import files; assert files("local_mcp").joinpath("desk.html").read_bytes()'

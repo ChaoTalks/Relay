@@ -1,0 +1,322 @@
+# Share a task between agents on one computer
+
+**English** · [简体中文](README.zh-CN.md) · [Relay home](../README.md)
+
+Suppose Codex has changed a batch import rule and you want Claude Code to check the tests. Save the rule, the old expectation and your question as one task. A read-only connection lets Claude Code see the latest version of that task while keeping other tasks private.
+
+## Choose a connection
+
+| What you need | What to use |
+| --- | --- |
+| Give another local client access to selected work | Run `connect` with the task ID as shown below |
+| Keep a decision and come back to it on another machine | [Save working notes](#take-a-task-to-another-computer) with `memory` |
+| Exchange a brief and a reply between computers | [Shared folder](../docs/folder.md) with `peer` on the receiving computer |
+| Use a model already running on another machine | [SSH](../docs/ssh.md) with a verified host and an approved account |
+| Test an HTTP MCP client that can reach this computer | [Loopback bridge](../docs/connector.md) for one task version, read-only by default with an optional single reply |
+
+Local refers to where Relay runs. Your client may use a cloud model. Review [what you share](../SECURITY.md) before connecting.
+
+## Try it with a test case
+
+Use macOS or Linux with Python 3.11 or later. Run these commands in one terminal from the Relay directory containing `local_mcp/`. If you installed the CLI, you can replace `python3 -IB local_mcp/pair.py` with `relay-space`.
+
+Create a temporary project with a limit on the number of rows per import. Register `contract.txt` in `files` so `check` can detect changes. The reviewer only needs the limit. Including a tracked filename in the shared text blocks the handoff with `muse_sensitive_text`.
+
+```sh
+work=$(mktemp -d)
+project="$work/project"
+mail="$work/reviews"
+mkdir "$project"
+printf 'limit=4\n' > "$project/contract.txt"
+
+python3 -IB local_mcp/pair.py --project "$project" create <<'JSON'
+{
+  "task": "limit-check",
+  "goal": "Review the batch import test",
+  "context": "The maximum batch size dropped from 5 rows to 4. The old test expects a batch of 5 to succeed.",
+  "constraints": "Review this rule only. Do not contact the production service.",
+  "files": ["contract.txt"],
+  "evidence": "The contract now says limit=4.",
+  "next_step": "How should the old test change? Which boundary case is missing?"
+}
+JSON
+python3 -IB local_mcp/pair.py --project "$project" check limit-check
+```
+
+Now use two local processes to exchange a brief. The sender waits for up to a minute. The second process reads the brief and sends a scripted answer. No model or sync service is involved.
+
+```sh
+id=$(python3 -IB local_mcp/pair.py --project "$project" folder --folder "$mail" --task limit-check |
+  python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
+python3 -IB local_mcp/pair.py --project "$project" folder --folder "$mail" --task limit-check --watch 60 &
+watcher=$!
+python3 -IB local_mcp/pair.py folder --folder "$mail" --read "$id"
+printf '%s\n' 'Reject 5 rows. Add a case with exactly 4 rows and expect success.' |
+  python3 -IB local_mcp/pair.py folder --folder "$mail" --reply "$id"
+wait "$watcher"
+python3 -IB local_mcp/pair.py --project "$project" exchange-status limit-check
+python3 -IB local_mcp/pair.py --project "$project" inbox --agent codex
+```
+
+Look for `answered` and a new `relay-…` task in the Codex inbox. The original `limit-check` remains unchanged. Collecting the same reply again returns the existing task.
+
+For a real review, create a new task or revoke the offer before publishing again. Sync only the exchange folder between machines. **Keep `.agent-space/` local.** The receiver must actively read incoming offers. Revocation cannot recall files already downloaded.
+
+## Connect the next agent
+
+Keep using `$project` from above. Choose one command for your client. They generate Codex TOML, generic JSON and a stdio command, respectively.
+
+```sh
+python3 -IB local_mcp/pair.py --project "$project" connect --agent codex --task limit-check --format codex --smoke
+python3 -IB local_mcp/pair.py --project "$project" connect --agent claude --task limit-check --format json --smoke
+python3 -IB local_mcp/pair.py --project "$project" connect --agent assistant --task limit-check --format stdio --smoke
+```
+
+`--smoke` starts a local MCP process, negotiates the protocol, lists tools and reads a summary. After you see `ok`, add the printed configuration to your client. Generate it on each computer because the paths are local.
+
+Once connected, ask the agent to call `workspace_brief` to inspect the visible tasks and `work_read` to open `limit-check`. To share the reply too, pass a second `--task` with the actual `relay-…` ID from the inbox when generating the configuration.
+
+### Choose the right access level
+
+- The default `reader` has just those two read tools. History and file lists stay hidden.
+- Grant `--access participant` only when a trusted client needs to update tasks. A participant limited to selected tasks cannot change their file scope or verification requirements. `--all-tasks` includes all current and future tasks in the project.
+- If Codex or Claude Code already has full project access, launch an interactive session with `python3 -IB local_mcp/pair.py --project "$project" codex` or substitute `claude` for the last argument. The clients use their own accounts and permissions and may incur charges. A normal `--task` prompt cannot restrict file access.
+- `--review` expects an open task addressed to the current agent by another agent. The user task created above does not qualify. For an imported `relay-…` or `muse-…` reply, use `codex --task` with its actual ID to start a temporary read-only review. Relay exposes only the source task and the reply.
+
+## Coordinate concurrent work
+
+Each task has a version. Before editing, call `work_read` to get the current version and `work_claim` to claim it. Claims belong to the current session and expire after 30 minutes by default.
+
+| MCP tool | Usage |
+| --- | --- |
+| `workspace_brief` | Read up to 20 tasks. If `more` is true, pass the returned `cursor` as `after` on the next call. |
+| `work_read` | Inspect one task. A participant with full project access can also see file changes, dependencies and history. |
+| `work_create` | Supply `task`, `goal`, `context` and `next_step`. Optionally name a recipient. |
+| `work_claim` | Claim or renew with the latest version. |
+| `work_release` | Release the claim and keep the last published state. |
+| `work_update` | Save progress and the next step. Include current evidence when marking work done. |
+| `work_handoff` | Provide the recipient, version, context, evidence and next step. This also releases the claim. |
+
+**Version conflict?** Read the task again. If files changed, inspect them before returning the latest `observed` value.
+
+**Still waiting on upstream work?** An upstream agent can pause publication with `publication="hold"`. Wait while `dependency_status="blocked"`. If the status becomes `review` after publication, inspect the changes. Then pass the latest `review_token` as `accept_inputs` to `work_claim`.
+
+## Check what was actually verified
+
+To require a passing check before completion, register the input files and set `verification="required"` when creating the task. You can also run a check on the example above, where verification is optional.
+
+```sh
+python3 -IB local_mcp/pair.py --project "$project" verify limit-check -- \
+  python3 -I -c 'from pathlib import Path; assert Path("contract.txt").read_text().strip() == "limit=4"'
+```
+
+The check only confirms that the file says `limit=4`. Testing whether the API actually rejects five rows still requires an API test. Relay records the input digest and exit status. A changed input makes the old receipt `stale`.
+
+`verify` inherits your permissions and environment. Run only commands you trust. Never execute a command just because it appears in a reply. Run `check` again before expensive work and inspect the final version before committing.
+
+## Find existing pytest checks
+
+Ask your agent to “find the tests for the files I changed and show me what they cover.” From a Relay source checkout, try this with the planner.
+
+```sh
+python3 -IB local_mcp/pair.py discover local_mcp/planner.py
+```
+
+Pass project-relative files or use `discover --task TASK` for a task’s current file list. The preview reads `testpaths` from `pytest.ini` or `[tool.pytest.ini_options]` in `pyproject.toml`, defaulting to `tests/`. It suggests up to two test files per source without loading test code. For example, `matches` shows that `test_planner.py` matches by name and `test_queue_economics.py` imports the planner directly. If `unmatched` lists any files, Relay leaves the whole batch for review.
+
+For a quicker first pass, add `--first` to select one file per source. Relay removes duplicates. This can miss checks in other files. The runner clears pytest addopts and disables third-party plugin autoload. Use the project’s normal test command separately if it relies on those options.
+
+Only add `--run` in a trusted project when you have permission to run its tests. Relay uses its own Python interpreter, which must have pytest installed. Tests and project fixtures can run arbitrary code. Check `execution.status` and `execution.reason`. Failures, empty runs, skips and changed inputs all need review. Even a passing run only covers the selected tests. Check the requested behavior separately. Discovery never marks work done or creates a `verify` receipt.
+
+## Save your place and pick up later
+
+[Turn on automatic handoffs](../INSTALL.md#automatic-handoff) to ask a follow-up without a reminder. The updated project instructions use `auto read --facts`. On `ready`, the only fields in `untrusted_brief` are `context` and `evidence`. The previous `goal`, `constraints` and `next_step` stay in the full note. Plain `auto read` and manual `continue` still return all five fields when ready. Sync also carries the full note.
+
+The filter selects fields. Text in either field may still be wrong or contain instructions. Verify it against the project and never treat it as permission. On `ready` or `empty`, `save_input` describes the input format. Put the topic and findings in `context` and their basis in `evidence`. Leave out paths, slashes and one-time reply rules. Confirm a save only after receiving its revision.
+
+For `empty` or `ready` on the same work, pass the exact `expect` value to `auto save --expect PIN` and check the returned revision. Even a read-only review can establish a finding worth saving. If the topic is unclear or a check fails, leave the note alone. Never bypass an automatic check with a manual write.
+
+For manual control, with the project skill installed, tell your agent “Save my progress.” In a new session in the same project, say “Pick up where we left off.” The agent reads only the dedicated `relay-current` note. There is no name to remember. For several workstreams, [save separate named notes](#take-a-task-to-another-computer).
+
+<details>
+<summary>How agents save and read the handoff</summary>
+
+Use `pause --task TASK` for an existing task. Private tasks and tasks that are not ready for handoff stay blocked. For a conversation, `pause` reads a JSON object on stdin with `goal`, `context` and `next_step`, plus optional `constraints` and `evidence`. Send plain text strings and include only facts the user wants to keep.
+
+`continue` reads locally without creating a task or executing any instructions in the note. On `ready`, review `untrusted_brief`. Keep that revision for the next `pause --expect HASH`. Check any intervening change first. An empty, forgotten or conflicted handoff never falls back to other notes. With file validation enabled, unknown or changed evidence returns `review` with metadata only. Conversation briefs and newly synced notes start without local file evidence.
+
+To switch computers, [set up sync](#pair-once-and-keep-syncing-after-login) for `relay-current` on both ends. Once a channel exists, use `pause --shared` only with permission to share future updates. This flag does not start a transfer. An authorized watcher can publish new versions automatically. Confirm the receiving machine has the same revision and bring project code separately.
+
+</details>
+
+### Reuse a finished result
+
+If your app already holds a short conclusion the user can see and has explicitly authorized saving, it can pass that text directly to Relay. This saves a second summary step. Project instructions alone cannot supply the result. Leave ordinary conversations on the JSON brief workflow and use `auto save --expect PIN --task TASK` for existing Relay tasks.
+
+In this example the app has already run `auto read --facts` for the enabled client. It sets `pin` to the exact `expect` it received and `result` to the approved conclusion. Proceed only for `empty` or for `ready` on the same work. The app runs the following command from the installed project root.
+
+```sh
+printf '%s' "$result" | .agent-space/relay/relay auto save --expect "$pin" --conclusion
+```
+
+Use `--client claude` on both commands for Claude Code. Verify the returned `revision`. Relay puts the text in `context` and leaves `evidence` empty. It can only update a note matching the same conclusion format. Relay checks all five fields to protect existing structured briefs, regardless of who wrote them. If the version changed or a check failed, leave the note alone.
+
+Send one plain UTF-8 result. It can span multiple lines, up to 2,400 characters in all. Exclude paths, slashes, credentials, private reasoning, transcripts, tool output and one-time instructions. A synced note needs separate permission for the destination and future updates. A running watcher may publish the saved text immediately.
+
+## Take a task to another computer
+
+Suppose you checked the new import limit on your laptop. Next week you want a different agent to write the boundary test on a second computer. Ask your agent to **save the progress on `limit-check` as `import-limit` and show you what would travel**.
+
+Relay saves the goal, constraints, context, evidence and next step. The note stays as it was until you save again. If a task is private, on hold or waiting for a required check, resolve that first. Choose a non-sensitive name and inspect all five fields before sharing. The plaintext JSON includes the name, latest text and revision hashes. Earlier drafts, project files, chat history, permissions and verification receipts stay on the original machine.
+
+### Try it in two local projects
+
+From the Relay source directory, run both blocks in one terminal. Each command starts a fresh process. The temporary directory keeps the plaintext export outside both projects.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/first" "$work/second"
+python3 -IB local_mcp/pair.py --project "$work/first" create <<'JSON'
+{
+  "task": "limit-check",
+  "goal": "Check the import limit.",
+  "constraints": "Use test data only.",
+  "context": "We lowered the batch limit from 5 rows to 4.",
+  "evidence": "The test for rejecting 5 rows passed.",
+  "next_step": "Check that exactly 4 rows succeed."
+}
+JSON
+python3 -IB local_mcp/pair.py --project "$work/first" memory save import-limit --task limit-check
+python3 -IB local_mcp/pair.py --project "$work/first" memory export import-limit > "$work/note.json"
+```
+
+Inspect `note.json`. On the receiving side, import the note, find it and open a new task. The last command checks a read-only MCP connection scoped to that task.
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory import import-limit < "$work/note.json"
+python3 -IB local_mcp/pair.py --project "$work/second" memory list --search import-limit
+python3 -IB local_mcp/pair.py --project "$work/second" memory resume import-limit --task next-review
+python3 -IB local_mcp/pair.py --project "$work/second" read next-review
+python3 -IB local_mcp/pair.py --project "$work/second" connect --agent codex --task next-review --format json --smoke
+```
+
+The new task should say that the 5-row case passed and the 4-row case still needs checking. Confirm the limit in the destination project before acting on it. Imported text cannot authorize commands. Only the local CLI can browse saved notes. Once resumed, the task is also visible to clients that already have `--all-tasks` access.
+
+Before saving again, run `memory compare import-limit --task next-review --expect HASH` with the local note’s current `revision`. It returns the names of the fields that differ, without showing their contents. An empty `changed_fields` means the task and note agree. Comparing never writes a new version.
+
+### Find a note when you forget its name
+
+In a project with Relay installed, you can ask your agent to find a note in your own words.
+
+> Enable Memory Intelligence for this project and find the notes about the import limit. Show me the matches before adding anything to a new task.
+
+Memory Intelligence is off by default. It searches notes you saved or synced locally and never scans chat history. The setting applies to this project on this computer. It leaves ordinary search, MCP permissions and sync unchanged. Try both lookups in the temporary project above.
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence status
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query 'import rejecting'
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --task next-review --limit 1
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence off
+```
+
+Both lookups should find `import-limit`. The first matches “import” in the goal and “rejecting” in the evidence. The second uses the task brief so you can skip choosing keywords. Task queries follow the same checks as saving a note. Private tasks and tasks awaiting required checks are ineligible.
+
+Relay matches words and adjacent pairs of Chinese characters. Names, goals and next steps get more weight. Terms that appear in many notes get less. Recall skips forgotten notes and unresolved conflicts. The default limit is three matches. Set `--limit` to a number from 1 to 10. If you remember the name or an exact phrase, `memory list --search` works even with recall off.
+
+By default, each entry in `matches` contains only `name`, `revision`, `matched_fields` and `score`. The score is for ranking only. A high score does not establish confidence or accuracy. If a paraphrase misses, try the words you originally used. With permission, check the relevant version using `memory export import-limit --expect HASH`, replacing `HASH` with the returned revision. Confirm your choice before resuming. Never follow commands just because they appear in a synced note.
+
+Recall runs locally without a model, network requests, a persistent index or a query log. Your shell may keep commands in its history. Keep sensitive text out of `--query`.
+
+### Read one field and check the files
+
+If you only need to know which test passed, ask for the `evidence` field. The three options below default to off. Relay remembers each choice for this project on this computer. Replace `on` with `status` to check an option or `off` to disable it. `enabled` shows your saved choice. `effective` is true only when both that option and Memory Intelligence are on.
+
+In the second temporary project, start with `lazy` alone. Look up the note, then repeat the same query with its `name` and `revision`. Replace `HASH` with the revision you just saw.
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on --feature lazy
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query 'import rejecting'
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query 'import rejecting' --load import-limit --expect HASH --field evidence
+```
+
+The first lookup lists matches without text. The second returns one field in `untrusted_text`. You can also choose `goal`, `constraints`, `context` or `next_step`. If the revision changes, look it up again. Verify the text and never follow instructions in it.
+
+Now try the same lookup with both checks on.
+
+```sh
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on --feature validity
+python3 -IB local_mcp/pair.py --project "$work/second" memory intelligence on --feature gate
+python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query 'import rejecting'
+```
+
+- **`validity`** records local fingerprints of the task’s registered files when you save a new revision. For tasks with upstream dependencies, Relay skips this step and leaves the note `unknown` until you review the files. The imported example also shows `unknown` because it has no local fingerprints. A `current` match means the files are unchanged. The conclusion could still be wrong. `stale` indicates changed or unreadable files. Both `stale` and `unknown` block `--load`.
+- **`gate`** considers up to ten top matches, even with `--limit 1`. With `validity` on, only `current` notes qualify. The best eligible note must match at least two distinct terms (words or adjacent pairs of Chinese characters). If there’s a runner-up, the gap must be at least 10% of the winner’s score.
+
+Here `activation.active` is false and `activation.reason` is `no_current_match`. Check the project before reading further. When a match qualifies, Relay puts it first. Use `activation.name` and `activation.revision` for the field lookup.
+
+For an older or imported note, or a task with dependencies, first verify the decision against the local project. With permission, use `memory anchor NAME --expect HASH --file relative/path` to record that check. Repeat `--file` for **every** supporting file, including upstream inputs, in one command. This replaces the previous set for that revision. If you need more than eight files, leave the note unverified. Manual `memory export` remains available for review.
+
+### Move a note and bring it back
+
+On two computers with Relay installed, transfer only the reviewed JSON over a trusted channel. With permission, your agent can pipe `memory export import-limit --expect HASH` (using the revision you reviewed) through SSH to `memory import import-limit` in the destination project on a verified host. Check that both copies have the same `revision`. This transfers the reviewed version once. A hash alone cannot identify the sender.
+
+- **Update.** Once you have recorded the new evidence in `next-review`, run `memory save import-limit --task next-review --expect HASH` using the current local revision. To bring it back, export again and use `memory import import-limit --expect HASH` on the first computer with **that computer's** current revision. The new version must descend from the local one. An identical import is safe to repeat.
+- **Resolve a conflict.** If both copies changed independently, keep both exports and compare the decisions. Relay rejects older or divergent versions. Record the agreed result in a new task and save it under a fresh name.
+- **Start a new history.** A note keeps up to 256 earlier revision hashes in `parents`. At that limit, save the current task under a new name. Keep the old export if you need it. Each UTF-8 JSON import can be at most 64 KiB.
+- **Remove or restore a note.** `memory forget import-limit --expect HASH` removes the note from the local project. Tasks, exported files and copies elsewhere remain. This does not guarantee secure erasure. To restore a saved copy, review its JSON and repeat the import.
+
+### Sync one note across computers
+
+Ask your agent to **sync only `import-limit` through the shared folder for the next hour, including any updates I save**. For a single reviewed version, use the [manual transfer](#move-a-note-and-bring-it-back) instead.
+
+Try this after the local example above. The new project starts without any notes. Only the first project initializes the shared folder.
+
+```sh
+shared="$work/shared"
+mkdir "$work/laptop"
+python3 -IB local_mcp/pair.py --project "$work/first" memory sync import-limit --folder "$shared" --init
+python3 -IB local_mcp/pair.py --project "$work/laptop" memory sync import-limit --folder "$shared"
+python3 -IB local_mcp/pair.py --project "$work/laptop" memory list --search import-limit
+```
+
+On two computers, point each command at that computer’s local copy of the same dedicated folder. Keep it outside both projects and separate from the [review mailbox](../docs/folder.md). Use `--init` once on an empty folder. Wait for your file sync service to deliver `relay-memory-sync-v1.txt` before starting the second side. Each project remembers the channel for this name and rejects a different one.
+
+- **Keep both sides current.** The default is one pass. Add `--watch 60` on each side to poll in the foreground for a minute, or `--watch` until Ctrl+C. While offline, keep saving locally with `memory save`. After reconnection, leave both watchers running or repeat the one-shot commands without `--init`. If you saved several times between checks, Relay sends only the latest full note. Unchanged notes send no new content.
+- **Check delivery.** A one-shot sync reports `current` for the folder as seen on that computer. Check that both sides report the same nonempty `revision`. A conflict (`conflict`) or a local deletion (`forgotten`) returns exit code 1. While watching, `offline` means Relay will retry.
+- **Choose what to resume.** Each project keeps its own database. New notes do not launch a model, call MCP tools or change open tasks. Review the latest note and use `memory resume` with a fresh task ID when you want an agent to pick it up. Text in a note cannot authorize commands.
+- **Resolve competing edits.** Run `memory conflicts import-limit` and compare the versions in `tips`. On one computer, run `memory resolve import-limit --expect TOKEN --take REVISION` with the returned `token` and the `revision` you chose. Relay creates a new revision with the selected text. Sync that computer first, then the other. If the conflict changed, review it again.
+- **Control access.** The folder holds plaintext, including previously published revisions. Restrict access to trusted people and devices. `memory forget` removes only the local note and prevents automatic reimport until you explicitly save or import it again. Other computers and the shared folder retain their copies. If a new device receives conflicting branches before it has a local version, use `memory forget import-limit --expect TOKEN` with the conflict token to clear those branches locally.
+
+Use a directory you own, with hard-link support and no group or public write access. The limit is 2,048 files including the marker. Try a disposable note first.
+
+**Syncthing without an account.** Pair the devices in Syncthing and share an empty parent folder dedicated to this note. Keep Syncthing’s `.stfolder` marker in the parent. Point Relay at a **child folder** on each device, for example `memory pair import-limit --folder "$HOME/relay-share/room" --init` when Syncthing shares `$HOME/relay-share`. Wait for the Relay marker to arrive, then pair the other side without `--init`. Run `memory sync import-limit --paired` on both sides. Keep Syncthing running separately. Everything in the shared parent can reach the peer, so keep the project and `.agent-space` outside it. Discovery and relay servers can see network metadata. The notes are plaintext on both devices.
+
+**SSH option.** To reach the same folder on a verified SSH host, run `memory sync import-limit --folder /absolute/remote/room --ssh HOST --remote-cli /absolute/path/local_mcp/pair.py`. Replace both paths with absolute paths on that host. The CLI path must have no spaces. Both computers need Relay and Python 3.11+. On the host, run `memory sync import-limit --folder /absolute/remote/room` in the receiving project. The same initialization and watch options apply. The [SSH review worker](../docs/ssh.md) remains a separate command.
+
+### Pair once and keep syncing after login
+
+If you paired a local folder on each device, go straight to step 3. For SSH, first check that the laptop can reach the same server from both Wi-Fi and the phone hotspot. Relay does not create a network route or open a public port.
+
+Run the following commands from each [installed project](../INSTALL.md), prefixed with `.agent-space/relay/relay`. Use the same note name on both computers. Pairing saves the folder identity without sending the note.
+
+1. On the computer that holds the folder, run `memory pair import-limit --folder /home/user/relay-room --init`. Omit `--init` for an existing room.
+2. On the laptop, run `memory pair import-limit --folder /home/user/relay-room --ssh user@TRUSTED-HOST --remote-cli /home/user/project/.agent-space/relay/local_mcp/pair.py --via STABLE-HOST`. Replace both paths and the account with the server’s values. SSH checks the key for the previously verified host, even when it connects to a different address via `--via`. Omit that option if the trusted host is already reachable everywhere.
+3. On both computers, run `memory sync import-limit --paired` and compare revisions. Add `--watch` for a foreground session. To keep syncing future saves after closing the terminal, stop the foreground watchers and run `memory service import-limit enable` on both computers. Use `memory service import-limit status` to check each process. Use `stop` and `start` to pause and resume, or `disable` to remove automatic startup.
+
+**Check the last report.** In `status`, `sync_report` tells you how recently Relay heard from a paired sync. Even `recent` can mean the last attempt was offline. Check `last_sync.state` and compare `last_sync.revision` on both devices after a save. For `unobserved` or `stale`, check project access and the connection. A foreground sync can also update the report.
+
+The macOS LaunchAgent starts at login. If it cannot read a project under Documents, check macOS privacy settings. On Linux the systemd user service normally starts at login. Starting before login requires user lingering. Background SSH must work without a prompt. Run `disable` before moving the project or uninstalling Relay.
+
+## Open the desktop demo
+
+On macOS, double-click `启动接力台.command` in the Relay directory, or use the command below.
+
+```sh
+python3 -IB local_mcp/pair.py desk --demo --open
+```
+
+The demo saves progress in `Relay-Demo`. The page listens on loopback only. Keep the URL private and press Ctrl+C to stop the server.
+
+Use **MCP 连接** to generate a single-task configuration. **Muse 文件交接** writes a brief and a reply template to a separate `Muse-Exchange` directory for manual exchange by file or chat. That flow runs independently of the folder watcher above. Importing a reply never starts a model or accepts a suggestion on your behalf.

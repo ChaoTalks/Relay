@@ -1,0 +1,135 @@
+"""Bind one saved note to one verified transport. No note data is sent by pairing."""
+
+import json
+import time
+from contextlib import closing
+from pathlib import Path
+
+from local_mcp import memory
+from local_mcp.store import Board, Problem
+
+
+def _ensure(db):
+    memory.ensure(db)
+    db.execute("""CREATE TABLE IF NOT EXISTS memory_pairs(
+        name TEXT PRIMARY KEY, target TEXT NOT NULL, channel TEXT NOT NULL,
+        observed INTEGER, state TEXT, reason TEXT, revision TEXT)""")
+
+
+def _target(opts):
+    if not opts.folder or not Path(opts.folder).is_absolute():
+        raise Problem("absolute_memory_folder_required")
+    if (
+        (opts.ssh is None) != (opts.remote_cli is None)
+        or opts.ssh == ""
+        or (opts.via is not None and not opts.ssh)
+    ):
+        raise Problem("invalid_ssh_options")
+    return json.dumps([opts.folder, opts.ssh, opts.remote_cli, opts.via], ensure_ascii=False)
+
+
+def _existing(db, name):
+    return db.execute("SELECT * FROM memory_pairs WHERE name=?", (name,)).fetchone()
+
+
+def pair(root, opts):
+    from local_mcp.memory_sync import _transport
+
+    target = _target(opts)
+    with closing(Board(root, "memory-pair")) as board:
+        db = board.db
+        _ensure(db)
+        row = _existing(db, opts.name)
+        if row and row["target"] != target:
+            raise Problem("memory_pair_conflict")
+        # Pairing only opens the channel. Never create another marker on a retry.
+        with _transport(root, opts, opts.init and row is None) as box:
+            channel = box.channel
+        with memory.note_lock(board, opts.name), db:
+            db.execute("BEGIN IMMEDIATE")
+            row = _existing(db, opts.name)
+            if row and row["target"] != target:
+                raise Problem("memory_pair_conflict")
+            old = db.execute(
+                "SELECT channel FROM memory_sync WHERE name=?", (opts.name,)
+            ).fetchone()
+            if (row and row["channel"] != channel) or (
+                old and old["channel"] not in (None, channel)
+            ):
+                raise Problem("memory_channel_changed")
+            if not row:
+                db.execute(
+                    "INSERT INTO memory_pairs(name,target,channel) VALUES(?,?,?)",
+                    (opts.name, target, channel),
+                )
+            # A different one-shot sync must not silently bypass the channel pin.
+            db.execute(
+                """INSERT INTO memory_sync(name,channel) VALUES(?,?)
+                ON CONFLICT(name) DO UPDATE SET channel=excluded.channel""",
+                (opts.name, channel),
+            )
+        return {
+            "name": opts.name,
+            "channel": channel,
+            "changed": not bool(row),
+            "transport": "ssh" if opts.ssh else "folder",
+        }
+
+
+def profile(root, name):
+    with closing(Board(root, "memory-pair")) as board:
+        _ensure(board.db)
+        row = _existing(board.db, name)
+        if not row:
+            raise Problem("memory_not_paired")
+        return dict(row)
+
+
+def load(root, opts):
+    if (
+        any(getattr(opts, k, None) is not None for k in ("folder", "ssh", "remote_cli", "via"))
+        or opts.init
+    ):
+        raise Problem("paired_sync_override")
+    row = profile(root, opts.name)
+    opts.folder, opts.ssh, opts.remote_cli, opts.via = json.loads(row["target"])
+    if _target(opts) != row["target"]:
+        raise Problem("invalid_memory_pair")
+    return row["channel"]
+
+
+def record(root, name, channel, event):
+    # No note contents, credentials or transport diagnostics are persisted here.
+    with closing(Board(root, "memory-status")) as board:
+        board.db.execute(
+            """UPDATE memory_pairs SET observed=?,state=?,reason=?,revision=?
+            WHERE name=? AND channel=?""",
+            (
+                int(time.time()),
+                event["status"],
+                event.get("reason"),
+                event.get("revision"),
+                name,
+                channel,
+            ),
+        )
+
+
+def service(root, opts):
+    from local_mcp.memory_service import diagnostics, manage
+
+    if opts.action in ("enable", "start"):
+        profile(root, opts.name)
+    result = manage(root, opts.name, opts.action)
+    if opts.action == "status":
+        try:
+            row = profile(root, opts.name)
+        except Problem as exc:
+            if exc.details["error"] != "memory_not_paired":
+                raise
+            result["paired"] = False
+        else:
+            result["paired"] = True
+            result["last_sync"] = {k: row[k] for k in ("observed", "state", "reason", "revision")}
+        result.update(diagnostics(result))
+    return result

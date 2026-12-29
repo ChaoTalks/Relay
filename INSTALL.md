@@ -1,0 +1,146 @@
+# Install Relay
+
+**English** · [简体中文](INSTALL.zh-CN.md) · [Overview](PRODUCT.md) · [README](README.md)
+
+Relay runs on macOS and Linux with Python 3.11+. Once you have the source, installation and verification work offline. You need write access to the project. No administrator privileges or model account are required. The installer leaves global settings alone.
+
+Cloning requires access to [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay). If your GitHub account uses SSH, use `git@github.com:ChaoTalks/Relay.git` in place of the HTTPS URL. Keep access tokens out of prompts.
+
+## Ask your coding agent
+
+Open your target project in a coding agent that can run local commands and send this request.
+
+> Clone https://github.com/ChaoTalks/Relay.git into a temporary directory, install Relay for Codex in this project, run the self-check and use Relay’s `auto on` to enable local handoff in `AGENTS.md`, leaving sync off.
+
+For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. If you already have a checkout, give your agent the path to `install.py` and skip the clone. [Automatic handoff](#automatic-handoff) is optional. Installing the skill alone leaves it off.
+
+## Install in one project
+
+1. Run `git clone https://github.com/ChaoTalks/Relay.git` where you keep your source checkouts. Skip this if you already have the trusted source or a locally built `Relay.pyz`.
+2. Open the **target project root**. This is the directory that `--project .` refers to. Substitute the actual installer path in the example. Choose a Python environment you intend to keep because the launcher records the interpreter path.
+3. Choose a `--client` value below and run one of the install commands.
+
+| `--client` | What you get |
+| --- | --- |
+| `codex` | CLI and [Codex skill](https://developers.openai.com/codex/skills/) in `.agents/skills/relay/` |
+| `claude` | CLI and [Claude Code skill](https://code.claude.com/docs/en/skills) in `.claude/skills/relay/` |
+| `both` | CLI and both project skills |
+| `generic` | CLI only, for any client that can run local commands |
+
+**From source**
+
+```sh
+python3 -IB "/path/to/Relay/install.py" install --project . --client codex
+```
+
+**If you already have a trusted single-file installer**
+
+```sh
+python3 -IB "/path/to/Relay.pyz" install --project . --client codex
+```
+
+Relay stores its runtime in `.agent-space/relay/`. Project skills may appear in Git. They contain no local device settings. The installer preserves other skills and existing configuration.
+
+## Verify the installation
+
+Read the JSON even when the command exits successfully. Look for `ok: true`, `checks.mcp_read: true` and `checks.local_reply: true`. Relay starts the installed launcher with `--help`, reads a task through MCP and imports a reply in a temporary workspace. These local checks leave your project tasks untouched. To repeat them, run this from the project root.
+
+```sh
+python3 -IB .agent-space/relay/install.py doctor --project .
+.agent-space/relay/relay --help
+```
+
+- **CLI ready** — You can run `.agent-space/relay/relay` immediately. Check `skills` for the skills actually installed. Your client may discover them only in a new session.
+- **`skill_permission_required: true`** — The CLI passed the checks, but the project skill still needs permission. To enable it, use the client's normal approval flow for the project's skill directory and repeat the same install command. Keep existing files and permission controls intact.
+
+If the launcher fails after you move or delete a virtual environment, restore the original interpreter or [uninstall](#change-clients-or-uninstall) with a working Python and reinstall with a stable one. Earlier builds of `doctor` could miss a broken launcher. Check the command directly if in doubt.
+
+Installation leaves global MCP settings alone. By default, it stays local and sends no tasks. For a second machine, choose a [dedicated exchange folder](docs/folder.md) or set up an SSH worker below. Keep `.agent-space/` local. Share only approved material and treat replies as suggestions. See [Security](SECURITY.md).
+
+## Automatic handoff
+
+From the project root, enable it once for each agent you use on this computer. These commands enable Codex and check its settings.
+
+```sh
+.agent-space/relay/relay auto on
+.agent-space/relay/relay auto status
+```
+
+For Claude Code, run `.agent-space/relay/relay auto on --client claude`. Use the same `--client claude` option with `auto status` and `auto off`. Without a client option the commands refer to Codex.
+
+Relay appends a short section to `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code, preserving existing instructions. **Check your Git diff before committing.** The instructions can travel with the repository. The setting stays local to this project on this computer.
+
+Open a fresh session and work as usual. The new instructions ask the agent to do two things.
+
+1. Run `auto read --facts` for project work. When the note is ready, the agent sees the context and evidence from `relay-current`. It checks those claims against the project. Your current request determines what to do and how to reply.
+2. Once it has confirmed a finding or decision, use `auto save` before replying and check the returned revision. A read-only review counts. The agent should skip private work, unrelated questions and requests to avoid memory. It should leave instructions for this turn, credentials and chat logs out of the note.
+
+Relay blocks the save if the note changed since the read, the evidence is flagged as stale, you asked Relay to forget the note or copies conflict. The `--facts` option only changes what the command displays. The full note stays on disk and any authorized sync still carries all its fields.
+
+This depends on the agent following project instructions. Relay never reads your chat history or watches for the app to close. A turn can go unsaved, especially if you interrupt it. A cloud-backed agent can send the brief to its provider. For a manual handoff with the project skill, say “Save my place” or “Pick up where I left off.”
+
+**Integrating Relay into an app?** If the app already holds a result shown to the user, it can [save that conclusion directly](local_mcp/README.md#reuse-a-finished-result) with explicit permission. Project instructions alone cannot collect that result. Regular conversations and existing Relay tasks keep their usual handoff flow.
+
+**Switching computers?** [Configure sync for `relay-current`](local_mcp/README.md#pair-once-and-keep-syncing-after-login) and bring the project code separately. If the note already has a sync channel, only allow automatic updates when you approve sharing the current brief and future updates with that destination. Run `.agent-space/relay/relay auto on --shared` for Codex, adding `--client claude` for Claude Code. This grants permission to update the shared note. It does not start sync. A running watcher may send a new version immediately.
+
+A watcher polling an empty folder cannot publish a local automatic handoff. If you see `memory_automatic_local_only`, review the note. To share it, pair the folder and grant permission as described above.
+
+To turn automatic handoff off for Codex, run the following. The saved note remains available. Sync has its own controls.
+
+```sh
+.agent-space/relay/relay auto off
+```
+
+## Optional SSH worker
+
+**On the receiving machine**, install the worker only when requested. Use absolute paths to existing offline model weights and a trusted Python 3.11+ environment with vLLM installed.
+
+```sh
+python3 -IB "/path/to/Relay/install.py" worker \
+  --model "/absolute/path/to/model" \
+  --python "/absolute/path/to/venv/bin/python"
+```
+
+The installer places the worker in `~/.relay-worker/`. It leaves SSH unchanged and downloads nothing. The model loads on the first review. For [numeric regression cases](docs/ssh.md#generate-numeric-test-cases), first verify support for constrained decoding. Add `--regression-json` to install a separate worker in `~/.relay-worker-json/` and give it a separate device name. Use the default worker for prose.
+
+**On the sending machine**, use only an approved SSH destination with a verified host key and working noninteractive login. Replace `spark` with its SSH alias. Run these commands from the project root for the default worker.
+
+```sh
+.agent-space/relay/relay device add spark
+.agent-space/relay/relay device check spark
+```
+
+A successful check verifies the saved worker fingerprint. It does not test model inference. See [device pairing](docs/devices.md) and [dispatch](docs/dispatch.md). Queue only tasks approved for this device. The agent can prepare the brief directly from the selected work.
+
+## Test a paired worker
+
+If the standard worker is already installed and you have verified the SSH host, you can ask your agent to pair and test it during installation.
+
+> Install Relay for Codex from the source I provided, pair my verified SSH alias `spark`, and send just the built-in 9 + 8 test once, keeping project data local.
+
+From the project root, substitute the actual source path and run `python3 -IB "/path/to/Relay/install.py" install --project . --client codex --pair spark --test-handoff`. If Relay is already installed, use `.agent-space/relay/relay device add spark --test-handoff`.
+
+- **Pair only.** Omit `--test-handoff`. Pairing exchanges worker metadata over SSH and rechecks any saved fingerprint without starting the model. If the local name differs from the verified SSH destination, add `--host HOST`. These commands leave SSH and the remote worker setup alone.
+- **Send the sample.** Include `--test-handoff` only with explicit permission to run the model. Relay sends a fixed arithmetic brief without project content. This gives no permission to send your work.
+
+Check `pairing.verified` in the installer output or `verified` in the output of `device add`. If the installer reports `skill_permission_required`, it stopped before SSH. Grant the project skill permission through your client and repeat the install.
+
+A reply ID in `handoff.review` confirms delivery. Only the exact answer `17` sets `handoff.answer_matches` to `true`. The example Qwen worker is instructed to explain its conclusion, so even a correct sum can reach `handoff.status: review`. Read that reply locally. The installer's `ok` covers completion of the requested steps. Check `answer_matches` separately.
+
+Repeating the test in the same project with the same device name and binding returns the original task (`handoff.reused: true`). When present, `handoff.dispatched` tells you whether this invocation sent the sample. If the command fails or the reply is pending, don't resend it. Check `.agent-space/relay/relay queue list` locally, then run `.agent-space/relay/relay read REVIEW_ID` once a review ID appears.
+
+To pick up in a new session, ask your agent to read the last built-in test for `spark` from local records only. You can also run `.agent-space/relay/relay queue receipt --test-device spark`. For [other queued tasks](docs/dispatch.md), use the original task ID.
+
+## Change clients or uninstall
+
+Repeating an identical installation checks file integrity. A matching `generic` install can add project skills in place. To change an existing skill selection or upgrade the installed program, uninstall first, run the new installer, then enable automatic handoff again for the agents you use. Review the destination before authorizing updates to a shared note.
+
+**Already running the new program with older project instructions?** Check `AGENTS.md` or `CLAUDE.md` for `auto read` without `--facts`. Running [`auto on`](#automatic-handoff) again updates an intact block that Relay originally added on this computer. It leaves copied blocks alone. If someone edited the block, review it first. Turning the feature off still revokes access even if the block needs manual cleanup.
+
+Before uninstalling, [turn off automatic handoff](#automatic-handoff) for every client you enabled. To remove a pairing, also run `.agent-space/relay/relay device forget spark` before uninstalling. To uninstall Relay from the current project, run the following.
+
+```sh
+python3 -IB .agent-space/relay/install.py uninstall --project .
+```
+
+Relay checks its manifest and stops if managed files have changed. It removes only its project runtime and skills. Tasks, replies, saved pairings, unrelated files and the remote worker remain in place.

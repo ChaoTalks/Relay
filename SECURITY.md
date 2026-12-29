@@ -1,0 +1,38 @@
+# Security
+
+**English** · [简体中文](SECURITY.zh-CN.md) · [Relay home](README.md)
+
+Relay is designed for a trusted local project and a user who controls the participating clients. A brief, a returned answer or a tool result can contain misleading instructions. Review it as data. Never execute commands or open links just because they appear in a handoff.
+
+## Before sharing
+
+- Inspect the task with `relay-space --project "$project" read "$task"`. Remove secrets, private paths and personal information from every text field. Pattern checks can miss sensitive text. A client can send its inputs to a cloud model.
+- Start with a single-task reader. Agent names are labels. The operating system and your client configuration determine what else an application can read. The full interactive launchers and unscoped `serve` mode grant broader project access.
+- Keep `.agent-space/` on local, private storage. Its SQLite database holds plaintext history. Never synchronize the database or its journal. Git ignore rules do not control cloud backups.
+- Use a dedicated [exchange folder](docs/folder.md) for each audience. Folder access permits reading the files there. A contributor with write access can supply a reply. A matching ID or digest cannot establish authorship.
+- Keep the [HTTP bridge](docs/connector.md) and desktop on loopback. Protect the desktop URL and bridge token. Never publish them, expose the bridge through a public tunnel or put credentials in a synced folder. Use [SSH](docs/ssh.md) only with an approved account and a verified host.
+- Approve the destination and brief before adding a task to the [queue](docs/dispatch.md). A running watcher can send the task immediately. Direct SSH uses the worker path you supply. Use a paired device and queue dispatch if you need Relay to check the saved worker fingerprint.
+- A reply creates a separate suggestion. Verify it independently. Only run `verify` with commands and project code that you trust. Checks inherit your environment and permissions.
+
+## What Memory Intelligence can reveal
+
+[Memory Intelligence](local_mcp/README.md#find-a-note-when-you-forget-its-name) is off by default. The setting stays in this project on this computer. Enabling it adds no MCP access. The local CLI searches saved notes without calling a model or a network service. Relay keeps no query history or persistent search index. Your shell may record `--query` arguments, so keep secrets out of them.
+
+By default, each match shows the note name, revision, matching field names and score. Even a name can reveal sensitive information. With permission, [read one field](local_mcp/README.md#read-one-field-and-check-the-files) using `lazy` or use `memory export NAME --expect HASH` for a full review. The `gate` and `validity` checks restrict field reads. They do not block a manual export. Treat all returned text as untrusted.
+
+With `validity` on, Relay stores file paths and fingerprints locally. They never travel with the note. If a task depends on upstream work, Relay leaves its note unverified. Check all supporting files, including upstream inputs, before using `memory anchor`. A `current` result only means the recorded files still match. Turning recall off preserves the notes, file fingerprints and sync settings.
+
+## Stop an exchange
+
+Stop the watcher and bridge. In the source workspace, run the following for the selected exchange. Replace the two shell variables with your project directory and task ID. If running from source, substitute `python3 -IB local_mcp/pair.py` for `relay-space`.
+
+```sh
+relay-space --project "$project" revoke "$task"
+relay-space --project "$project" exchange-status "$task"
+```
+
+Revocation blocks new replies to that offer. It cannot recall files already delivered, remove old reviews or clear model history. Stop any client still serving project access, remove obsolete connector settings and withdraw folder access separately. Rotate exposed credentials at their issuer.
+
+## Report a vulnerability
+
+Use the repository's private vulnerability reporting feature if available. Otherwise ask a maintainer for a private contact channel in a public issue without describing the vulnerability. Share the affected version, platform, minimal synthetic reproducer, impact and any workaround privately. Do not attach real task databases, tokens, raw transcripts or unredacted logs.
