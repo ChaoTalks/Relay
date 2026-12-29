@@ -4,6 +4,8 @@
 
 Suppose you write code on a Mac and want to ask Qwen on your Spark for an occasional review. Once SSH is set up, you can give the remote worker a name and use it whenever you queue work in this project.
 
+**Spark with Qwen4 FP8?** [Set up its separate worker from the Mac](../INSTALL.md#set-up-qwen4-on-spark-from-your-mac). That command also pairs the worker. Skip the default installation below. A name already assigned to another model needs to stay distinct, for example `spark-q4` in place of `spark`.
+
 If you have [installed Relay](../INSTALL.md) on the Mac, verified the SSH alias `spark` and installed the default worker below, run this from your project root on the Mac.
 
 ```sh
@@ -85,6 +87,8 @@ A fixed Python script reads the path from standard input and inspects the files 
 | Symptom | What to check |
 | --- | --- |
 | Connection or inspection failed | Test SSH login as above, then verify that `python3` is available on the receiver and the launcher is executable. |
+| `qwen4_model_missing`, `qwen4_tokenizer_missing` or `qwen4_python_missing` | Check the **receiver's** paths for the model configuration, its `tokenizer-compat` directory and the vLLM interpreter. |
+| `qwen4_setup_failed` | Check Python and vLLM on the Spark. A different installation or idle interval at the same location also blocks setup. Inspect the existing worker before changing anything. |
 | Unsafe directory or file | Avoid symlinks anywhere in the path. Directories and scripts must belong to the login account or root and deny writes to group and others. Root-owned sticky temporary directories are allowed only as ancestors. Scripts must be regular files with a single hard link, no setuid or setgid bits and a size of 1 byte to 2 MiB each. Prefer the default private installation in the user's home directory. |
 | `device_name_conflict` | Another configuration already uses that name. Check the destination before choosing a new name or removing the old record. |
 | `device_changed` | A file, permission or device identity changed. Investigate the change and verify the new setup before pairing again. |

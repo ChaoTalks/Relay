@@ -5,7 +5,7 @@ import stat
 import tempfile
 from contextlib import closing
 
-from local_mcp import memory
+from local_mcp import memory, muse
 from local_mcp.store import SPACE, Board, Problem
 
 GUIDES = {"codex": "AGENTS.md", "claude": "CLAUDE.md"}
@@ -273,14 +273,12 @@ def keep_local(db, revision):
 
 def pin_review(board, revision, task):
     """Only a local automatic save can associate a specific offer with the note."""
-    if board.db.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='automatic_review'"
-    ).fetchone():
-        # Two tasks can have byte-identical briefs. Never keep the other task's pin.
-        board.db.execute("DELETE FROM automatic_review")
-    if not board.db.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='relay_jobs'"
-    ).fetchone():
+    if (
+        muse.SENSITIVE.search(task)
+        or not board.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='relay_jobs'"
+        ).fetchone()
+    ):
         return
     row = board.db.execute(
         "SELECT offer,version FROM relay_jobs WHERE task=? AND intent!='private'", (task,)

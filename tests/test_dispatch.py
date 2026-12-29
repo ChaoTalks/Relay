@@ -130,8 +130,14 @@ def test_fresh_session_finds_only_its_pinned_local_review(lab):
     assert "local_review" not in auto("read", facts=True)
     lab.device = DEVICE
     create(lab.board, "same-text")
-    same = auto("save", expect=saved["revision"], task="same-text")
+    same = memory.pause(
+        root, SimpleNamespace(task="same-text", expect=saved["revision"], shared=False)
+    )
     assert not same["changed"] and "local_review" not in auto("read", facts=True)
+    auto("save", expect=saved["revision"], task=TASK)
+    assert auto("read", facts=True)["local_review"]["task"] == TASK
+    auto("save", expect=saved["revision"], task="same-text")
+    assert "local_review" not in auto("read", facts=True)
     auto("save", expect=saved["revision"], task=TASK)
     (root / "counts.txt").write_text("edited")
     assert "local_review" not in auto("read", facts=True)

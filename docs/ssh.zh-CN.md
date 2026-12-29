@@ -20,6 +20,8 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -T my-spark true
 
 ### 单次复核
 
+Spark 上跑 Qwen4 FP8 时，[从 Mac 安装专用接收程序](../INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)就好，下面的启动脚本留给 Qwen3 用。Qwen4 用本机的 Hugging Face 分词器，上下文上限为 4,096 个 token，KV 缓存用 NVFP4，索引器的 KV 用 FP8，显存占比设为 0.75。目前只支持文字复核。如果另一款模型已经加载，即使没在推理也要留意剩余显存。
+
 在接收机上先准备一个新的私有目录，比如 `/opt/relay`，把 `examples/qwen_worker.py` 放进去。也可以用自己主目录下的文件夹，路径不要带空格。请先把示例里的路径换成实际位置。脚本会拒绝覆盖同名文件。
 
 ```sh

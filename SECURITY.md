@@ -12,6 +12,7 @@ Relay is designed for a trusted local project and a user who controls the partic
 - Use a dedicated [exchange folder](docs/folder.md) for each audience. Folder access permits reading the files there. A contributor with write access can supply a reply. A matching ID or digest cannot establish authorship.
 - Keep the [HTTP bridge](docs/connector.md) and desktop on loopback. Protect the desktop URL and bridge token. Never publish them, expose the bridge through a public tunnel or put credentials in a synced folder. Use [SSH](docs/ssh.md) only with an approved account and a verified host.
 - Approve the destination and brief before adding a task to the [queue](docs/dispatch.md). A running watcher can send the task immediately. Direct SSH uses the worker path you supply. Use a paired device and queue dispatch if you need Relay to check the saved worker fingerprint.
+- Only authorize [remote Qwen4 setup](INSTALL.md#set-up-qwen4-on-spark-from-your-mac) with a trusted Relay checkout and a trusted remote Python environment. This option runs the installer and probes that interpreter as the SSH user. The worker fingerprint covers the launcher and adapters. It excludes the interpreter, libraries, tokenizer and weights.
 - A reply creates a separate suggestion. Verify it independently. Only run `verify` with commands and project code that you trust. Checks inherit your environment and permissions.
 
 ## What Memory Intelligence can reveal

@@ -10,7 +10,7 @@ import tempfile
 import time
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import MagicMock, Mock, call
 
 import pytest
 
@@ -19,7 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from examples import qwen_worker as qwen
-from examples.warm_worker import Session
+from examples.warm_worker import Session, serve
 
 
 @pytest.mark.parametrize("qwen4", [False, True])
@@ -86,6 +86,24 @@ def offer(number=1, *, version=1, brief="两台机器各自完成了什么？"):
 
 def generated(answer="一次本地测试。"):
     return answer, {"prompt_tokens": 41, "output_tokens": 8, "generation_ms": 75}
+
+
+@pytest.mark.parametrize("answer", ["reply", ""])
+def test_first_review_finishes_while_engine_holds_a_socket_copy(tmp_path, answer):
+    # A forked engine keeps the accepted descriptor alive even after close().
+    path = tmp_path / "listener"
+    path.touch()
+    client, accepted = socket.socketpair()
+    listener = MagicMock()
+    listener.accept.side_effect = [(accepted, None), TimeoutError()]
+    with client, accepted, accepted.dup():
+        client.settimeout(0.5)
+        client.sendall(json.dumps(offer()).encode())
+        client.shutdown(socket.SHUT_WR)
+        serve(listener, path, lambda: lambda brief: generated(answer), 90)
+        with client.makefile("rb") as stream:
+            raw = stream.read(32769)
+        assert (json.loads(raw)["answer"] if raw else "") == answer
 
 
 def test_cold_load_then_independent_review_for_identical_text(monkeypatch):

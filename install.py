@@ -491,12 +491,15 @@ def pair_worker(root, opts, result):
     cmd = [str(root / PROGRAM / "relay"), "device", "add"]
     if opts.setup_qwen4:
         # Load the just-verified runtime, including when installing from a zipapp.
+        previous = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True  # Keep the managed tree clean even without -B.
         sys.path.insert(0, str(root / PROGRAM))
         try:
             from local_mcp import devices
             from local_mcp.store import Problem
         finally:
             sys.path.pop(0)
+            sys.dont_write_bytecode = previous
         try:
             result["network"] = True
             path, changed = devices.setup_qwen4(

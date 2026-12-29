@@ -20,6 +20,8 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -T my-spark true
 
 ### One-shot reviews
 
+For the [dedicated Qwen4 FP8 profile](../INSTALL.md#set-up-qwen4-on-spark-from-your-mac), use the installer instead of the Qwen3 launchers below. It uses a local Hugging Face tokenizer, a 4,096-token context, NVFP4 KV storage, FP8 indexer KV and a GPU memory fraction of 0.75. It supports text reviews only. Leave enough memory for a cold start even if another model is idle.
+
 On the receiver, create a private directory such as `/opt/relay` and copy `examples/qwen_worker.py` into it. A directory under your home directory also works. Use absolute paths without spaces. Substitute the actual paths below before running the commands. The script refuses to overwrite an existing launcher.
 
 ```sh

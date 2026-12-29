@@ -187,6 +187,19 @@ def _apply(board, opts, incoming=None, *, brief=None):
             brief = _shareable_brief(board, opts.task)
         incoming = _capture(name, brief, current)
     if incoming == current:
+        # A different task may have the same text but different files and reply.
+        # A retry without the current pin must never change the local association.
+        if (
+            action == "save"
+            and opts.task
+            and opts.expect == rev
+            and _has_review_table(db, name)
+            and db.execute("SELECT 1 FROM automatic_review WHERE task!=?", (opts.task,)).fetchone()
+        ):
+            from local_mcp.memory_recall import anchor_task
+
+            _clear_anchor(db, name)
+            anchor_task(board, incoming, opts.task)
         return {"name": name, "revision": rev, "changed": False}
     if current:
         if not opts.expect:
@@ -226,13 +239,17 @@ def encode(packet):
     return data
 
 
-def _clear_anchor(db, name):
-    if (
+def _has_review_table(db, name):
+    return (
         name == CURRENT
         and db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='automatic_review'"
         ).fetchone()
-    ):
+    )
+
+
+def _clear_anchor(db, name):
+    if _has_review_table(db, name):
         db.execute("DELETE FROM automatic_review")
     if db.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_anchors'"

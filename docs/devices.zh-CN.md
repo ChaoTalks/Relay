@@ -4,6 +4,8 @@
 
 比如你平时在 Mac 上写代码，想偶尔请 Spark 上的 Qwen 帮忙看一眼。只要两台机器之间的 SSH 已经配好，就可以给 Spark 上的复核程序起个名字。以后在这个项目里派任务，用这个名字就行。
 
+**Spark 上用的是 Qwen4 FP8？** 从 Mac [直接安装并配对](../INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)就行，可以跳过下面的默认安装步骤。如果项目里已经把另一款模型叫作 `spark`，就给 Qwen4 另取一个名字，比如 `spark-q4`。
+
 如果 Mac 上已经[装好 Relay](../INSTALL.zh-CN.md)，`spark` 是你核验过的 SSH 别名，远端也装好了下面的默认程序，就在 Mac 的项目根目录运行这条命令。
 
 ```sh
@@ -85,6 +87,8 @@ SSH 主机密钥由 OpenSSH 管理。配对检查要求严格核对主机密钥�
 | 现象 | 从哪里查起 |
 | --- | --- |
 | 连不上，或检查失败 | 先试上面的 SSH 登录命令。再确认远端有 `python3`，启动文件有执行权限。 |
+| `qwen4_model_missing`、`qwen4_tokenizer_missing` 或 `qwen4_python_missing` | 核对 **Spark 上**的模型配置、模型目录里的 `tokenizer-compat` 和装有 vLLM 的 Python 解释器。 |
+| `qwen4_setup_failed` | 检查 Spark 上的 Python 和 vLLM。安装目录里已有不同的程序，或两次设置的空闲时间不同，也会停下。请先核对原有配置。 |
 | 目录或文件权限不合要求 | 路径中不能有符号链接。目录和脚本须归登录账户或 root 所有，所在组和其他人不能写入。带粘滞位的 root 临时目录只能用作上级目录。脚本须是只有一个硬链接的普通文件，不能有 setuid 或 setgid 位，大小在 1 字节到 2 MiB 之间。拿不准时优先装到用户主目录。 |
 | `device_name_conflict` | 同名设备用了不同的参数。先核对目标，再决定另取名字还是移除旧记录。 |
 | `device_changed` | 程序、模块、权限或设备身份变了。先查明原因，确认变更可信后再重新配对。 |

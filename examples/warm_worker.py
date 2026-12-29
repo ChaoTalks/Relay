@@ -11,6 +11,7 @@ import stat
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 if __package__:
@@ -102,6 +103,11 @@ def serve(listener, path, load, idle):
                     except (ValueError, ConnectionError, TimeoutError):
                         # Keep a completed answer even if the caller disconnected.
                         continue
+                    finally:
+                        # A forked engine may retain a copy of the first connection.
+                        # Signal EOF now instead of waiting for the engine to exit.
+                        with suppress(OSError):
+                            conn.shutdown(socket.SHUT_WR)
         finally:
             if path.exists() and os.path.samestat(identity, path.lstat()):
                 path.unlink()

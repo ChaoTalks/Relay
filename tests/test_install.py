@@ -342,7 +342,9 @@ def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing):
         "--python",
         python,
     )
-    first = run(*setup)
+    # A user who omitted -B must still be able to reinstall and run doctor.
+    first = run(setup[0], *setup[2:])
+    assert run(*cmd, "doctor")["ok"]
     assert first["worker"] == {"profile": "qwen4", "changed": True}
     assert first["pairing"]["verified"] and "handoff" not in first
     launcher = home / ".relay-worker-qwen4/worker"
