@@ -148,6 +148,18 @@ def inference_usage(items):
     }
 
 
+def reply_rejection_counts(items):
+    categories = {"length", "invalid_text", "path_separator", "sensitive"}
+    counts = Counter()
+    for row in items:
+        if row.get("reason") == "invalid_reply":
+            category = row.get("reply_rejection")
+            if not isinstance(category, str) or category not in categories:
+                category = "unknown"
+            counts[category] += 1
+    return dict(counts)
+
+
 def report(items):
     """Account for each metric only where observed. Never impute zero for missing data."""
     kinds, actions = Counter(), Counter()

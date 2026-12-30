@@ -45,7 +45,9 @@ def add_parser(cmd):
         "receipt", help="Read one local brief and its untrusted reply offline"
     )
     selected = receipt.add_mutually_exclusive_group(required=True)
-    selected.add_argument("task", nargs="?")
+    selected.add_argument(
+        "task", nargs="?", help="Source task ID from the task field in queue list"
+    )
     selected.add_argument(
         "--test-device", metavar="NAME", help="Look up the built-in test by local binding"
     )
@@ -58,6 +60,9 @@ def add_parser(cmd):
     )
     report.add_argument(
         "--from-plan", action="store_true", help="Read the full JSON from queue plan --execute"
+    )
+    report.add_argument(
+        "--rejections", action="store_true", help="Show counts of invalid reply categories"
     )
     cases = verbs.add_parser("cases", help="Select complete local test cases before dispatch")
     cases.add_argument("--widths", required=True, help="One width per required coverage slot")
@@ -313,7 +318,15 @@ def _receipt(root, opts):
         fingerprint = devices.get(root, name, verify=False)["fingerprint"]
         task = _sample_task(name, fingerprint)
         sample = (name, fingerprint)
-    row, link, view, answer = _read_reply(root, task, sample=sample)
+    try:
+        row, link, view, answer = _read_reply(root, task, sample=sample)
+    except Problem as error:
+        if sample is None and error.details["error"] == "not_queued":
+            # Don't guess a source task or disclose a different review.
+            error.details["hint"] = (
+                "Use the task field from queue list. The review ID identifies the reply."
+            )
+        raise
     return _public(row) | {
         "brief": exchange._packet(link, view)["brief"],
         "untrusted_reply": answer,
@@ -640,7 +653,7 @@ def _execution_summary(plan, items):
     }
 
 
-def _report(stream, *, inference=False, from_plan=False):
+def _report(stream, *, inference=False, from_plan=False, rejections=False):
     raw = stream.read(REPORT_LIMIT + 1)
     if len(raw) > REPORT_LIMIT:
         raise Problem("queue_report_too_large")
@@ -678,6 +691,8 @@ def _report(stream, *, inference=False, from_plan=False):
         report["execution"] = execution
     if inference:
         report["inference"] = planner.inference_usage(items)
+    if rejections:
+        report["rejections"] = planner.reply_rejection_counts(items)
     return report
 
 
@@ -762,6 +777,7 @@ def run(root, opts):
             sys.stdin.buffer,
             inference=getattr(opts, "inference", False),
             from_plan=getattr(opts, "from_plan", False),
+            rejections=getattr(opts, "rejections", False),
         )
     if action == "window":
         values = {name: getattr(opts, name, None) for name, _ in WINDOW_ARGS}

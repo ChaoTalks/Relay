@@ -98,6 +98,41 @@ def test_report_opt_in_counts_per_field_and_only_times_confirmed_warm_calls(tmp_
     assert not (tmp_path / SPACE).exists()
 
 
+def test_report_opt_in_counts_only_invalid_reply_categories(tmp_path):
+    rows = [
+        {"reason": "invalid_reply", "reply_rejection": category}
+        for category in (
+            "length",
+            "length",
+            "invalid_text",
+            "path_separator",
+            "sensitive",
+            "untrusted label",
+            None,
+            3,
+            [],
+            {},
+        )
+    ]
+    rows += [
+        {"reason": "invalid_reply"},
+        {"reason": "transport_error", "reply_rejection": "length"},
+        {"reply_rejection": "untrusted label"},
+    ]
+    raw = json.dumps({"items": rows}).encode()
+    result = queue(tmp_path, "report", "--rejections", raw=raw)
+    assert result.pop("rejections") == {
+        "length": 2,
+        "invalid_text": 1,
+        "path_separator": 1,
+        "sensitive": 1,
+        "unknown": 6,
+    }
+    assert "untrusted label" not in json.dumps(result)
+    assert result == queue(tmp_path, "report", raw=raw)
+    assert queue(tmp_path, "report", "--rejections", raw=b'{"items":[]}')["rejections"] == {}
+
+
 def test_explain_uses_eligible_jobs_without_changing_admission(tmp_path, monkeypatch):
     monkeypatch.setattr(devices, "_fingerprint", lambda binding: "a" * 64)
     devices.run(
@@ -169,6 +204,23 @@ def test_interrupted_execution_separates_observed_time_from_review_reservation(t
         "execution": execution,
     }
     result = queue(tmp_path, "report", "--from-plan", "--inference", raw=json.dumps(plan).encode())
+    plan_with_rejection = dict(
+        plan,
+        execution=dict(
+            execution,
+            items=[dict(item, reason="invalid_reply", reply_rejection="sensitive")],
+        ),
+    )
+    with_rejections = queue(
+        tmp_path,
+        "report",
+        "--from-plan",
+        "--inference",
+        "--rejections",
+        raw=json.dumps(plan_with_rejection).encode(),
+    )
+    assert with_rejections.pop("rejections") == {"sensitive": 1}
+    assert with_rejections == result
     assert result.pop("execution") == {
         "elapsed_ms": 110,
         "reserved_review_ms": 20,

@@ -583,6 +583,18 @@ def test_receipt_shows_the_original_brief_and_untrusted_reply(lab, options, matc
     assert "counts.txt" not in json.dumps(result)
 
 
+def test_receipt_explains_which_id_to_use_without_resolving_other_tasks(lab):
+    lab.queue("add", TASK, "--device", "spark")
+    [item] = lab.queue("run", "--task", TASK)["items"]
+    with pytest.raises(Problem, match="not_queued") as error:
+        read_receipt(lab, item["review"])
+    details = error.value.details
+    assert "task" in details["hint"] and "review" in details["hint"]
+    assert item["review"] not in str(details) and EXPECTED not in str(details)
+    assert read_receipt(lab, TASK)["review"] == item["review"]
+    assert len(lab.calls) == 1
+
+
 @pytest.mark.parametrize(("answer", "matches"), [("17", True), ("17 records", False)])
 def test_receipt_selects_only_the_bound_sample_even_after_another_job(lab, answer, matches):
     lab.answer = answer
