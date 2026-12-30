@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- Shorter project instructions use `auto read --facts --compact`. Repeating the original enable command refreshes an unchanged guide Relay owns locally. The previous read formats still work.
+- `queue list --pending` filters the refreshed queue. `memory conflicts NAME --compact` lists revisions without note text. Checking pairing status in a new project leaves the workspace and database untouched.
+
 - [Find completion evidence locally](docs/dispatch.md#how-relay-finds-the-files-to-check-next-time). The assistant can track Python edits for a single review. Mixed or unrelated changes still need an explicit file list.
 - `memory list --compact` keeps names and revisions while searching the full brief. `queue report --rejections` counts rejection categories. A failed receipt lookup now explains which ID to use.
 - The stdio MCP reader rejects duplicate fields, invalid UTF-8 and non-JSON numbers before calling a tool. It continues with the next line.

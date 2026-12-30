@@ -74,7 +74,7 @@ Relay appends a short section to `AGENTS.md` for Codex or `CLAUDE.md` for Claude
 
 Open a fresh session and work as usual. The new instructions ask the agent to do two things.
 
-1. Run `auto read --facts` for project work. When the note is ready, the agent sees the context and evidence from `relay-current`. It checks those claims against the project. Your current request determines what to do and how to reply.
+1. Run `auto read --facts --compact` at the start of a project session. For a regular note, verify the findings against the project. For linked local reviews, follow each task’s phase. The current request determines what to do and how to reply.
 2. Once it has confirmed a finding or decision, use `auto save` before replying and check the returned revision. A read-only review counts. The agent should skip private work, unrelated questions and requests to avoid memory. It should leave instructions for this turn, credentials and chat logs out of the note.
 
 Relay blocks the save if the note changed since the read, the evidence is flagged as stale, you asked Relay to forget the note or copies conflict. The `--facts` option only changes what the command displays. The full note stays on disk and any authorized sync still carries all its fields.

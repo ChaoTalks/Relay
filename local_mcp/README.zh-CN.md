@@ -138,7 +138,9 @@ python3 -IB local_mcp/pair.py discover local_mcp/planner.py
 
 ## 先记到这儿，换个会话继续
 
-给助手[开启自动交接](../INSTALL.zh-CN.md#自动交接)后，像往常一样提问就行。新版项目说明让助手用 `auto read --facts` 接手。返回 `ready` 时，`untrusted_brief` 里只有进度（`context`）和依据（`evidence`）。上轮的目标（`goal`）、限制（`constraints`）和下一步（`next_step`）仍在原记录里。不带参数的 `auto read` 和手动执行的 `continue` 在记录可用时都会返回全部五项。同步也会传送完整记录。
+给助手[开启自动交接](../INSTALL.zh-CN.md#自动交接)后，新会话先用 `auto read --facts --compact` 看进度。普通记录只显示有内容的进展和依据。若关联了本机复核任务，先列任务编号、版本和进度，等回件到了要复核时才列回件编号。下次保存时，原样带上 `expect` 的值。
+
+想看完整的操作说明和两项进度字段，用 `auto read --facts`。直接运行 `auto read` 或 `continue` 可以读到全部五个字段，获准同步时也会传送全部五项。升级 Relay 后想用新版说明，按原来的助手和共享设置再运行一次 `auto on`。Relay 只更新它在这台电脑上写入、后来没人动过的那一段。
 
 `--facts` 只挑字段，不会判断文字真假。内容可能有错，也可能夹着指令，助手要对照项目核实，不能当成授权。返回 `ready` 或 `empty` 时，`save_input` 会提示助手怎么写入。主题和结论放在 `context`，依据放在 `evidence`。不要带上路径、斜杠或只对这轮回复有效的要求。收到新版本号后再确认已保存。
 
@@ -281,6 +283,23 @@ python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '�
 - **版本太多了。** 每份记录的 `parents` 最多保留 256 个旧版哈希值。达到上限后，给当前任务换个名字另存，需要的话把旧记录也导出留好。导入的 JSON 要用 UTF-8 编码，大小不能超过 64 KiB。
 - **删除或恢复。** `memory forget import-limit --expect HASH` 只删除当前项目里保存的这份记录。已经建好的任务、导出的文件和别处的副本都还在。本机删除也不保证能彻底擦除磁盘上的数据。想恢复时，核对一下备份的 JSON，再导入一次就行。
 
+### 用 Git 交接
+
+Markdown 是普通文本，走 SSH、共享目录或 Git 都行。如果公司要求每次交接都有人审核，可以在内网仓库的合并请求里附一份简短的 Markdown，写清楚对应的提交、哪条测试还没过、下一步该查什么。同事的助手拿到代码就能直接读。
+
+想保留 Relay 的版本关系，也可以导出一份核对过的记录。假设两边都叫它 `checkpoint`，把 `REV` 换成刚才看过的版本号。先选一个不会覆盖已有文件的位置。
+
+```sh
+.agent-space/relay/relay memory export checkpoint --expect REV > checkpoint.json
+```
+
+提交前逐项检查，Git 历史里会留下明文。发现不宜外传的内容，另存一条可以分享的记录再导出。只提交审核通过的文件和相关代码，别把 `.agent-space`、数据库、日志或凭据带进去。接收方核对提交人、代码版本和记录内容，再按情况选一条命令。
+
+- 本机还没有这条记录，用 `.agent-space/relay/relay memory import checkpoint < checkpoint.json`。
+- 本机已经有了，用 `.agent-space/relay/relay memory import checkpoint --expect LOCAL_REV < checkpoint.json`。`LOCAL_REV` 填接收方现有的版本号。
+
+导入后对照两边的版本号。如果两边都改过，先保留两份，核对后再决定。我们用两个本地 Git 克隆跑通了一来一回，也确认旧版本号不能覆盖新进展。目前要显式导入、导出，Relay 不会监听 Git 或代替团队审批。
+
 ### 让两台电脑同步同一份记录
 
 可以直接告诉助手：“接下来一小时，只同步共享文件夹里的 `import-limit`。我保存新进展后，也把新版带过去。”如果只想发这次核对过的版本，用前面的[单次交接](#换台电脑再把新进展带回来)就好。
@@ -300,7 +319,7 @@ python3 -IB local_mcp/pair.py --project "$work/laptop" memory list --search impo
 - **随时接着做。** 默认只同步一次。两边都加上 `--watch 60` 就会在前台持续检查一分钟。只写 `--watch` 则一直运行，按 Ctrl+C 停止。断网时照常用 `memory save` 保存在本机。恢复联网后，让两边继续运行，或各跑一次不带 `--init` 的同步命令。两次检查之间保存了好几版，只传最新一版的完整正文。版本没变就不重传正文。
 - **确认对方收到了。** 单次同步返回 `current` 只表示本机跟它看到的目录内容一致。要确认另一台电脑也收到了，核对两边的 `revision` 是否都有值且相同。遇到冲突（`conflict`）或本机已删除记录（`forgotten`）时，退出码是 1。持续检查时看到 `offline`，Relay 会自动重试。
 - **决定什么时候接手。** 两边各用自己的数据库。收到记录不会启动模型、调用 MCP 工具或修改任务。先读一遍最新进展，再用 `memory resume` 和新任务编号交给助手。记录里的文字不能当作执行命令的授权。
-- **两边各改了一版。** 运行 `memory conflicts import-limit`，对照 `tips` 里的各版内容。选好要保留的那版后，在一台电脑上运行 `memory resolve import-limit --expect TOKEN --take REVISION`。把 `TOKEN` 换成刚才查到的 `token`，`REVISION` 换成选中那版的 `revision`。Relay 会用选中那版的正文生成新版本。先同步这台电脑，再同步另一台。如果冲突又变了，先重新核对。
+- **两边各改了一版。** 只想看版本号，用 `memory conflicts import-limit --compact`。决定保留哪一版前，运行 `memory conflicts import-limit`，对照 `tips` 里的各版内容。选好要保留的那版后，在一台电脑上运行 `memory resolve import-limit --expect TOKEN --take REVISION`。把 `TOKEN` 换成刚才查到的 `token`，`REVISION` 换成选中那版的 `revision`。Relay 会用选中那版的正文生成新版本。先同步这台电脑，再同步另一台。如果冲突又变了，先重新核对。
 - **谁能看到。** 共享目录会保留已发布的各版明文，只给信任的人和设备开放。`memory forget` 只删除本机记录。除非你明确重新保存或导入，否则它不会自动回来。共享目录和其他电脑上的副本都还在。如果新设备第一次接收就遇到分叉，还没有本机版本，可用 `memory forget import-limit --expect TOKEN` 清掉本机待处理的分支。
 
 两边的本地目录都要归当前用户所有，支持硬链接，并且不能给用户组或其他人写权限。一个目录最多放 2,048 个文件，含标识文件。建议先用一份临时记录试试。

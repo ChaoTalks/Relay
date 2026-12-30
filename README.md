@@ -27,10 +27,13 @@ You can skip the save and resume prompts. The next agent reads the findings and 
 
 ## Use cases
 
+- **Keep two agents in the loop.** While a local model works on a test, your laptop agent can pick up its latest findings over [a shared folder or SSH](local_mcp/README.md#sync-one-note-across-computers). Give concurrent tasks separate notes. Share code separately. If your team requires review, [hand off a snapshot through Git](local_mcp/README.md#handoffs-through-git).
 - **Hand a task to a teammate’s agent.** You own the API. Your teammate owns the web app. Does the app still show *Next* when the last page is full? Send that question and the cursor rules through a [shared folder](docs/folder.md#connect-the-reviewing-agent). Your teammate opens their agent and asks it to check the frontend code and reply. Your watcher collects the answer as a separate review.
 - **Review two parts of a fix with Qwen on Spark.** Ask Codex on your Mac to send separate questions about page size and cursor handling. If you narrow the first question, [Relay can keep both reviews together](docs/dispatch.md#continue-after-a-task-changes). Open the same project in a new session and say **“Continue.”** Codex can check each reply against the code.
 - **Pick up three fixes at once.** One reply is late, one fix passed its tests and one request changed. Say “Continue.” The assistant can work on the open review and skip the completed one. Relay can [find the Python files and tests changed together](docs/dispatch.md#how-relay-finds-the-files-to-check-next-time) and flag the fix for review if any of them change.
 - **Pick up on a laptop tomorrow.** [Sync one progress note](local_mcp/README.md#pair-once-and-keep-syncing-after-login) and separately allow automatic updates. Check out the same code with Git. Even a read-only investigation can leave a useful clue about which test to try next.
+
+[What happened when Codex handed three changes to Qwen4 and a new Codex session reviewed them →](docs/dispatch.md#across-machines-with-one-word)
 
 Relay never reads your chat history. Automatic handoff depends on the agent following project instructions. Closing the session early can lose the latest update. With the Relay skill you can still say **“Save my place”** or **“Pick up where I left off.”**
 

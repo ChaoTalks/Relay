@@ -4,6 +4,9 @@
 
 ## 0.7.0（尚未发布）
 
+- 新会话用 `auto read --facts --compact` 少读一遍重复信息。按原来的设置再开启一次自动交接，就能更新本机由 Relay 写入、未经修改的说明。旧的读取方式照常可用。
+- `queue list --pending` 只列还在处理的工单和回件。`memory conflicts NAME --compact` 只列冲突版本，不展开正文。查看配对状态时，Relay 不再顺手创建工作区或数据库。
+
 - 助手可以让 Relay [自动找出这次改过的源码和测试](docs/dispatch.zh-CN.md#下次接手时relay-怎么知道该查哪些文件)。目前支持 Python，几项改动混在一起时仍由助手列出验过的文件。
 - `memory list --compact` 只显示名称和版本，搜索范围不变。`queue report --rejections` 可以按原因统计被拒的回件。查回件时用错编号，命令行也会提示该用哪个。
 - MCP 从标准输入读到重复字段、无效的 UTF-8 或 JSON 不支持的数字时，会跳过这次工具调用并报错，下一行照常处理。

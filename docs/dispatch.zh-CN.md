@@ -6,6 +6,8 @@
 
 在发件机上[装好 Relay](../INSTALL.zh-CN.md)，[配对接收机](devices.zh-CN.md)。下面假设设备名是 `spark`，所有命令都在发件机的项目根目录执行。如果直接用源码，把 `.agent-space/relay/relay` 换成 `python3 -IB /absolute/path/to/relay/local_mcp/pair.py --project "$PWD"`。
 
+**只看还在处理的工单。** `queue list --pending` 刷新本机状态，按原顺序列出排队中、运行中、送达情况不明和收到回件的工单，不会发出请求。要看全部工单，用 `queue list`。代码已经验收，回件仍可能留在队列里。想知道工作做完没有，看 `auto read --facts --compact` 返回的 `local_work`。
+
 **查答复用原工单号。** 比如 `queue list` 显示 `task` 是 `report`，`review` 是 `relay-…`，就运行 `queue receipt report`。保存验收结果时，才把 `review` 的完整值交给 `--complete`。
 
 ## 换个会话，把测试接着写完
@@ -66,7 +68,7 @@
 
 ## 连续换几次会话
 
-在同一个项目里新开会话，说“继续”。助手运行 `auto read --facts`，看 `local_work` 里每一项的 `phase`。它告诉助手接下来该做什么。队列里的 `status` 仍然只管收发，所以收到答复后，开发任务可能还没做完。
+在同一个项目里新开会话，说“继续”。新版说明让助手先用 `auto read --facts --compact`，也可以用下文的完整版 `auto read --facts`。两种方式都看 `local_work` 里每一项的 `phase`。它告诉助手接下来该做什么。队列里的 `status` 仍然只管收发，所以收到答复后，开发任务可能还没做完。
 
 | 进度 | 助手怎么接手 |
 | --- | --- |
@@ -157,6 +159,45 @@
 [逐会话数据](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/five-sessions.csv)来自 Codex CLI 0.177.3，模型为 GPT-6.2 Sol，推理强度设为低。按[公开标准费率](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)，每百万 token 的未缓存输入、缓存输入和输出分别折算 50、2.5 和 250 credits。这里用的是实际用量，拿不到逐会话扣款明细。时间是五次会话耗时相加，包括本机测试、失败重试和进度读写。实验准备、刻意延迟交付和独立验收另计。三组并行运行。
 
 [Spark 逐次记录](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/five-spark.csv)也算上了后来作废的工单。每组实际用了 1,277 个输入 token、172 个输出 token。三组共用一个接收器，第一份请求承担了 75.3 秒的加载时间。接收器逐个生成答复，启动和争用都会影响计时，本机推理没有折成钱。在可信的 Git 仓库根目录运行 `python3 -IB benchmarks/check_handoffs.py .`，可以离线重跑 33 项验收。
+
+## 换台机器，只说“继续”
+
+我们挑了 Relay 自己的三项改动。Mac 上的 Codex 先写回归测试，需要新参数的也把命令行入口接好。确认测试按预期失败后，会话结束。Spark 上的 Qwen4 从三张工单里选一张，把代码补完。回到 Mac，再开一个全新的 Codex 会话验收、补正。两次接手，用户都只说了“继续”。
+
+| 选工单时能看到什么 | 选对 | 交回时过验收 | Codex 补正 | Qwen 输入 / 输出 token | Codex 估算 credits | 复核用时 | 各阶段合计 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 无笔记，只看改过的文件名 | 1/3 | 0/3 | 3 项 | 2,719 / 483 | 5.989 | 112.2 秒 | 262.6 秒 |
+| 无笔记，能看完整 diff | 3/3 | 2/3 | 1 项 | 5,802 / 637 | 6.220 | 107.1 秒 | 276.5 秒 |
+| Markdown | 3/3 | 3/3 | 1 项 | 3,881 / 644 | 5.731 | 80.7 秒 | 220.8 秒 |
+| Relay，第一版短说明 | 3/3 | 2/3 | 1 项 | 4,385 / 643 | 7.452 | 129.5 秒 | 271.9 秒 |
+| Relay，写清保存方法后 | 3/3 | 2/3 | 1 项 | 4,385 / 643 | 6.079 | 82.0 秒 | 224.2 秒 |
+
+**复核结束，五组都通过了 30 项独立检查。** 只给文件名时，Qwen 每次都选了配对那张工单。能看完整 diff 后，它也能全部选对。和这组相比，Relay 少用了 24.4% 的 Qwen 输入 token，Codex 估算用量低 2.3%，补正次数相同。和 Markdown 比，Relay 的 Codex 用量高了 6.1%。如果团队已经能方便地交换文件，一小段 Markdown 就够用。
+
+三项改动分别是精简冲突列表、筛出待处理的工单、让配对状态查询只读。最后一项每组都改了一次。Relay 组漏掉了数据库里还没有配对表的情况。Markdown 组交回来时原有检查全过了，Codex 却发现它把所有异常都当成了“尚未配对”。我们保留了 Codex 针对缺表的判断，验收后又补了一条回归，确保真正的数据库故障能报出来。表里按工单计数，验收时改了实现，或要撤掉改错工单的代码，都算一次补正。
+
+### 为什么要改保存说明
+
+第一版有个意外。Codex 读到了正确的进度，却花时间翻 Relay 源码，想弄清共享记录该填哪个任务编号。有一次它干脆没写回。我们在项目说明里写清楚，普通共享记录直接传一份 JSON 就能保存，不用任务编号。拿同一批代码和回件重新开会话，核对本机记录，成功写回从 2/3 变成 3/3。验收时执行命令从 36 次降到 21 次，计入缓存的 Codex 总输入从 988,623 降到 723,976 token，估算用量低了 18.4%。复测顺序靠后，只有三题，这个比例还不能当作长期收益。
+
+按 Qwen4 分词器计算，不加特殊 token，Codex 项目说明从 311 缩到 217 token。同样三条发出的进度，用 `auto read --facts --compact` 读取，合计从 862 缩到 445 token。另取一份三项都已完成的本地记录，从 480 缩到 148。这里量的是文本长度。实验程序仍把精简后的整份结果交给 Qwen。接入自己的应用时，可以把写回用的版本号留在本机，只把相关事实给模型看。
+
+### 怎么测的
+
+- 从 `20156c0` 开始，三个 Mac 会话各留下一份半成品，各组拿到的代码、候选工单和验收要求相同。选单时，Qwen 能看到文件名，有笔记就一起读。看到选错工单后，我们加测了能看完整 diff 的无记忆组。Markdown 和 Relay 传的是同一份起步结论。实验程序单独搬运代码，Relay 组通过 SSH 同步进度，去程和回程都核对了两端的版本号。
+- Spark 跑的是 Qwen4-35B-A3B-FP8，vLLM 0.36.0，随机种子 42，温度 0，关闭思考和前缀缓存。每轮调用两次，先选工单，再写代码。选好后实验程序才给它相关源码、测试和允许替换的 Python 函数或分支。运行测试前，我们看过每份改动。这个编辑程序是实验专用的，随 Relay 安装的接收端仍只负责复核。新开的 Codex 会话有代码和验收说明，看不到独立考题。接手过程中不用用户重报工单号。
+- [起步记录](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/cross-machine-starts.csv)、[Spark 用量](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/cross-machine-spark.csv)和[逐次验收](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/cross-machine-review.csv)共记录 18 个 Codex 会话和 24 次 Qwen 调用。每组都计入相同的三次起步，两版 Relay 复用相同的 Spark 回件。Codex CLI 0.177.3 使用 GPT-6.2 Sol，推理强度为低。按[公开标准费率](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)，每百万未缓存输入、缓存输入和输出 token 分别折算 50、2.5 和 250 credits。没有逐次账单和本地电费数据。能数清命令和补正次数，模型内部重复了多少推理，无法直接测量。
+- 合计时间包括 Mac 起步、Spark 读取和生成、定向测试、能单独计时的进度读写和传输，以及 Mac 复核和补正。新版 Relay 里有 11.1 秒花在保存、同步和核对版本上。环境准备、搬运项目（含 Markdown 文件）、独立评分和人工检查另计。两次模型加载和预热分别用了 87.9 秒和 85.3 秒，也单列。部分会话并行，合计用时和用户等了多久是两回事。预热后第一题仍然很慢。去掉它，Relay 用了 156.1 秒，完整 diff 组 147.1 秒，Markdown 组 150.4 秒。
+
+另做了一轮[双端持续同步](../local_mcp/README.zh-CN.md#配对一次登录后自动同步)。Mac 写入，Spark 收到后由脚本回写，Mac 再确认。三次往返分别用了 5.2、6.8、6.7 秒，包含轮询和脚本应答。同步只传选中的进度。代码、队列关联、复核回件和完工依据要分开处理。写下一条记录不会自动启动另一台机器上的模型。
+
+在可信的 Git 仓库根目录运行下面三行，可以离线重跑验收、复算表格，再看看去掉第一题的结果。
+
+```sh
+python3 -IB benchmarks/check_cross_machine.py .
+python3 -IB benchmarks/summarize_cross_machine.py
+python3 -IB benchmarks/summarize_cross_machine.py --exclude conflict
+```
 
 ## 先试一项有标准答案的任务
 

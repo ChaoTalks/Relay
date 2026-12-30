@@ -6,6 +6,8 @@ Suppose you're developing on a Mac and want a model on your Spark to double-chec
 
 [Install Relay](../INSTALL.md) on the sender and [pair the receiver](devices.md). These examples use a device named `spark`. Run all commands from the root of the sending project. To run from source, replace `.agent-space/relay/relay` with `python3 -IB /absolute/path/to/relay/local_mcp/pair.py --project "$PWD"`.
 
+**Find open work.** `queue list --pending` refreshes the local rows and keeps queued, running, uncertain and review entries in order. It never dispatches a job. Use `queue list` for all rows. A reply can remain in the review queue after its code was accepted. For completion, check `local_work` in `auto read --facts --compact`.
+
 **Look up replies by source task.** If `queue list` shows `task` as `report` and `review` as `relay-…`, run `queue receipt report`. Use the full `review` value with `--complete` after checking the result.
 
 ## Let two sessions finish a test
@@ -66,7 +68,7 @@ Across the four tasks, the receiver reported seven model calls. Five replies pas
 
 ## Continue more than once
 
-Say **“Continue”** in the same project. The new session reads `auto read --facts`. Each linked item in `local_work` has a `phase` for the next agent. The queue's `status` still describes delivery.
+Say **“Continue”** in the same project. The new guide uses `auto read --facts --compact`. The examples below also work with the longer `auto read --facts` view. Each linked item in `local_work` has a `phase` for the next agent. The queue's `status` still describes delivery.
 
 | Phase | What the agent does |
 | --- | --- |
@@ -157,6 +159,45 @@ Relay used **18.9% fewer** credits than no notes in the first run. The first fou
 The [session CSV](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/five-sessions.csv) uses Codex CLI 0.177.3, GPT-6.2 Sol and low reasoning effort. [Standard credit rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) per million tokens were 50 for uncached input, 2.5 for cached input and 250 for output. These are estimates from recorded usage. We have no per-session invoice. Times sum the five sessions, including local tests, retries and progress updates. Setup, controlled delivery delays and independent grading are excluded. Groups ran concurrently.
 
 The [Spark CSV](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/five-spark.csv) includes the superseded request. Each group used 1,277 input and 172 output tokens. The first request paid for a shared 75.3 s model load. The worker served one request at a time. Generation times reflect startup and contention. We did not assign a cash value to local inference. Run `python3 -IB benchmarks/check_handoffs.py .` in a trusted Git checkout to repeat the 33 behavior checks offline.
+
+## Across machines with one word
+
+**Can a new agent pick the right ticket from “继续” (“continue”)?** We tried three changes in Relay itself. Codex on a Mac added the failing tests and, where needed, the CLI flag, then exited. Qwen4 on Spark selected a ticket and wrote the missing code. A fresh Mac Codex session reviewed it, fixed problems and ran tests. Each handoff used only “继续” as the user message.
+
+| Context at selection | Right ticket | Passed before Mac review | Mac corrections | Qwen input / output | Codex credits | Review | Stage sum |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No note, changed filenames | 1/3 | 0/3 | 3 | 2,719 / 483 | 5.989 | 112.2 s | 262.6 s |
+| No note, full diff | 3/3 | 2/3 | 1 | 5,802 / 637 | 6.220 | 107.1 s | 276.5 s |
+| Markdown | 3/3 | 3/3 | 1 | 3,881 / 644 | 5.731 | 80.7 s | 220.8 s |
+| Relay, initial short guide | 3/3 | 2/3 | 1 | 4,385 / 643 | 7.452 | 129.5 s | 271.9 s |
+| Relay, revised guide | 3/3 | 2/3 | 1 | 4,385 / 643 | 6.079 | 82.0 s | 224.2 s |
+
+**All five groups passed the 30 independent checks after review.** With filenames alone Qwen chose the pairing ticket every time. Showing the full diff also solved task selection. Compared with that stronger baseline, Relay used 24.4% fewer Qwen input tokens and 2.3% fewer estimated Codex credits, with the same number of corrections. Relay used 6.1% more Codex credits than Markdown. Choose a small Markdown file if your existing file exchange works well.
+
+The three changes were a compact conflict listing, a pending queue filter and read-only pairing status. The last one needed a correction in every group. In the Relay run Qwen assumed the SQLite table already existed. The Markdown version passed the original checks by catching every exception. Codex narrowed the check to keep real database failures visible. We added a separate regression for that case after grading. A correction counts one ticket with a production code change during review, including undoing unrelated work.
+
+### What the guide changed
+
+We replayed the same three Spark patches and shared revisions with new Mac sessions. Clarifying that ordinary shared notes accept a JSON object without a task ID brought verified local updates from 2/3 to 3/3. Shell calls during review fell from 36 to 21. Total Codex input fell from 988,623 to 723,976 tokens, including cached input, and estimated credits fell 18.4%. The replay ran later and shared the initial work. Three tickets cannot establish a stable savings rate.
+
+Using the Qwen4 tokenizer without special tokens, the Codex instructions went from 311 to 217 tokens. On the same three outgoing notes, `auto read --facts --compact` reduced the combined payload from 862 to 445 tokens. A separate local example with three completed reviews went from 480 to 148. These are text sizes. The test adapter still sent the whole compact response to Qwen. An app can keep the write pin locally and pass only relevant facts to its model.
+
+### What ran on each machine
+
+- We started from `20156c0`. Three Mac sessions each stopped at a failing regression. We reused the same partial changes in every group. All agents had the same three ticket descriptions and project rules. Qwen saw filenames and any available note before choosing. We added the full-diff control after seeing selection errors. Markdown and Relay carried the same outgoing conclusion. A test harness moved code separately and supplied the notes. It checked paired revisions over SSH in both directions.
+- Qwen4-35B-A3B-FP8 ran on Spark with vLLM 0.36.0, seed 42, temperature 0, thinking and prefix caching off. An experimental adapter offered two calls per trial, selection and editing. After selection it supplied the relevant code, tests and a bounded Python edit location. We screened patches before running tests. This editing adapter is separate from the bundled review worker. Fresh Codex sessions saw the actual checkout and a review checklist. The independent checks stayed hidden. No one had to name the ticket again.
+- The [starts](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/cross-machine-starts.csv), [Spark records](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/cross-machine-spark.csv) and [reviews](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/cross-machine-review.csv) count 18 Codex sessions and 24 Qwen calls. Each row of the comparison includes its three starts. Both Relay rows reference the same Spark jobs. Codex CLI 0.177.3 used GPT-6.2 Sol at low reasoning effort. [Standard credits](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) use 50 per million uncached input tokens, 2.5 per million cached and 250 per million output. We had no invoice or local power cost. We can count commands and corrections. We cannot directly measure repeated internal reasoning.
+- Stage sums add Mac starts, Spark reads and generation, targeted tests, measured note operations and Mac review including fixes. Relay’s revised run includes 11.1 s for saving, syncing and checking revisions. Setup, moving the checkout (including the Markdown file), independent grading and human screening are outside the timer. Model loads plus warmups took 87.9 s and 85.3 s separately. Some sessions ran concurrently. Elapsed wall time differs from these sums. First requests were slow even after warmup. Excluding the first ticket, Relay took 156.1 s versus 147.1 s with the full diff and 150.4 s with Markdown.
+
+In a separate live check both machines watched one [paired note](../local_mcp/README.md#pair-once-and-keep-syncing-after-login). Three Mac writes, Spark acknowledgements and returns to the Mac took 5.2, 6.8 and 6.7 seconds. These include polling and scripted replies. Sync moves the selected note only. Code, queue links, review receipts and completion evidence stay separate. Saving a note does not launch an agent.
+
+Run these in a trusted Git checkout to check behavior and recalculate the table without any model calls.
+
+```sh
+python3 -IB benchmarks/check_cross_machine.py .
+python3 -IB benchmarks/summarize_cross_machine.py
+python3 -IB benchmarks/summarize_cross_machine.py --exclude conflict
+```
 
 ## Try a task with a known answer
 

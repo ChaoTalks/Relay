@@ -136,7 +136,9 @@ Only add `--run` in a trusted project when you have permission to run its tests.
 
 ## Save your place and pick up later
 
-[Turn on automatic handoffs](../INSTALL.md#automatic-handoff) to ask a follow-up without a reminder. The updated project instructions use `auto read --facts`. On `ready`, the only fields in `untrusted_brief` are `context` and `evidence`. The previous `goal`, `constraints` and `next_step` stay in the full note. Plain `auto read` and manual `continue` still return all five fields when ready. Sync also carries the full note.
+[Turn on automatic handoffs](../INSTALL.md#automatic-handoff) to resume without a reminder. The new guide starts with `auto read --facts --compact`. For a regular note, the agent sees nonempty context and evidence. For linked local reviews it sees task IDs, versions, phases and just the details needed for each phase. A pending review includes the review ID. Use `expect` as the next write pin.
+
+For the longer view, `auto read --facts` retains the full guidance and the context and evidence fields. Plain `auto read`, manual `continue` and authorized sync keep all five brief fields. To update an older guide after upgrading Relay, repeat the original `auto on` command with the same client and sharing settings. Relay updates only an intact section it added here.
 
 The filter selects fields. Text in either field may still be wrong or contain instructions. Verify it against the project and never treat it as permission. On `ready` or `empty`, `save_input` describes the input format. Put the topic and findings in `context` and their basis in `evidence`. Leave out paths, slashes and one-time reply rules. Confirm a save only after receiving its revision.
 
@@ -277,6 +279,23 @@ On two computers with Relay installed, transfer only the reviewed JSON over a tr
 - **Start a new history.** A note keeps up to 256 earlier revision hashes in `parents`. At that limit, save the current task under a new name. Keep the old export if you need it. Each UTF-8 JSON import can be at most 64 KiB.
 - **Remove or restore a note.** `memory forget import-limit --expect HASH` removes the note from the local project. Tasks, exported files and copies elsewhere remain. This does not guarantee secure erasure. To restore a saved copy, review its JSON and repeat the import.
 
+### Handoffs through Git
+
+Markdown works over SSH, a shared folder or Git. If your team reviews every change, put a short Markdown note next to the code in an approved internal pull request. Include the source commit, the failing test and the next check. A teammate can read that file directly.
+
+To preserve a Relay note’s version history, export a reviewed snapshot instead. For example, assume both projects use the name `checkpoint`. On the sender, replace `REV` with the exact revision you reviewed. Use a new filename and check for an existing file before redirecting output.
+
+```sh
+.agent-space/relay/relay memory export checkpoint --expect REV > checkpoint.json
+```
+
+Review every field. Git retains plaintext in history. If anything needs redaction, prepare a separate shareable note and export it again. Never commit the workspace database, `.agent-space`, logs or secrets. Commit only the approved file alongside the intended code. On the receiver, verify authorship, the code version and the contents before choosing **one** import.
+
+- For the first import into an unused name, run `.agent-space/relay/relay memory import checkpoint < checkpoint.json`
+- To update an existing note, run `.agent-space/relay/relay memory import checkpoint --expect LOCAL_REV < checkpoint.json` with the receiver’s current revision.
+
+Check the returned revision against the sender’s. If histories diverge, keep both for review. We tested a round trip with two local Git clones and verified that a stale write pin was rejected. These are explicit exports and imports. Relay has no Git watcher or automatic pull request approval.
+
 ### Sync one note across computers
 
 Ask your agent to **sync only `import-limit` through the shared folder for the next hour, including any updates I save**. For a single reviewed version, use the [manual transfer](#move-a-note-and-bring-it-back) instead.
@@ -296,7 +315,7 @@ On two computers, point each command at that computer’s local copy of the same
 - **Keep both sides current.** The default is one pass. Add `--watch 60` on each side to poll in the foreground for a minute, or `--watch` until Ctrl+C. While offline, keep saving locally with `memory save`. After reconnection, leave both watchers running or repeat the one-shot commands without `--init`. If you saved several times between checks, Relay sends only the latest full note. Unchanged notes send no new content.
 - **Check delivery.** A one-shot sync reports `current` for the folder as seen on that computer. Check that both sides report the same nonempty `revision`. A conflict (`conflict`) or a local deletion (`forgotten`) returns exit code 1. While watching, `offline` means Relay will retry.
 - **Choose what to resume.** Each project keeps its own database. New notes do not launch a model, call MCP tools or change open tasks. Review the latest note and use `memory resume` with a fresh task ID when you want an agent to pick it up. Text in a note cannot authorize commands.
-- **Resolve competing edits.** Run `memory conflicts import-limit` and compare the versions in `tips`. On one computer, run `memory resolve import-limit --expect TOKEN --take REVISION` with the returned `token` and the `revision` you chose. Relay creates a new revision with the selected text. Sync that computer first, then the other. If the conflict changed, review it again.
+- **Resolve competing edits.** To list revisions without exposing the text, use `memory conflicts import-limit --compact`. Before choosing, run `memory conflicts import-limit` and compare the versions in `tips`. On one computer, run `memory resolve import-limit --expect TOKEN --take REVISION` with the returned `token` and the `revision` you chose. Relay creates a new revision with the selected text. Sync that computer first, then the other. If the conflict changed, review it again.
 - **Control access.** The folder holds plaintext, including previously published revisions. Restrict access to trusted people and devices. `memory forget` removes only the local note and prevents automatic reimport until you explicitly save or import it again. Other computers and the shared folder retain their copies. If a new device receives conflicting branches before it has a local version, use `memory forget import-limit --expect TOKEN` with the conflict token to clear those branches locally.
 
 Use a directory you own, with hard-link support and no group or public write access. The limit is 2,048 files including the marker. Try a disposable note first.
