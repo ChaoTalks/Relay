@@ -46,6 +46,10 @@ MODULES = (
     "remote",
     "server",
     "store",
+    "team",
+    "team_graph",
+    "team_packet",
+    "team_source",
     "verification",
 )
 # Earlier 0.7.0 manifests can predate the product guide or the translations.
@@ -140,6 +144,10 @@ def layout(client, installed=None):
         "local_mcp/memory_service.py",
         "local_mcp/memory_ssh.py",
         "local_mcp/memory_sync.py",
+        "local_mcp/team.py",
+        "local_mcp/team_graph.py",
+        "local_mcp/team_packet.py",
+        "local_mcp/team_source.py",
     )
     runtime = (
         name

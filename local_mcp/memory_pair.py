@@ -121,11 +121,14 @@ def record(root, name, channel, event):
 
 
 def service(root, opts):
-    from local_mcp.memory_service import diagnostics, manage
+    from local_mcp import memory_service
 
+    advice = getattr(opts, "advice", False)
+    if advice and opts.action != "status":
+        raise Problem("advice_requires_status")
     if opts.action in ("enable", "start"):
         profile(root, opts.name)
-    result = manage(root, opts.name, opts.action)
+    result = memory_service.manage(root, opts.name, opts.action)
     if opts.action == "status":
         try:
             row = profile(root, opts.name)
@@ -136,5 +139,7 @@ def service(root, opts):
         else:
             result["paired"] = True
             result["last_sync"] = {k: row[k] for k in ("observed", "state", "reason", "revision")}
-        result.update(diagnostics(result))
+        result.update(memory_service.diagnostics(result))
+        if advice:
+            result["advice"] = memory_service.sync_advice(result)
     return result

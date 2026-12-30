@@ -105,7 +105,14 @@ def _verify(fd, name, revision, stamp):
     data = folder._read(fd, path, LIMIT)
     if _stamp(os.stat(path, dir_fd=fd, follow_symlinks=False)) != stamp:
         raise Problem("folder_incomplete")
-    if memory._read(name, data)["revision"] != revision:
+    packet = memory._decode(data)
+    if isinstance(packet, dict) and packet.get("format") == "relay-team-v1":
+        from local_mcp.team_packet import validate
+
+        validate(name, packet)
+    else:
+        memory._validate(name, packet)
+    if packet["revision"] != revision:
         raise Problem("memory_checksum_mismatch")
 
 

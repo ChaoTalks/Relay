@@ -192,3 +192,44 @@ def report(items):
         "pending_reviews": pending_reviews(items),
         "timings": timings,
     }
+
+
+def compact_jobs(items):
+    """Keep public queue identities and only the fields needed for the next action."""
+    result = []
+    for item in items:
+        if item["status"] == "private" or item.get("intent") == "private":
+            continue
+        row = {k: item[k] for k in ("task", "version", "status")}
+        if row["status"] == "review":
+            row["review"] = item["review"]
+        elif row["status"] == "uncertain" and item.get("reason") in (
+            "worker_timeout",
+            "inspect_interrupted_run",
+        ):
+            row["reason"] = item["reason"]
+        result.append(row)
+    return result
+
+
+def review_targets(items):
+    """Require a one-to-one task and review binding within a single report."""
+    from local_mcp.server import REV, valid
+
+    targets = {}
+    owners = {}
+    for item in items:
+        if item.get("status") != "review" or item.get("route") != "codex":
+            continue
+        task, review, version = (item.get(k) for k in ("task", "review", "version"))
+        if (
+            item.get("intent") == "private"
+            or not valid(task, REV["task"])
+            or not valid(review, REV["task"])
+            or not valid(version, REV["version"])
+        ):
+            raise ValueError("invalid review target")
+        target = {"task": task, "version": version, "review": review}
+        if targets.setdefault(task, target) != target or owners.setdefault(review, task) != task:
+            raise ValueError("ambiguous review target")
+    return list(targets.values())

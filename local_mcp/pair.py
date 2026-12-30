@@ -241,6 +241,38 @@ def add_auto_parser(cmd):
             )
 
 
+def add_team_parser(cmd):
+    verbs = cmd.add_parser(
+        "team", help="Share selected work through a paired channel"
+    ).add_subparsers(dest="action", required=True)
+    for action in (
+        "track",
+        "rebase",
+        "untrack",
+        "list",
+        "plan",
+        "read",
+        "reviewed",
+        "sync",
+        "follow",
+    ):
+        p = verbs.add_parser(action, allow_abbrev=False)
+        p.add_argument("name", help="Dedicated memory pairing name")
+        if action in ("track", "rebase", "read", "reviewed", "untrack"):
+            p.add_argument("task")
+        if action in ("track", "rebase"):
+            p.add_argument("--needs", action="append", default=[], metavar="TASK=REVISION")
+        if action in ("rebase", "untrack", "read", "reviewed"):
+            p.add_argument("--expect", required=action != "read")
+        if action == "reviewed":
+            p.add_argument("--files", nargs="+", required=True, metavar="FILE")
+        if action == "follow":
+            p.add_argument("--off", action="store_true")
+        if action == "sync":
+            p.add_argument("--watch", type=float, nargs="?", default=0, const=None)
+            p.set_defaults(paired=True, init=False)
+
+
 def add_memory_parser(cmd):
     pause = cmd.add_parser(
         "pause", allow_abbrev=False, help="Leave a short handoff for the next session"
@@ -317,6 +349,7 @@ def add_memory_parser(cmd):
     )
     service.add_argument("name")
     service.add_argument("action", choices=("enable", "start", "stop", "status", "disable"))
+    service.add_argument("--advice", action="store_true", help="Include sync advice in status")
     conflicts = actions.add_parser("conflicts", help="Inspect divergent snapshots locally")
     conflicts.add_argument("name")
     conflicts.add_argument(
@@ -383,6 +416,7 @@ def main():
     desk.add_parser(cmd)
     muse.add_parser(cmd)
     add_memory_parser(cmd)
+    add_team_parser(cmd)
     add_auto_parser(cmd)
     from local_mcp import devices, dispatch, folder, http_bridge, peer, remote
 
@@ -435,6 +469,7 @@ def main():
         "bridge",
         "device",
         "queue",
+        "team",
         "folder",
         "peer",
         "ssh",
@@ -496,6 +531,13 @@ def main():
                     result["handoff"] = dispatch.test_handoff(
                         root, result["name"], result["fingerprint"]
                     )
+            elif opts.cmd == "team":
+                from local_mcp import team
+
+                try:
+                    result = team.run(root, opts)
+                except KeyboardInterrupt:
+                    raise SystemExit(130) from None
             elif opts.cmd == "queue":
                 result = dispatch.run(root, opts)
             elif opts.cmd == "ssh":

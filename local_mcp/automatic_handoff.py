@@ -482,7 +482,12 @@ def run(root, opts):
         if handoff["status"] in ("ready", "empty"):
             handoff["expect"] = handoff.get("revision", "new")
             if compact:
-                return _compact(handoff, opts.client)
+                from local_mcp.team import overview
+
+                summary = _compact(handoff, opts.client)
+                if team := overview(board):
+                    summary["team"] = team
+                return summary
             if opts.facts:
                 items = handoff.get("local_work")
                 handoff["save_input"] = _guidance(items, opts.client) if items else SAVE_INPUT

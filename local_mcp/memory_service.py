@@ -265,3 +265,23 @@ def diagnostics(result):
     if sys.platform == "darwin":
         hint += " Check macOS Files and Folders access for both Python and the project."
     return {"sync_report": "unobserved", "hint": hint}
+
+
+def sync_advice(result):
+    """A recent current report still needs a revision comparison on the peer."""
+    if result.get("sync_report") != "recent":
+        return "check_watcher"
+    report = result.get("last_sync")
+    if not isinstance(report, dict):
+        return "stop"
+    state = report.get("state")
+    if state == "current":
+        revision = report.get("revision")
+        if isinstance(revision, str) and memory.HASH.fullmatch(revision):
+            return "compare_revisions"
+        return "no_snapshot"
+    if state == "conflict":
+        return "inspect_conflict"
+    if state == "offline":
+        return "retry_later"
+    return "stop"

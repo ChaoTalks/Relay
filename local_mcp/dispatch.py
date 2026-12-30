@@ -42,6 +42,7 @@ def add_parser(cmd):
     add.add_argument("--expect", help="Exact, non-secret control value kept local")
     listing = verbs.add_parser("list")
     listing.add_argument("--pending", action="store_true", help="Show only pending jobs")
+    listing.add_argument("--compact", action="store_true", help="Show compact public job rows")
     receipt = verbs.add_parser(
         "receipt", help="Read one local brief and its untrusted reply offline"
     )
@@ -64,6 +65,11 @@ def add_parser(cmd):
     )
     report.add_argument(
         "--rejections", action="store_true", help="Show counts of invalid reply categories"
+    )
+    report.add_argument(
+        "--targets",
+        action="store_true",
+        help="Show task IDs, versions, and review IDs for Codex reviews",
     )
     cases = verbs.add_parser("cases", help="Select complete local test cases before dispatch")
     cases.add_argument("--widths", required=True, help="One width per required coverage slot")
@@ -654,7 +660,7 @@ def _execution_summary(plan, items):
     }
 
 
-def _report(stream, *, inference=False, from_plan=False, rejections=False):
+def _report(stream, *, inference=False, from_plan=False, rejections=False, targets=False):
     raw = stream.read(REPORT_LIMIT + 1)
     if len(raw) > REPORT_LIMIT:
         raise Problem("queue_report_too_large")
@@ -685,6 +691,8 @@ def _report(stream, *, inference=False, from_plan=False, rejections=False):
                 raise ValueError
         if from_plan:
             execution = _execution_summary(result, items)
+        if targets:
+            review_targets = planner.review_targets(items)
     except (KeyError, ValueError, RecursionError) as exc:
         raise Problem("invalid_queue_report") from exc
     report = planner.report(items)
@@ -694,6 +702,8 @@ def _report(stream, *, inference=False, from_plan=False, rejections=False):
         report["inference"] = planner.inference_usage(items)
     if rejections:
         report["rejections"] = planner.reply_rejection_counts(items)
+    if targets:
+        report["targets"] = review_targets
     return report
 
 
@@ -779,6 +789,7 @@ def run(root, opts):
             inference=getattr(opts, "inference", False),
             from_plan=getattr(opts, "from_plan", False),
             rejections=getattr(opts, "rejections", False),
+            targets=getattr(opts, "targets", False),
         )
     if action == "window":
         values = {name: getattr(opts, name, None) for name, _ in WINDOW_ARGS}
@@ -819,6 +830,8 @@ def run(root, opts):
             if getattr(opts, "pending", False):
                 pending = {"queued", "running", "uncertain", "review"}
                 items = [item for item in items if item["status"] in pending]
+            if getattr(opts, "compact", False):
+                items = planner.compact_jobs(items)
             return {"items": items}
     if not 1 <= opts.limit <= 128 or not math.isfinite(opts.watch) or not 0 <= opts.watch <= 3600:
         raise Problem("invalid_queue_limits")

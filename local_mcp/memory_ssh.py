@@ -32,6 +32,7 @@ ERRORS = (
     "folder_conflict",
     "folder_invalid_id",
     "invalid_memory",
+    "invalid_team_packet",
     "invalid_memory_field",
     "duplicate_json_key",
     "memory_checksum_mismatch",

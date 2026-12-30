@@ -165,6 +165,12 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
     # Walk back through older layouts. Each loss must be detected until
     # the manifest also matches the corresponding older installation.
     for additions in (
+        (
+            "local_mcp/team.py",
+            "local_mcp/team_graph.py",
+            "local_mcp/team_packet.py",
+            "local_mcp/team_source.py",
+        ),
         ("local_mcp/completion.py",),
         ("local_mcp/continuity.py",),
         ("local_mcp/automatic_handoff.py",),

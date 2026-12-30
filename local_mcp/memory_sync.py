@@ -177,7 +177,7 @@ TRANSIENT = {
 }
 
 
-def run(root, opts):
+def run(root, opts, *, transfer=None):
     pin = None
     if getattr(opts, "paired", False):
         from local_mcp import memory_pair
@@ -197,10 +197,10 @@ def run(root, opts):
                 init = False
                 if pin is not None and pin != box.channel:
                     raise Problem("memory_channel_changed")
-                event = sync_once(root, opts.name, box)
+                event = (transfer or sync_once)(root, opts.name, box)
         except Problem as exc:
             if opts.watch == 0 or exc.details["error"] not in TRANSIENT:
-                if pin is not None:
+                if transfer is None and pin is not None:
                     memory_pair.record(
                         root, opts.name, pin, {"status": "blocked", "reason": exc.details["error"]}
                     )
@@ -210,8 +210,10 @@ def run(root, opts):
         state = (event["status"], event.get("revision"), event.get("reason"))
         if state != last or event.get("sent") or event.get("received"):
             print(json.dumps(event, ensure_ascii=False), flush=True)
-        if pin is not None and (
-            state != last or last_report is None or time.monotonic() - last_report >= 30
+        if (
+            transfer is None
+            and pin is not None
+            and (state != last or last_report is None or time.monotonic() - last_report >= 30)
         ):
             memory_pair.record(root, opts.name, pin, event)
             last_report = time.monotonic()
