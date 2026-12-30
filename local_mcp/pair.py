@@ -362,7 +362,7 @@ def main():
     parser.add_argument("--project", type=Path, default=Path.cwd())
     cmd = parser.add_subparsers(dest="cmd", required=True)
     server = cmd.add_parser("serve")
-    server.add_argument("--agent", required=True)
+    server.add_argument("--agent", required=True, type=connect.agent_label)
     server.add_argument("--access", choices=("reader", "participant"))
     scope = server.add_mutually_exclusive_group()
     scope.add_argument("--task", action="append")
@@ -389,7 +389,7 @@ def main():
     read.add_argument("task")
     read.add_argument("--before", type=int, help="Show history strictly before this version")
     cmd.add_parser("inbox", help="Rescan open work and out-of-date completions").add_argument(
-        "--agent"
+        "--agent", type=connect.agent_label
     )
     check = cmd.add_parser("check", help="Check input freshness before running a branch")
     check.add_argument("task")

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from local_mcp.memory_recall import _activation
 from local_mcp.server import invoke
 from local_mcp.store import Board
 
@@ -255,6 +256,20 @@ def test_sync_requires_local_evidence_even_when_files_match(tmp_path):
     limited = ("memory", "recall", "--query", "release Mercury rollout", "--limit", "1")
     assert cli(peer, *limited)["activation"]["name"] == "fallback"
     assert cli(peer, *limited, *load_field(other, "fallback"))["revision"] == other
+
+
+@pytest.mark.parametrize(
+    "runner_up, reason",
+    [(11.366, "distinct_match"), (11.367, "distinct_match"), (11.368, "ambiguous")],
+)
+def test_gate_ninety_percent_boundary(runner_up, reason):
+    matches = [
+        {"name": "first", "revision": "a", "terms": 2, "score": 12.630},
+        {"name": "second", "revision": "b", "terms": 2, "score": runner_up},
+    ]
+    result = _activation(matches)
+    assert result["reason"] == reason
+    assert result["active"] == (reason == "distinct_match")
 
 
 def test_gate_checks_runner_up_outside_display_limit(tmp_path):

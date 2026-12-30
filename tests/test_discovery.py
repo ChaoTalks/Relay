@@ -74,6 +74,40 @@ def test_testpaths_import_aliases_and_name_ranking(checkout, config, body):
     assert plan["matches"][SOURCE][1]["references"] > 1
 
 
+@pytest.mark.parametrize(
+    "source,statement,bound",
+    [
+        ("lib/__init__.py", "import lib", "lib"),
+        ("lib/__init__.py", "import lib as target", "target"),
+        ("outer/lib/__init__.py", "import outer.lib as target", "target"),
+        ("src/lib/__init__.py", "from lib import tick as target", "target"),
+        ("src/outer/lib/__init__.py", "from outer import lib as target", "target"),
+    ],
+)
+def test_package_entry_direct_imports(tmp_path, source, statement, bound):
+    put(tmp_path, source, "def tick(): pass\n")
+    test = "tests/test_api.py"
+    put(tmp_path, test, f"{statement}\nassert {bound}\nraise RuntimeError\n")
+    before = set(tmp_path.rglob("*"))
+    plan = cli(tmp_path, source)
+    assert plan["route"] == "local" and plan["tests"] == [test]
+    assert plan["matches"][source] == [{"file": test, "by": "import", "references": 2}]
+    assert set(tmp_path.rglob("*")) == before
+
+
+def test_package_entry_ignores_submodules_and_similar_names(tmp_path):
+    source = "src/lib/__init__.py"
+    put(tmp_path, source, "")
+    put(
+        tmp_path,
+        "tests/test_lib.py",
+        "import lib.child\nimport lib.child as c\nfrom lib.child import tick\nimport library\n",
+    )
+    plan = cli(tmp_path, source)
+    assert plan["route"] == "review" and plan["unmatched"] == [source]
+    assert plan["tests"] == []
+
+
 def test_scope_uses_task_version_and_never_grants_done(checkout):
     task = {
         "task": "tick",

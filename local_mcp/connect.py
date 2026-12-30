@@ -15,6 +15,10 @@ def _label(value, spec):
     return value
 
 
+def agent_label(value):
+    return _label(value, TO["to"])
+
+
 def add_parser(cmd):
     client = cmd.add_parser(
         "connect",
@@ -22,7 +26,7 @@ def add_parser(cmd):
         help="Print a local MCP connection without editing client settings",
         description="Choose the tasks this client can see. Agent labels do not authenticate users.",
     )
-    client.add_argument("--agent", required=True, type=lambda s: _label(s, TO["to"]))
+    client.add_argument("--agent", required=True, type=agent_label)
     client.add_argument("--format", choices=("json", "codex", "stdio"), default="json")
     client.add_argument("--access", choices=("reader", "participant"), default="reader")
     scope = client.add_mutually_exclusive_group(required=True)

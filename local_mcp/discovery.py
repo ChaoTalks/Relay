@@ -149,6 +149,8 @@ def _plan(root, files, task, first):
     matches = {}
     for source in sorted(set(scope)):
         module = source.removeprefix("src/").removesuffix(".py").replace("/", ".")
+        if source.endswith("/__init__.py"):
+            module = module.removesuffix(".__init__")
         stem = Path(source).stem
         ranked = []
         if source.endswith(".py"):

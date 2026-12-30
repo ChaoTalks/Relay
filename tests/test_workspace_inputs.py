@@ -42,13 +42,31 @@ def update(board, task, v, **args):
 def cli(root, *args, code=0):
     p = subprocess.run(
         [sys.executable, "-IB", str(ROOT / "local_mcp/pair.py"), "--project", str(root), *args],
+        input="",
         capture_output=True,
         text=True,
         check=False,
         timeout=8,
     )
     assert p.returncode == code, (p.stdout, p.stderr)
+    if code == 2:
+        assert "Traceback" not in p.stderr
     return p.stdout
+
+
+@pytest.mark.parametrize("command", ["serve", "inbox"])
+@pytest.mark.parametrize("label", ["", "bad/name", "a" * 49, "中文", "two words"])
+def test_invalid_agent_leaves_project_untouched(tmp_path, command, label):
+    assert cli(tmp_path, command, "--agent", label, code=2) == ""
+    assert not list(tmp_path.iterdir())
+
+
+def test_agent_omission_and_boundary(tmp_path):
+    cli(tmp_path, "serve", code=2)
+    assert not list(tmp_path.iterdir())
+    cli(tmp_path, "inbox")
+    for command in ("serve", "inbox"):
+        cli(tmp_path, command, "--agent=-A_1" + "x" * 44)
 
 
 @pytest.fixture

@@ -206,8 +206,12 @@ def _activation(matches):
     best = usable[0]
     if best["terms"] < 2:
         return {"active": False, "reason": "weak_match"}
-    if len(usable) > 1 and usable[1]["score"] * 10 > best["score"] * 9:
-        return {"active": False, "reason": "ambiguous"}
+    if len(usable) > 1:
+        # Compare in thousandths so exactly 90% passes the gate.
+        first = round(best["score"] * 1000)
+        second = round(usable[1]["score"] * 1000)
+        if second * 10 > first * 9:
+            return {"active": False, "reason": "ambiguous"}
     matches.insert(0, matches.pop(matches.index(best)))
     return {
         "active": True,
