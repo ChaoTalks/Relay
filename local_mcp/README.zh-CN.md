@@ -97,6 +97,12 @@ python3 -IB local_mcp/pair.py --project "$project" connect --agent assistant --t
 | `work_update` | 记录进度和下一步。标记完成时要附上这次的验证依据。 |
 | `work_handoff` | 填接手人、最新版本、进度、依据和下一步。交接后，当前会话不再持有任务。 |
 
+想翻旧记录，先运行 `read TASK`。如果 `more_before` 返回数字，把这个数字填进 `read TASK --before VERSION`。每次都能看到当前任务，下面按时间倒序列出最多五个旧版本。翻到 `more_before` 为 `null` 就到底了。
+
+任务版本从 1 开始。想从第一条事件看起，用 `status --after 0`。这两个命令遇到越界的游标，都会在打开工作区前报错。
+
+用命令行建任务时，`create` 会先检查 JSON。语法有误或字段名重复都会报错，不会留下空工作区。要核对任务有没有变，给 `check TASK --expect` 传上次的 `input_digest`，共 64 位小写十六进制字符。留空会报错。只想检查当前状态，省略整个 `--expect` 选项即可。
+
 **版本冲突了怎么办？** 重新读任务。如果文件也变了，先看实际改动，再把最新的 `observed` 传回去。
 
 **上游还在改怎么办？** 上游可以用 `publication="hold"` 暂停发布。下游看到 `dependency_status="blocked"` 就先等。上游重新发布后，如果状态变成 `review`，先检查新内容，再把刚读到的 `review_token` 传给 `work_claim` 的 `accept_inputs`。
@@ -142,6 +148,8 @@ python3 -IB local_mcp/pair.py discover local_mcp/planner.py
 
 <details>
 <summary>助手怎么保存和读取</summary>
+
+任务[拆分、改写或重试](../docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做)后，在发件机运行 `auto read --facts` 还能看到 `local_work`。用 `queue receipt TASK` 逐条查回件。关联只保存在发件机上，同步进度不会把复核队列传到另一台电脑。
 
 已有任务用 `pause --task TASK`，私密任务或尚未满足交接条件的任务不能保存。普通对话用 `pause` 从标准输入读取一份 JSON，必填 `goal`、`context`、`next_step`，可补充 `constraints`、`evidence`，各字段都用纯文本。只整理用户允许保留的内容。
 

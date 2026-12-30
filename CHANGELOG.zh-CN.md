@@ -4,6 +4,8 @@
 
 ## 0.7.0（尚未发布）
 
+- [任务拆开或改写后也能接着做](docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做)。新会话在发件机上能查到每一题对应的答复。原来的答复晚到了也能认出来，记录重试不会再发一遍。
+- 用 `read TASK --before VERSION` 翻看旧记录。`create` 遇到损坏的 JSON 或重复字段会在打开工作区前报错。`check` 也会拦下空的或格式错误的 `--expect` 摘要。
 - 用 `--pair spark --setup-qwen4` 从 [Mac 给 Spark 安装并配对 Qwen4](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)。原来的接收程序保留。只有试发题目或发送获准的任务时，才会调用模型。
 - 助手在本机自动保存已入队的任务后，新会话可以[查到对应的回复](docs/dispatch.zh-CN.md)，不用再问你任务编号，也不用翻别的任务。
 

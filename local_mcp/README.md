@@ -97,6 +97,12 @@ Each task has a version. Before editing, call `work_read` to get the current ver
 | `work_update` | Save progress and the next step. Include current evidence when marking work done. |
 | `work_handoff` | Provide the recipient, version, context, evidence and next step. This also releases the claim. |
 
+For older updates, run `read TASK`. When `more_before` is a number, pass it to `read TASK --before VERSION`. The current task stays at the top. Each history page contains up to five earlier versions, newest first. Stop at `null`.
+
+History versions start at 1. The project event cursor starts at 0, so `status --after 0` includes the first event. Both commands reject out-of-range cursors before opening the workspace.
+
+`create` rejects malformed JSON and duplicate keys before creating a workspace. To check for changes, pass the previous `input_digest` to `check TASK --expect` as 64 lowercase hexadecimal characters. An empty value fails validation. Omit the option to check the current state alone.
+
 **Version conflict?** Read the task again. If files changed, inspect them before returning the latest `observed` value.
 
 **Still waiting on upstream work?** An upstream agent can pause publication with `publication="hold"`. Wait while `dependency_status="blocked"`. If the status becomes `review` after publication, inspect the changes. Then pass the latest `review_token` as `accept_inputs` to `work_claim`.
@@ -140,6 +146,8 @@ For manual control, with the project skill installed, tell your agent “Save my
 
 <details>
 <summary>How agents save and read the handoff</summary>
+
+After a [split, rewrite or retry](../docs/dispatch.md#continue-after-a-task-changes), the sender can also see `local_work` in `auto read --facts`. These links stay on that machine. Read the replies separately with `queue receipt TASK`. Syncing the note does not give another machine access to the review queue.
 
 Use `pause --task TASK` for an existing task. Private tasks and tasks that are not ready for handoff stay blocked. For a conversation, `pause` reads a JSON object on stdin with `goal`, `context` and `next_step`, plus optional `constraints` and `evidence`. Send plain text strings and include only facts the user wants to keep.
 

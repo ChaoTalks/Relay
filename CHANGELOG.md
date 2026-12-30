@@ -4,6 +4,8 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Resume a split or revised review](docs/dispatch.md#continue-after-a-task-changes) in a new session. Relay keeps the active replies together on the sender, including late replies to the original request. Saving a retry never sends another copy.
+- Use `read TASK --before VERSION` for older history. `create` now rejects malformed JSON and duplicate fields before opening the workspace. `check` rejects an empty or malformed `--expect` digest.
 - [Set up Qwen4 on Spark from a Mac](INSTALL.md#set-up-qwen4-on-spark-from-your-mac) with `--pair spark --setup-qwen4`. The separate receiver leaves existing workers in place. Model inference requires a test or a separately approved task.
 - An automatic local checkpoint for a queued task now lets a fresh agent [find the matching reply](docs/dispatch.md) without receiving other reviews or asking for a task ID.
 

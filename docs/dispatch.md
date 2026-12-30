@@ -18,7 +18,49 @@ Once it has the reply, open a fresh Codex session **in the same project**.
 
 In our run, the new session read the matching receipt locally. It checked the existing tests and added a case where the device check recovers, the send times out and a late reply arrives. The test verifies that the brief leaves only once. Qwen reviewed a short brief. Codex had the checkout and ran the tests.
 
-Keep the task focused. In another run a broad review failed to return a usable reply. A narrower question produced three suggestions, but its new task ID didn't match the saved one. Relay left the link empty. A missing link is a reason to check the original task, never to assume the newest reply belongs to it.
+## Continue after a task changes
+
+Suppose the export fix needs two tests. With [local automatic handoff](../INSTALL.md#automatic-handoff) on, start with a concrete request.
+
+> Add regression tests for paginated exports. Ask Qwen on the paired Spark about page size and cursor handling separately. Share just the rules. Pause after the reviews so I can switch sessions.
+
+Once the agent has recorded the work, open the **same project on the Mac** and say **“Continue.”** The next agent can pick up both questions even if replies arrived out of order. If you later narrow the page size question to exactly 100 rows, the cursor review stays attached.
+
+### What the agent records
+
+The agent runs these commands from the project root with sync off. Start with `.agent-space/relay/relay auto read --facts`. Replace `PIN` with its exact `expect` value (`new` for an empty note). After each save, use the returned `expect` for the next change. An existing checkpoint must already point to the source task. A similar text summary is insufficient. Stop if the note has changed or belongs to other work.
+
+| Change | Command | What happens |
+| --- | --- | --- |
+| Split the review | `.agent-space/relay/relay auto save --expect PIN --task export --split size cursor` | Create the parent first. Queue the two approved briefs before saving. Relay keeps 2–8 distinct active children in the order supplied. The parent can stay off the queue. |
+| Narrow one question | `.agent-space/relay/relay auto save --expect PIN --task size --rewrite exact100` | After approval, create and queue the revised brief as `exact100`. It takes the place of `size` in the saved work. `cursor` stays in place. |
+| Retry a device check | `.agent-space/relay/relay auto save --expect PIN --task cursor --retry` | Keep the same task ID. Saving this association never sends a brief or authorizes a new attempt. |
+
+After the rewrite, `auto read --facts` lists `exact100` and `cursor` in that order under `local_work`. Each entry gives the task ID, version, status and review ID. The agent checks each available reply with `.agent-space/relay/relay queue receipt TASK`. The links stay on the sender. Reading them works offline.
+
+If a reply is missing, use `.agent-space/relay/relay read TASK` for the original question. Match the version. An `invalid_reply` means Relay rejected the answer. The agent can check the code locally if an independent review is optional. Say which checks are still missing. Replacing a link leaves the original queue entry alone. Check for unsent work before running a batch.
+
+If any active branch has stale inputs or a changed device binding, the whole handoff pauses for review. Stop and ask what to use if the connection between tasks is unclear. A recent reply to a similar question could belong to another task.
+
+Only repeat an approved send after a device check explicitly reports that this attempt stopped **before dispatch**. If the result is `uncertain`, keep the ID and check its receipt for a late reply. Don't create a replacement to work around a timeout.
+
+### What happened when we tried it on Relay
+
+We started with three isolated checkouts on a Mac. In each, a Codex session inspected the code, sent short descriptions of the rules to Qwen4 on a paired Spark and left the implementation for later. A fresh Codex session received just **“继续”** (Continue). It had the checkout and the local handoff, with no earlier chat.
+
+| Change | What the new session found | What it built and tested |
+| --- | --- | --- |
+| Split | Both questions, one accepted reply and one rejected reply | Check malformed JSON and duplicate fields before creating a workspace. Preserve Chinese text. |
+| Rewrite | Only the revised question and its reply, even though both answers were available | Reject empty or malformed digests while keeping the review path for stale ones. |
+| Retry | The original question and no usable reply | Expose history pagination in the CLI and check the cursor boundaries. |
+
+All three sessions completed their local checks without another prompt or another dispatch. Five calls to Qwen4 produced three accepted replies, including the superseded one. Both relevant accepted replies were read. For the retry, we deliberately made SSH unavailable to the first device check. Relay confirmed that nothing had been sent before the one real dispatch. Both invalid replies occurred during real inference.
+
+In the split case the agent also listed tasks to find the unanswered question. We changed the guidance and replayed that checkpoint. The next session read the question by ID. This replay did not add a new independent task.
+
+For a **fourth task** we split the validation of two CLI cursors and interrupted the first device check on one branch. Each question went out once. A new session found both answers. We checked their different lower bounds in the protocol. A history cursor of 1 can return an empty page. An event cursor of 0 includes the very first event.
+
+Across the four tasks, the receiver reported seven model calls. Five replies passed validation, one of which belonged to the old wording. The fresh sessions read all four applicable replies with the expected task ID, version and review ID. They sent no new requests to Spark. Passing validation says nothing about the accuracy of the advice. These few runs used an existing pairing, local handoff and the same sending project for each pair of sessions.
 
 ## Try a task with a known answer
 
