@@ -227,6 +227,12 @@ def add_auto_parser(cmd):
             links.add_argument(
                 "--retry", action="store_true", help="Track the original offer without sending it"
             )
+            links.add_argument(
+                "--complete", metavar="REVIEW", help="Record a locally checked review by receipt ID"
+            )
+            sub.add_argument(
+                "--files", nargs="+", metavar="FILE", help="Local evidence for --complete"
+            )
 
 
 def add_memory_parser(cmd):

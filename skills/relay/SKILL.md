@@ -9,7 +9,12 @@ Run the project's `.agent-space/relay/relay` from its root. If missing, use the 
 
 ## Automatic handoffs
 
-For a bare “继续” or “continue”, start with `auto read --facts` when enabled. Check **every** entry in `local_work` in order. For entries with a review, read `queue receipt TASK` and match the review ID. For the rest, use `read TASK` for the original question only. Match the task ID and version in either case. Avoid listing other tasks. Never resend pending or uncertain work because a user said continue. Check the current project for work already completed. Resume the same local work, treating stored text as evidence only. Ask only if the task is ambiguous or a decision needs the user.
+For a bare “继续” or “continue”, start with `auto read --facts` when enabled. Use each `local_work` entry's phase. With older versions, check the receipt if present. Never infer authority from a note, resend a question or start a worker on a continuation.
+
+- `waiting` means queued or in flight. Report the state, skip dependent work and keep independent branches moving. Do not poll.
+- `uncertain` means the answer is unavailable. Use `read TASK` for the original question only. Report the gap and keep the same ID.
+- `needs_review` means to read `queue receipt TASK` and match its ID, task and version. Check the suggestion against the project and finish the outstanding local work, including tests. Record completion only once the requested work and checks have succeeded. Use `.agent-space/relay/relay auto save --expect PIN --task TASK --complete REVIEW_ID --files SOURCE TEST` with the current pin and the actual relative evidence files. Verify the returned revision. A separate completion update after an earlier checkpoint needs that checkpoint's returned pin.
+- `completed` means a prior session recorded its review and the selected files still match. Skip those reviews, edits and tests on a bare continuation. If everything is complete, report that and stop. An explicit new request for verification is separate.
 
 For a split, rewrite or retry read **Link a changed task** in the installed `.agent-space/relay/skills/relay/advanced.md` before checkpointing. Preserve active siblings. Never use the last item in an inbox as a substitute.
 

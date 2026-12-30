@@ -47,7 +47,7 @@ Use these forms of `auto save` for **local** automatic handoff. Take PIN from th
 - Split a task into 2–8 already queued reviews with `auto save --expect PIN --task PARENT --split LEFT RIGHT`. The parent can stay local. Include the overall development goal and outstanding work in each child's context.
 - Replace a single branch with `auto save --expect PIN --task OLD --rewrite NEW`. Create NEW with the revised context and queue it for the authorized device first. Keep the old record. Do not reissue an uncertain send under a new name.
 - After a failed device check, use the original task ID for authorized recovery. Save with `auto save --expect PIN --task TASK --retry`. This only tracks the same offer. If delivery is uncertain, inspect the local receipt and stop. A late reply becomes readable automatically.
-- Check the saved revision. On continuation use `local_work` from `auto read --facts` and check each completed item with `queue receipt TASK`. When a reply is missing or invalid, inspect only the matching question with `read TASK`. A local check can resolve the question if independent review is optional. Mention missing reviews and never substitute a superseded or unrelated reply. If blocked, tell the user which decision is needed. Do not reset memory to get past the check.
+- Check the saved revision. Follow the phases in `local_work` from `auto read --facts`. Read only outstanding reviews with `queue receipt TASK`. A local check can resolve a question if independent review is optional. Mention missing reviews and never substitute a superseded or unrelated reply. If blocked, tell the user which decision is needed. Do not reset memory to get past the check.
 
 ## Choose where to work
 

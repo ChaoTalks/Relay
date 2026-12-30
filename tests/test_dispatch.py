@@ -162,6 +162,101 @@ def continuity(lab):
     return auto
 
 
+def test_waiting_and_uncertain_work_require_a_valid_receipt(lab, continuity):
+    continuity("save", expect="new", task=TASK, rewrite="focused")
+
+    def check_phase(status, phase):
+        [item] = continuity()["local_work"]
+        assert (item["status"], item["phase"], item["review"]) == (status, phase, None)
+
+    def timeout():
+        check_phase("running", "waiting")
+        raise Problem("worker_timeout")
+
+    check_phase("queued", "waiting")
+    lab.during_send = timeout
+    lab.queue("run", "--task", "focused")
+    check_phase("uncertain", "uncertain")
+    [(task, packet)] = lab.calls
+    exchange.reply(lab.board.root, task, packet["id"], EXPECTED)
+    [item] = continuity()["local_work"]
+    assert item["phase"] == "needs_review"
+    assert item["review"] == lab.queue("receipt", task)["review"]
+
+
+def test_completion_requires_own_receipt_and_existing_safe_files(lab, continuity):
+    pin = continuity("save", expect="new", task=TASK, split=["left", "right"])["expect"]
+    result = lab.board.root / "result.txt"
+    result.write_text("local conclusion")
+    lab.queue("run", "--task", "right")
+    other = lab.queue("receipt", "right")["review"]
+
+    def rejected(review, files):
+        before = continuity()
+        with pytest.raises(Problem):
+            continuity("save", expect=pin, task="left", complete=review, files=files)
+        assert continuity() == before
+
+    rejected(other, [result.name])  # No reply yet.
+    lab.queue("run", "--task", "left")
+    rejected(other, [result.name])  # Same answer, different receipt.
+    own = lab.queue("receipt", "left")["review"]
+    (lab.board.root / "alias.txt").symlink_to(result)
+    for files in ([], ["missing.txt"], ["../result.txt"], [result.name, "alias.txt"]):
+        rejected(own, files)
+    assert len(lab.calls) == 2
+
+
+def test_completion_stays_local_survives_sibling_rewrite_and_reopens_on_drift(lab, continuity):
+    from hashlib import sha256
+
+    from local_mcp import memory
+
+    pin = continuity("save", expect="new", task=TASK, split=["left", "right"])["expect"]
+    lab.queue("run", "--task", "left")
+    review = lab.queue("receipt", "left")["review"]
+    result = lab.board.root / "result.txt"
+    result.write_text("local conclusion")
+    digest = sha256(result.read_bytes()).hexdigest()
+    args = {"task": "left", "complete": review, "files": [result.name]}
+    assert continuity()["local_work"][0]["phase"] == "needs_review"
+    done = continuity("save", expect=pin, **args)
+    assert done["changed"] and done["expect"] != pin
+    with pytest.raises(Problem, match="memory_version_conflict"):
+        continuity("save", expect=pin, **args)
+    same = continuity("save", expect=done["expect"], **args)
+    assert not same["changed"] and same["expect"] == done["expect"]
+    continuity("save", expect=done["expect"], task="right", rewrite="focused")
+    facts = continuity()
+    left, focused = facts["local_work"]
+    assert (left["task"], left["phase"], left["review"]) == ("left", "completed", review)
+    assert (focused["task"], focused["phase"]) == ("focused", "waiting")
+    opts = SimpleNamespace(memory_action="export", name=memory.CURRENT, expect=facts["expect"])
+    packet = memory.run(lab.board.root, opts)
+    assert review not in json.dumps(packet) and "local_work" not in packet
+    result.write_text("edited")
+    drift = continuity()
+    assert drift["expect"] == facts["expect"] and drift["local_work"][1] == focused
+    assert drift["local_work"][0]["phase"] == "needs_review"
+    public = json.dumps([done, facts, packet, drift])
+    for private in (result.name, digest, "local conclusion", EXPECTED):
+        assert private not in public
+    assert len(lab.calls) == 1
+
+
+def test_single_task_keeps_local_review_until_explicit_completion(lab, continuity):
+    pin = continuity("save", expect="new", task="left")["expect"]
+    lab.queue("run", "--task", "left")
+    review = lab.queue("receipt", "left")["review"]
+    same = continuity("save", expect=pin, task="left")
+    assert not same["changed"] and same["expect"] == pin
+    assert continuity()["local_review"] == {"task": "left", "version": 1, "review": review}
+    (lab.board.root / "result.txt").write_text("local conclusion")
+    continuity("save", expect=pin, task="left", complete=review, files=["result.txt"])
+    [item] = continuity()["local_work"]
+    assert (item["task"], item["review"], item["phase"]) == ("left", review, "completed")
+
+
 def test_split_then_rewrite_preserves_sibling_and_ignores_unrelated_reply(lab, continuity):
     first = continuity("save", expect="new", task=TASK, split=["left", "right"])
     assert [(i["task"], i["review"]) for i in continuity()["local_work"]] == [
@@ -232,6 +327,7 @@ def test_split_with_invalid_reply_keeps_question_and_valid_sibling(lab, continui
         "version": 1,
         "review": None,
         "status": "uncertain",
+        "phase": "uncertain",
         "reason": "invalid_reply",
     }
     assert lab.answer not in json.dumps(facts) and "read TASK" in facts["save_input"]

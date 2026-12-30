@@ -7,7 +7,7 @@ text belong here. Retired IDs only prevent cycles, never select a result.
 import json
 
 from local_mcp import devices, dispatch, exchange, memory
-from local_mcp.store import Problem
+from local_mcp.store import Problem, snapshot
 
 MAX_ACTIVE = 8
 
@@ -64,7 +64,20 @@ def _inspect(board, task):
         raise Problem("device_binding_changed")
     pin = {k: row[k] for k in ("task", "version", "offer", "fingerprint")}
     public = {k: row[k] for k in ("task", "version", "status", "review", "reason")}
+    if row["review"]:
+        public["phase"] = "needs_review"
+    elif row["status"] == "uncertain":
+        public["phase"] = "uncertain"
+    else:
+        public["phase"] = "waiting"
     return pin, public
+
+
+def single(board, task, offer):
+    pin, item = _inspect(board, task)
+    if pin["offer"] != offer:
+        raise Problem("review_binding_changed")
+    return item
 
 
 def current(board, group):
@@ -74,6 +87,14 @@ def current(board, group):
         actual, item = _inspect(board, expected["task"])
         if expected != actual:
             raise Problem("review_binding_changed")
+        done = group.get("completed", {}).get(item["task"])
+        if done and item["review"] and item["review"] == done["review"]:
+            try:
+                if snapshot(board.root, done["files"]) == done["files"]:
+                    item["phase"] = "completed"
+            except Problem:
+                # Unsafe or unreadable evidence can no longer support completion.
+                pass
         items.append(item)
     return items
 
@@ -82,8 +103,25 @@ def requested(opts):
     return (
         getattr(opts, "split", None) is not None
         or getattr(opts, "rewrite", None) is not None
+        or getattr(opts, "complete", None) is not None
+        or getattr(opts, "files", None) is not None
         or getattr(opts, "retry", False)
     )
+
+
+def _complete(board, group, task, review, files):
+    """A local attestation, never a substitute for a required verification receipt."""
+    pin = next(p for p in group["active"] if p["task"] == task)
+    item = single(board, task, pin["offer"])
+    if not review or review != item["review"]:
+        raise Problem("review_mismatch")
+    if not files or len(files) > 8 or len(files) != len(set(files)):
+        raise Problem("completion_files_required")
+    evidence = snapshot(board.root, files)
+    if not all(evidence.values()):
+        raise Problem("missing_completion_file")
+    group.setdefault("completed", {})[task] = {"review": review, "files": evidence}
+    return group
 
 
 def prepare(board, opts, shared):
@@ -91,7 +129,13 @@ def prepare(board, opts, shared):
     split = getattr(opts, "split", None)
     rewrite = getattr(opts, "rewrite", None)
     retry = getattr(opts, "retry", False)
+    complete = getattr(opts, "complete", None)
+    files = getattr(opts, "files", None)
     explicit = requested(opts)
+    if complete is not None and not opts.expect:
+        raise Problem("existing_handoff_required")
+    if files is not None and complete is None:
+        raise Problem("completion_review_required")
     if explicit and (shared or not opts.task):
         raise Problem("local_task_required")
     if shared or not opts.task:
@@ -106,6 +150,8 @@ def prepare(board, opts, shared):
         retired = group["retired"]
         if source not in active:
             raise Problem("inactive_branch")
+        if complete is not None:
+            return _complete(board, group, source, complete, files)
         if split is None and rewrite is None:
             return group
     else:
@@ -119,10 +165,13 @@ def prepare(board, opts, shared):
             )
             if not pin:
                 raise Problem("unrelated_handoff")
-            if (pin["offer"] or retry) and _inspect(board, source)[0]["offer"] != pin["offer"]:
-                raise Problem("review_binding_changed")
+            if pin["offer"] or retry or complete is not None:
+                single(board, source, pin["offer"])
         memory._shareable_brief(board, source)
         active, retired = [source], []
+        if complete is not None:
+            first = {"active": [_inspect(board, source)[0]], "retired": []}
+            return _complete(board, first, source, complete, files)
     if split is not None and len(split) < 2:
         raise Problem("invalid_split")
     if not retry:
@@ -136,4 +185,9 @@ def prepare(board, opts, shared):
         or set(active).intersection(retired)
     ):
         raise Problem("invalid_task_links")
-    return {"active": [_inspect(board, task)[0] for task in active], "retired": retired}
+    updated = {"active": [_inspect(board, task)[0] for task in active], "retired": retired}
+    if group and group.get("completed"):
+        updated["completed"] = {
+            key: value for key, value in group["completed"].items() if key in active
+        }
+    return updated
