@@ -4,6 +4,7 @@
 
 ## 0.7.0 (Unreleased)
 
+- Updated the [homepage](README.md) and [product guide](PRODUCT.md) with an Agent Council demo covering parallel reviews, conflicting business rules and human approval before edits.
 - Document a [first Mac–Spark review](INSTALL.md#first-code-review), including skill permissions, receipt checks and local acceptance. Pin both GitHub Actions to full release commits.
 
 - Ask both read-only advisors to draft shared checks with `team decide --draft-cases`. Identify failures in local tests separately from shared checks. Verify Git delivery receipts against the approved destination and base.

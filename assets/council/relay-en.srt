@@ -1,0 +1,114 @@
+1
+00:00:00,000 --> 00:00:02,600
+[Soft electronic music]
+Relay · Agent Council
+
+2
+00:00:02,600 --> 00:00:06,000
+Your team’s agents review a change
+together in real time.
+
+3
+00:00:06,000 --> 00:00:10,000
+Two sample repositories stand in
+for two service owners.
+
+4
+00:00:10,000 --> 00:00:14,000
+The declared rule moves to v2.
+Relay flags both services.
+
+5
+00:00:14,000 --> 00:00:17,000
+Two $1.05 items, 10% off.
+One order, two totals.
+
+6
+00:00:17,000 --> 00:00:20,000
+Checkout shows $1.89.
+The invoice shows $1.88.
+
+7
+00:00:20,000 --> 00:00:23,000
+Both services pass
+all four of their own tests.
+
+8
+00:00:23,000 --> 00:00:26,000
+The integration check fails.
+The discounts differ by 1¢.
+
+9
+00:00:26,000 --> 00:00:29,000
+Relay asks both agents to review
+the discount rule in parallel.
+
+10
+00:00:29,000 --> 00:00:31,800
+Codex checks split line items.
+Qwen4 considers partial refunds.
+
+11
+00:00:31,800 --> 00:00:34,000
+Relay brings both views together.
+
+12
+00:00:34,000 --> 00:00:37,000
+A rounds once per order.
+B rounds once per line.
+
+13
+00:00:37,000 --> 00:00:39,600
+Codex and Qwen4 both recommend A.
+
+14
+00:00:39,600 --> 00:00:42,000
+Both agree. Does the math hold up?
+
+15
+00:00:42,000 --> 00:00:45,500
+Qwen4 gets the refund math wrong.
+Under B, 11¢ + 11¢ is exactly 22¢.
+
+16
+00:00:45,500 --> 00:00:49,000
+Under A, which line gets
+the extra cent when we split 21¢?
+
+17
+00:00:49,000 --> 00:00:52,500
+In a separate check, Codex on Mac
+sends a brief to Spark over SSH.
+
+18
+00:00:52,500 --> 00:00:56,000
+Qwen4 checks the amounts. Relay
+links its reply to a task version.
+
+19
+00:00:56,000 --> 00:00:59,000
+A fresh Codex session gets one
+prompt, “Continue” (translated).
+
+20
+00:00:59,000 --> 00:01:03,000
+Codex finds the reply and runs
+both implementations to verify it.
+
+21
+00:01:03,000 --> 00:01:06,500
+The rule still needs approval.
+Six proposed checks remain unrun.
+
+22
+00:01:06,500 --> 00:01:10,000
+No service edits or new branches.
+
+23
+00:01:10,000 --> 00:01:13,200
+Relay · Agent Council
+Agents review together. You decide.
+
+24
+00:01:13,200 --> 00:01:15,000
+[Music fades]

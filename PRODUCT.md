@@ -1,6 +1,52 @@
-# Relay · One task, three agents
+# Relay · Agent Council
 
 **English** · [简体中文](PRODUCT.zh-CN.md) · [Quick start](README.md#quick-start) · [Install](INSTALL.md)
+
+You own checkout. Your teammate owns invoicing. A new discount rule lands upstream. Can your agents review it together before anyone changes code?
+
+**Agent Council** is how two service owners review a change together in real time. Their agents work in parallel, each with its own service’s constraints. Relay puts their recommendations, reasoning and proposed tests side by side. Your team decides what to change.
+
+[Watch the 75-second demo](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4) · [English captions](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.srt) · [Run a joint review](#run-a-joint-review)
+
+## One order, two totals
+
+We used two example repositories to simulate the two owners. Codex reviewed checkout on a Mac. Qwen4 reviewed invoicing on a DGX Spark. Each service passed its four unit tests. An integration check compared the discounts and failed.
+
+Two items cost $1.05 each, with 10% off. Both services round half up to the nearest cent.
+
+| Service | When it rounds | Discount | Total |
+| --- | --- | --- | --- |
+| Checkout | Once on $2.10 | 21¢ | $1.89 |
+| Invoice | On each $1.05 line, from 10.5¢ to 11¢ | 22¢ | $1.88 |
+
+The API still returned an integer called `discount_cents`. The upstream owner had **declared a behavior change** from version 1 to 2. Relay matched the registered contracts and flagged both services with `behavior_changed`. If the meaning changes silently, the field type alone cannot tell Relay which rule changed.
+
+We asked the agents to choose between rounding **once per order (A)** and rounding **each line (B)**. Checkout needed the same total however the items were grouped. Invoicing needed to refund a single line independently.
+
+**Both recommended A. One explanation was wrong.** Qwen4 warned that B would allocate an extra cent across two separate refunds. Under B, 11¢ plus 11¢ adds up to exactly 22¢. Checking that argument exposed the question the team would face under A.
+
+> If two identical items share a 21¢ discount, which line gets 11¢ and which gets 10¢?
+
+Relay stopped at `awaiting_confirmation`. The preview included six proposed checks we wrote for the demo. We left the rule open. Neither agent edited a service, ran those six checks or delivered a branch.
+
+## Run a joint review
+
+1. **Connect the projects.** Connect the two projects to the same team room. Register the upstream contract and what each service accepts. Verify and sync the upstream task. Use [dependency discovery](local_mcp/README.md#test-downstream-branches-together) to check the matches. Each owner chooses the agent, files and test command locally.
+2. **Ask both sides.** For [one decision across two services](local_mcp/README.md#one-decision-for-two-services), specify the question, two alternatives and the concern for each service. Run `team decide` with that configuration for a read-only preview. You can ask both agents to draft examples with `--draft-cases`. Review the actual inputs and expected results before adding them to the decision file.
+3. **Approve the rule and scope.** Check the revisions, editable files, retry limits and Git destinations. Even unanimous recommendations leave both editors waiting. If a relevant input changes, review a fresh preview.
+4. **Test the chosen outcome.** Once approved, the editors can work in parallel. With shared cases and a local adapter on each side, both services must pass their own tests and match the selected results before delivery. A configured retry can return failing case IDs to the responsible agent. Assert the chosen result in integration too. Two services can agree on the wrong answer.
+
+For an ongoing rollout, [downstream listeners](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) can poll for verified changes. A listener stops when confirmation is needed. For a joint decision, use the shared approval flow in place of individual edit approvals. Run the integration listener separately to check arriving review branches. Your team still reviews and merges the code.
+
+## When only the combination fails
+
+A real example from Relay involved a worker and a mailbox. Both could add an `[AI review]` label. Each upgrade alone produced one label. Together they produced two.
+
+With [separate repositories](local_mcp/README.md#two-services-in-separate-repositories), you can enable comparison for a stable integration assertion. Relay checks the old pair, each upgrade alone and the new pair again. If only the combined upgrade fails, the default is `inspect`. For a clear rule that one service can fix alone, optionally allow [one proposal and one review](local_mcp/README.md#when-only-the-pair-fails). A veto stops the exchange. An agreed repair still needs human approval.
+
+[See the veto and the revised proposal](docs/dispatch.md#one-proposal-one-review) · [Trace a failure to a single branch](docs/dispatch.md#one-assertion-two-repositories)
+
+## Pick up the evidence in another session
 
 You’ve just fixed a pagination bug with Codex on your Mac. With [automatic handoff](INSTALL.md#automatic-handoff) enabled, Codex can leave a short note before it replies.
 
@@ -65,19 +111,17 @@ Give Claude Code read access to both task IDs through [local MCP](README.md#loca
 
 > Read the pagination task and its review. Check the current API contract first. If the suggestion still applies, add the test and report the actual result.
 
-The distinction matters here. A test that counts exported rows alone could pass even if the code makes an unnecessary third request. The next agent now knows to check **both the IDs and the request count**.
+A test that counts exported rows alone could pass even if the code makes an unnecessary third request. The next agent now knows to check **both the IDs and the request count**.
 
 ## What if the API changes while you’re working?
 
 The orders team changes the last page’s cursor from an empty string to `null`. The export service expects a string. The dashboard already accepts both. With both contracts registered, Relay can tell which client needs work.
 
-The export owner starts [a local listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) for that task and chooses an agent, editable files and a test command. When the verified update arrives, you see which files the export agent would change. Confirm the plan to start it. The dashboard stays as it is. If “cursor” takes on a different meaning, the API owner should flag that in the declaration so both teams can check the new behavior.
+The export owner can [start a listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) and inspect the files affected when a verified update arrives. The export agent waits for approval. The dashboard can stay as it is.
 
-For clients on a common Git base, [test their branches together](local_mcp/README.md#test-downstream-branches-together). Your team chooses the services and the acceptance tests. If a failure points to one changed file, approve a correction by its owner. Relay can then retest both branches. [See the real mailbox handoff](docs/dispatch.md#when-two-green-branches-disagree).
+For clients sharing a Git base, [test their branches together](local_mcp/README.md#test-downstream-branches-together). If a failure points to one changed file, review and approve a correction by its owner. Relay can then retest both branches. [See the real mailbox handoff](docs/dispatch.md#when-two-green-branches-disagree).
 
-If teams own [separate repositories](local_mcp/README.md#two-services-in-separate-repositories), give each service a baseline and a review remote. Increment the declared behavior revision when the rules change without a schema change. Relay can compare the branch combinations even if the only failure is an assertion in a test. If the problem only occurs with both branches, the team can review it directly or allow [one proposal and one review](local_mcp/README.md#when-only-the-pair-fails). An agreed fix to one service still needs your approval. [Follow a reply through the worker and mailbox](docs/dispatch.md#one-assertion-two-repositories).
-
-**What if both services need a decision before anyone edits?** Imagine a worker and a mailbox each add a label to a plain-text review. Some older replies already carry two labels. The mailbox owner wants to keep just one. The worker owner would rather reject ambiguous input. [Review both positions and choose a rule once](local_mcp/README.md#one-decision-for-two-services). The same choice goes to both agents. Have both agents draft examples of ordinary input, duplicate labels and an empty body. Review the combined table before choosing. With a local adapter in each project, Relay checks the results against the selected rule before delivery. If one service fails, it can get the failing case IDs and try once more within the approved scope. Even if they recommend the same option, neither starts editing until you confirm.
+A policy question may need both owners. Should a mailbox collapse duplicate labels from older clients or reject the reply? [Compare the agents’ positions](docs/dispatch.md#what-if-both-agents-agree) and [see why one approved change still needed a maintainer](docs/dispatch.md#what-happened-after-one-decision).
 
 With Git delivery enabled, the change goes to a review branch. The reviewer can fetch it with `team receive` and check the exact files against the reported test result before integration. [See the Mac and Spark trial](docs/dispatch.md#one-change-two-agents-in-parallel).
 
@@ -93,6 +137,7 @@ Suppose you saved the brief as a Relay note. You remember the export bug and the
 
 | Use case | What to set up | What happens next |
 | --- | --- | --- |
+| Review an upstream change with a teammate | [A team room](local_mcp/README.md#one-decision-for-two-services), two service tasks and a decision file | Compare both recommendations before approving edits. |
 | Continue the current task in a new session | [Automatic handoff](INSTALL.md#automatic-handoff) for each client | The next agent checks the project note before working on a related request. |
 | Switch between coding agents on one computer | [A scoped MCP reader](README.md#local-mcp) | Give the next client access to the selected tasks. No second device or GPU is required. |
 | Work across two computers using iCloud Drive or another sync service | [A dedicated exchange folder](README.md#shared-folder) | A running client reads and replies. The sender can poll for a limited time. File sync alone cannot wake an agent. |

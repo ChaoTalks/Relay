@@ -1,50 +1,66 @@
+<p align="center"><img src="assets/relay.svg" width="60" height="60" alt=""></p>
+
+<h1 align="center">Relay · Agent Council</h1>
+
+<p align="center"><strong>让你的 Agent 和同事的 Agent 跨服务实时协作。</strong></p>
 <p align="center">
-  <img src="assets/relay.svg" width="72" height="72" alt="">
+  <a href="README.md">English</a> · <strong>简体中文</strong> · <a href="PRODUCT.zh-CN.md">产品介绍</a> · <a href="#快速开始">快速开始</a> · <a href="INSTALL.zh-CN.md">安装指南</a> · <a href="#安全与隐私">安全与隐私</a>
 </p>
 
-<h1 align="center">Relay 接力台</h1>
+你管结账，同事管开票。上游改了折扣规则，你的 Agent 在查两件同款商品分两行列出会不会改变总价。同事的 Agent 也在看这笔订单，算顾客只退一件时该退多少钱。
 
-<p align="center"><strong>换个 AI 助手接着做，不用再讲一遍上下文。</strong></p>
+**Relay 把两边的建议、理由和待确认的验收用例放到一起。** 用哪条规则，两个服务分别能改什么，由你们决定。
+
+[![Mac 上的 Codex 和 Spark 上的 Qwen4 并行评审折扣规则。点击查看完整演示。](https://github.com/ChaoTalks/Relay/blob/main/assets/council/preview-zh-CN.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4)
+
 <p align="center">
-  <a href="README.md">English</a> · <strong>简体中文</strong>
-</p>
-<p align="center">
-  <kbd>Python 3.11+</kbd> &nbsp; <kbd>macOS · Linux</kbd> &nbsp; <kbd>MCP</kbd> &nbsp; <a href="LICENSE"><kbd>MIT</kbd></a>
-</p>
-<p align="center">
-  <a href="#使用场景">使用场景</a> · <a href="#快速开始">快速开始</a> · <a href="PRODUCT.zh-CN.md">产品介绍</a> · <a href="INSTALL.zh-CN.md">安装指南</a> · <a href="#连接你的助手">连接助手</a> · <a href="#安全与隐私">安全与隐私</a>
+  <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4"><strong>▶ 查看 75 秒演示</strong></a> · <a href="https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-zh-CN.mp4">下载 MP4</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.srt">中文字幕</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4">English video</a>
 </p>
 
-今天用 Codex 修了分页导出。明天换 Claude Code 打开同一个项目，直接问一句。
+## 8 个单测都过了，怎么还差 1 美分？
 
-> 要是最后一页刚好填满呢？
+演示里，我们用两个示例仓库模拟两位工程师的分工。Mac 上的 Codex 看结账，DGX Spark 上的 Qwen4 看开票。两个服务各跑了 4 个单测，全过。联测一对账，金额却对不上。
 
-给两个助手都[开启自动交接](INSTALL.zh-CN.md#自动交接)后，Claude Code 就能看到上次的进度。每页 50 条，49 条和 51 条都测过了，是否还有下一页得看游标。它可以直接去查 100 条的情况。
+| 服务 | 两件商品，每件 1.05 美元，打九折 | 优惠 | 实付 |
+| --- | --- | ---: | ---: |
+| 结账 | 整单算一次 | 21 美分 | 1.89 美元 |
+| 开票 | 逐行取整，每行优惠 11 美分 | 22 美分 | 1.88 美元 |
 
-进度默认存在本机，不用每次都提醒助手保存和读取。新会话能看到上次的发现和依据，也能查到关联的回件，再按你这次的要求核对代码。用云端助手时，模型服务商也可能收到这份记录。
+两个 Agent 都建议按整单取整。把理由放在一起看，才发现还有个问题没解决。**两件一样的商品共优惠 21 美分，只退一件时，哪件按 11 美分算，哪件按 10 美分算？**
 
-[看完整示例，给分页导出补一条回归测试 →](PRODUCT.zh-CN.md)
+演示停在人工确认这一步。6 条候选用例还没跑，两个服务都没改。视频根据两次实际运行重绘，后半段还展示了新会话如何找到回件、核实金额。[看看两边怎么判断，哪条理由算错了 →](PRODUCT.zh-CN.md#同一笔订单怎么差了-1-美分)
+
+## 两个团队怎么用 Agent Council
+
+1. **找出受影响的服务。** [登记接口约定](local_mcp/README.zh-CN.md#跨机协作)，给每个下游[开启监听](local_mcp/README.zh-CN.md#接口一变怎么让两台机器上的助手各自开工)，定期检查已验证的更新。这次字段类型没变，上游在声明里更新了业务规则版本，Relay 因而提醒两边重新核对。
+2. **让两边同时审。** 每位工程师在自己的项目里选好 Agent，划定可改范围。用 `team decide` [查看两边的建议](local_mcp/README.zh-CN.md#两个服务只问一次)，一起核对边界用例。哪怕意见一致，也要等人确认后才动手。
+3. **把两个分支放在一起验。** 确认后，各自跑本地测试和共享用例，通过后分别交付评审分支。配好[集成监听](local_mcp/README.zh-CN.md#分支到齐后一起验收)，分支到齐就能在隔离环境里联测。最终由团队审查、合并。
+
+[和同事一起评审一次变更](PRODUCT.zh-CN.md#和同事一起评审一次变更) · [连接你的助手](#连接你的助手) · [在本机试一次交接](#先在本机跑通收发)
 
 ## 使用场景
 
-- **两个服务得按同一条规则办事。** 回件开头有两个相同的标记，是留一个，还是退回？[看两边的理由，选一次就够了](local_mcp/README.zh-CN.md#两个服务只问一次)。哪怕助手想法一致，也要等你确认。可以让两个助手先各出几道题，合成一份验收单。双方交分支前都要过这组测试。[看一次自动修正没过的实测](docs/dispatch.zh-CN.md#两个助手漏掉了什么)。
-- **单独升级都没事，一起上线却出错。** 可以让[一方提方案，另一方复核](local_mcp/README.zh-CN.md#只有两个新版一起用才出错)。有一方不同意，Relay 就停下来。双方同意，也要等你确认后再改。[看一次否决和一次自动修复](docs/dispatch.zh-CN.md#一方提议另一方复核)。
-- **接口字段没变，哪边把业务规则改坏了？** 两个团队各用一个 Git 仓库，集成测试只报了一条断言失败。Relay 可以[每次只换一边的分支，重跑同一条用例](local_mcp/README.zh-CN.md#两个服务分属不同仓库)。定位到一条分支后，你可以只让负责它的助手返修。[看这次为什么只叫回了 Spark 上的 Qwen4](docs/dispatch.zh-CN.md#一条断言两个仓库)。
-- **两个服务各自都测过了，连起来却报错。** 让 Relay [等分支到齐，在临时副本里一起验收](local_mcp/README.zh-CN.md#分支到齐后一起验收)。报错位置能对应到一份改动时，你可以只让负责它的助手回来修。新分支一到，整套检查从头再跑。[看 Codex 和 Qwen4 怎么处理外观相同、字节不同的文本](docs/dispatch.zh-CN.md#两边都通过合起来却失败了)。
-- **订单接口改了，导出服务也要跟着改吗？** 接口多返回一个 `total` 字段，导出服务可以忽略。可要是末页的游标从空字符串变成了 `null`，原来的翻页逻辑就可能出错。[关联两项任务，写明接口约定](local_mcp/README.zh-CN.md#跨机协作)后，给下游服务各自[开好监听](local_mcp/README.zh-CN.md#接口一变怎么让两台机器上的助手各自开工)。Relay 会找出不兼容的字段，等你确认后才唤醒受影响的助手。改动通过本机测试后，每个服务交一条独立的 Git 分支，团队看过再合并。[看 Codex 和 Qwen4 怎样同时接手](docs/dispatch.zh-CN.md#一处改动两个助手同时接手)。
-- **两台机器上的助手一起干活。** 工作站上的本地模型在补测试，笔记本上的助手随时能查到它刚写下的进展。用[共享目录或 SSH](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)传进度，代码另行同步。几件事同时做，就各记一份。团队要求先审核再交接，也可以[随代码走 Git 评审](local_mcp/README.zh-CN.md#用-git-交接)。
-- **把任务交给同事的助手。** 你写接口，同事做前端。想知道最后一页刚好填满时，页面上还会不会显示“下一页”？把问题和游标规则发到[共享文件夹](docs/folder.zh-CN.md#让接收方的助手读到简报)。同事打开助手，让它查一下前端代码再回复。你这边启动收件后，Relay 会把答复作为一条新任务放进收件箱。
-- **请 Spark 上的 Qwen 帮忙找漏测的情况。** 在 Mac 上让 Codex 把每页条数和游标处理分开问。后来你改了第一题，[第二题的答复还在](docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做)。在同一个项目里新开会话，说声 **“继续”**，Codex 就能逐条核对代码。
-- **手里有三件事，换个会话也能接着做。** 一件在等答复，一件已经验过，还有一件刚改了需求。新会话里说“继续”，助手就能挑出该做的那件。改 Python 代码时，Relay 还能[找出这次一起改过的源码和测试](docs/dispatch.zh-CN.md#下次接手时relay-怎么知道该查哪些文件)。其中一个文件后来变了，助手就知道要再查一遍。
-- **明天换笔记本接着做。** 给[这份进度记录设好同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，再单独允许助手自动更新它。代码用 Git 切到同一版。哪怕今天只排查了问题，一行代码也没改，明天的助手也能知道哪些情况已经查过了。
+| 遇到的问题 | 团队怎么处理 |
+| --- | --- |
+| 接口看起来没变，联测只报了一条断言失败 | [每次只换一边的分支](local_mcp/README.zh-CN.md#两个服务分属不同仓库)，和另一边的旧版搭配跑，查清是哪次改动引起的。[看跨仓库实测](docs/dispatch.zh-CN.md#一条断言两个仓库)。 |
+| 各自升级都没问题，两个新版一起跑却失败 | 可以交给人检查，也可以[让一边提方案，另一边复核](local_mcp/README.zh-CN.md#只有两个新版一起用才出错)。对方否决就停，双方同意也要等人确认。[看一次被否决的修复](docs/dispatch.zh-CN.md#一方提议另一方复核)。 |
+| 想让同事的 Agent 帮忙核对 | 通过[共享文件夹](docs/folder.zh-CN.md#让接收方的助手读到简报)或 [SSH](#ssh-接收端) 发送选定的任务简报。回件和当时的任务版本关联，需求改了也能追溯。 |
+| 临时换人或换会话 | [开启自动交接](INSTALL.zh-CN.md#自动交接)，把结论和依据留在项目里。[看三件事交错进行时，新会话怎么接手](docs/dispatch.zh-CN.md#换台机器只说继续)。 |
 
-[只说“继续”，Qwen4 能接对 Codex 做了一半的工作吗？看三项实际改动和新会话的验收结果 →](docs/dispatch.zh-CN.md#换台机器只说继续)
+<details>
+<summary>更多实测和交接方式</summary>
 
-Relay 不翻聊天记录。自动交接靠助手照着项目说明做，中途关掉窗口，这轮进度可能还没写下来。装了项目技能，也可以说 **“先记到这儿”** 或 **“接着上次做”**。
+- [一处变更，两个助手同时接手](docs/dispatch.zh-CN.md#一处改动两个助手同时接手) · [两边测试都通过，连起来却失败](docs/dispatch.zh-CN.md#两边都通过合起来却失败了) · [自动重试后仍要人工介入的例子](docs/dispatch.zh-CN.md#两个助手漏掉了什么)
+- 用共享目录或 SSH [同步一份进度记录](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)，支持[配对后自动同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，也可以[用 Git 评审交接内容](local_mcp/README.zh-CN.md#用-git-交接)。项目代码照常走 Git。
+- [任务拆分或改写后继续处理](docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做) · [重新核对有变动的源码和测试](docs/dispatch.zh-CN.md#下次接手时relay-怎么知道该查哪些文件) · [复用助手已有的工作结论](local_mcp/README.zh-CN.md#复用一条现成的结论)
 
-如果你在开发助手应用，手里已经有一条给用户看的结论，征得同意后就能[直接交给 Relay 保存](local_mcp/README.zh-CN.md#复用一条现成的结论)，不用再请模型总结一遍。
+</details>
+
+进度默认留在本机的项目里。Relay 不翻聊天记录。自动交接靠助手执行项目说明，提前关掉会话可能漏记最后一步。使用云端模型时，请先确认哪些内容可以发给模型服务商。
 
 ## 快速开始
+
+**和同事一起试？** 在两个项目里分别安装并[配置服务依赖](local_mcp/README.zh-CN.md#跨机协作)，再按[共同评审指南](PRODUCT.zh-CN.md#和同事一起评审一次变更)查看两边的只读建议。下方的单机自检不会启动其他 Agent。
 
 准备一台装有 Python 3.11 或更高版本的 Mac 或 Linux 电脑，确认你能访问 [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay)。
 

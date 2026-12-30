@@ -1,50 +1,66 @@
+<p align="center"><img src="assets/relay.svg" width="60" height="60" alt=""></p>
+
+<h1 align="center">Relay · Agent Council</h1>
+
+<p align="center"><strong>Your team’s coding agents review cross-service changes together in real time.</strong></p>
 <p align="center">
-  <img src="assets/relay.svg" width="72" height="72" alt="">
+  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="PRODUCT.md">How it works</a> · <a href="#quick-start">Quick start</a> · <a href="INSTALL.md">Install</a> · <a href="#security">Security</a>
 </p>
 
-<h1 align="center">Relay</h1>
+You own checkout. A teammate owns invoicing. When the discount rule changes, your agent checks whether splitting an order changes the price. At the same time, your teammate’s agent checks how to refund a single item.
 
-<p align="center"><strong>Hand off work between AI agents without repeating the context.</strong></p>
+**Relay brings both recommendations, their reasoning and the proposed tests into one review.** You decide which rule to use and what each agent can edit.
+
+[![Codex on Mac and Qwen4 on Spark review the same discount rule in parallel. Open the full demo.](https://github.com/ChaoTalks/Relay/blob/main/assets/council/preview-en.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4)
+
 <p align="center">
-  <strong>English</strong> · <a href="README.zh-CN.md">简体中文</a>
-</p>
-<p align="center">
-  <kbd>Python 3.11+</kbd> &nbsp; <kbd>macOS · Linux</kbd> &nbsp; <kbd>MCP</kbd> &nbsp; <a href="LICENSE"><kbd>MIT</kbd></a>
-</p>
-<p align="center">
-  <a href="#use-cases">Use cases</a> · <a href="#quick-start">Quick start</a> · <a href="PRODUCT.md">How it works</a> · <a href="INSTALL.md">Install</a> · <a href="#connect-your-agents">Connect agents</a> · <a href="SECURITY.md">Security</a>
+  <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4"><strong>▶ Watch the 75-second demo</strong></a> · <a href="https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-en.mp4">Download MP4</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.srt">English captions</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4">中文视频</a>
 </p>
 
-You fix a pagination bug with Codex. Tomorrow, you open the same project in Claude Code and ask one question.
+## Eight passing tests, one missing cent
 
-> What if the last page is full?
+In the demo, two sample repositories stand in for two engineers. Codex on a Mac and Qwen4 on a DGX Spark reviewed the same order. Both services passed their four unit tests. The integration check failed.
 
-With [automatic handoff](INSTALL.md#automatic-handoff) enabled for both agents, Claude Code can see that you already tested 49 and 51 rows, that a page holds 50 and that the cursor determines when to stop. It can go straight to the 100-row case.
+| Service | How it applies 10% off two $1.05 items | Discount | Total |
+| --- | --- | ---: | ---: |
+| Checkout | Round once on the order | 21¢ | $1.89 |
+| Invoice | Round each line to 11¢ | 22¢ | $1.88 |
 
-You can skip the save and resume prompts. The next agent reads the findings and evidence, checks them against the project and takes its instructions from you. Relay keeps the note on this computer by default. A cloud agent may send it to its provider.
+Both agents recommended rounding once per order. Comparing their reasoning exposed a question neither recommendation settled. **If the customer returns just one item, which line gets the extra cent?**
 
-[Walk through the fix and the regression test →](PRODUCT.md)
+We stopped at human approval. Neither service was edited and the six proposed checks were left pending. The video reconstructs two real runs, including a separate check of the amounts in a fresh session. [See what the agents got right and wrong →](PRODUCT.md#one-order-two-totals)
+
+## How a team uses Agent Council
+
+1. **Identify affected services.** [Declare the contracts](local_mcp/README.md#team-handoffs) and [start a listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) for each consumer. Listeners poll for verified updates. In our example the field stayed an integer. An explicit change in the behavior version flagged both services.
+2. **Review in parallel.** Each engineer configures a trusted agent and its scope. [Preview a joint decision](local_mcp/README.md#one-decision-for-two-services) with `team decide`. Compare both answers and check the boundary cases. Even when the agents agree, edits wait for your approval.
+3. **Test the combination.** After approval each agent can run local tests and shared checks, then deliver a separate review branch. A configured [integration listener](local_mcp/README.md#test-downstream-branches-together) waits for both branches and tests them in isolation. Your team reviews and merges the code.
+
+[Set up a joint review](PRODUCT.md#run-a-joint-review) · [Connect your agents](#connect-your-agents) · [Try a local handoff](#try-a-local-handoff)
 
 ## Use cases
 
-- **Two services need the same business rule.** If a reply arrives with two review labels, should both services keep one or reject the reply? [Compare both recommendations and choose once](local_mcp/README.md#one-decision-for-two-services). Both agents wait for your decision, even when they agree. Ask both agents to draft shared examples, then check each implementation against the approved results before branch delivery. [See what needed a human after a retry](docs/dispatch.md#what-did-the-agents-miss).
-- **Each upgrade works on its own, but the pair fails.** Optionally [let one agent propose a fix and the other review it](local_mcp/README.md#when-only-the-pair-fails). A veto stops the run. An agreed fix still needs your approval. [Read about a veto and a successful repair](docs/dispatch.md#one-proposal-one-review).
-- **Find which repository broke a shared rule.** Two agents work in separate Git repositories. The payload still looks right, yet an integration assertion fails. Relay can [test each branch against the other service’s baseline](local_mcp/README.md#two-services-in-separate-repositories) and show which change to review. [See what happened on Mac and Spark](docs/dispatch.md#one-assertion-two-repositories).
-- **Both services pass their tests, but the handoff fails.** [Test review branches together](local_mcp/README.md#test-downstream-branches-together) in a disposable checkout. If a failure points to one changed file, approve a correction by that owner. Relay waits for the new branch and reruns the checks. [See how Codex and Qwen4 handled a Unicode mismatch](docs/dispatch.md#when-two-green-branches-disagree).
-- **Keep an export service in step with the orders API.** The exporter can ignore a new `total` field, but what happens when the last page returns `null` for the cursor? [Link the two tasks and declare their interfaces](local_mcp/README.md#team-handoffs). [Start a local listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) for each consumer. Once you confirm the change, Relay can start the affected agents, run your checks and deliver separate Git branches for review. Your team decides what to merge. [See Codex and Qwen4 pick up the same change in parallel](docs/dispatch.md#one-change-two-agents-in-parallel).
-- **Keep two agents in the loop.** While a local model works on a test, your laptop agent can pick up its latest findings over [a shared folder or SSH](local_mcp/README.md#sync-one-note-across-computers). Give concurrent tasks separate notes. Share code separately. If your team requires review, [hand off a snapshot through Git](local_mcp/README.md#handoffs-through-git).
-- **Hand a task to a teammate’s agent.** You own the API. Your teammate owns the web app. Does the app still show *Next* when the last page is full? Send that question and the cursor rules through a [shared folder](docs/folder.md#connect-the-reviewing-agent). Your teammate opens their agent and asks it to check the frontend code and reply. Your watcher collects the answer as a separate review.
-- **Review two parts of a fix with Qwen on Spark.** Ask Codex on your Mac to send separate questions about page size and cursor handling. If you narrow the first question, [Relay can keep both reviews together](docs/dispatch.md#continue-after-a-task-changes). Open the same project in a new session and say **“Continue.”** Codex can check each reply against the code.
-- **Pick up three fixes at once.** One reply is late, one fix passed its tests and one request changed. Say “Continue.” The assistant can work on the open review and skip the completed one. Relay can [find the Python files and tests changed together](docs/dispatch.md#how-relay-finds-the-files-to-check-next-time) and flag the fix for review if any of them change.
-- **Pick up on a laptop tomorrow.** [Sync one progress note](local_mcp/README.md#pair-once-and-keep-syncing-after-login) and separately allow automatic updates. Check out the same code with Git. Even a read-only investigation can leave a useful clue about which test to try next.
+| When something changes | What your team can do |
+| --- | --- |
+| The interface looks identical but an assertion fails | [Test each branch against the other service’s baseline](local_mcp/README.md#two-services-in-separate-repositories) to isolate a regression. [See a cross-repository example](docs/dispatch.md#one-assertion-two-repositories). |
+| Each upgrade passes alone and only the pair fails | Inspect the mismatch or [have one agent propose a fix and the other review it](local_mcp/README.md#when-only-the-pair-fails). A veto stops the exchange. An agreed fix still needs approval. [See a real veto](docs/dispatch.md#one-proposal-one-review). |
+| A teammate needs a second opinion | Send a scoped brief through a [shared folder](docs/folder.md#connect-the-reviewing-agent) or [SSH](#ssh-worker). The reply stays tied to the version reviewed. |
+| Someone picks up the work in a new session | [Enable automatic handoff](INSTALL.md#automatic-handoff) to keep findings and evidence with the project. [See what happened with three overlapping tasks](docs/dispatch.md#across-machines-with-one-word). |
 
-[What happened when Codex handed three changes to Qwen4 and a new Codex session reviewed them →](docs/dispatch.md#across-machines-with-one-word)
+<details>
+<summary>More examples and handoff options</summary>
 
-Relay never reads your chat history. Automatic handoff depends on the agent following project instructions. Closing the session early can lose the latest update. With the Relay skill you can still say **“Save my place”** or **“Pick up where I left off.”**
+- [Coordinate two downstream changes in parallel](docs/dispatch.md#one-change-two-agents-in-parallel), [test a Unicode mismatch](docs/dispatch.md#when-two-green-branches-disagree) and [see when a retry still needed a human](docs/dispatch.md#what-did-the-agents-miss).
+- [Sync a note](local_mcp/README.md#sync-one-note-across-computers) through a private folder or SSH. [Pair for automatic updates](local_mcp/README.md#pair-once-and-keep-syncing-after-login) or [review a snapshot through Git](local_mcp/README.md#handoffs-through-git). Keep code in your usual Git workflow.
+- [Keep replies straight after a task changes](docs/dispatch.md#continue-after-a-task-changes), [recheck changed files](docs/dispatch.md#how-relay-finds-the-files-to-check-next-time) or [save an existing conclusion](local_mcp/README.md#reuse-a-finished-result).
 
-Building an agent app? If you already have a user-visible conclusion and permission to save it, [pass it directly to Relay](local_mcp/README.md#reuse-a-finished-result) without asking a model to summarize it again.
+</details>
+
+Relay is local-first. It keeps notes in your project by default and never reads your chat history. Automatic handoff depends on the agent following project instructions. Closing a session early can lose the latest update. A cloud agent may send the context it reads to its provider.
 
 ## Quick start
+
+**Trying this with a teammate?** Install Relay in each project, [declare your dependencies](local_mcp/README.md#team-handoffs) and [preview a joint review](PRODUCT.md#run-a-joint-review). The local self-check below leaves other agents idle.
 
 Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay).
 
