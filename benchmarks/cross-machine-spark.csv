@@ -1,0 +1,13 @@
+job,selected,select_input,select_output,edit_input,edit_output,select_ms,edit_ms,read_ms,spark_ms,test_ms,test_exit,spark_ok,outbound_ms,collect_ms,write_ms
+conflict-none,profile,290,2,457,163,14137,18638,29,32839,1457,1,0,,,0
+pending-none,profile,289,2,457,163,251,5118,6,5406,442,1,0,,,0
+profile-none,profile,283,2,943,151,271,4922,4,5226,297,1,0,,,0
+conflict-diff,conflict,1055,3,755,315,28583,15661,22,44295,1595,0,1,,,0
+pending-diff,pending,1213,2,851,164,4026,6288,9,10342,549,0,1,,,0
+profile-diff,profile,985,2,943,151,1440,5958,9,7433,424,1,0,,,0
+conflict-markdown,conflict,382,3,847,304,1769,15733,6,17542,1485,0,1,,,0
+pending-markdown,pending,358,2,920,162,627,7846,6,8515,455,0,1,,,0
+profile-markdown,profile,357,2,1017,171,267,5455,4,5753,1612,0,1,,,0
+conflict-relay,conflict,466,3,931,316,1142,10069,105,11349,1479,0,1,1772,191,259
+pending-relay,pending,440,2,1002,162,441,5250,79,5805,1092,0,1,1725,198,290
+profile-relay,profile,443,2,1103,158,509,5712,85,6336,283,1,0,1601,207,262

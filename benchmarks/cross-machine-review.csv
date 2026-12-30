@@ -1,0 +1,16 @@
+task,arm,job,return_ms,input,cached,output,credits,elapsed_ms,shell_calls,tool_inspections,corrected,note_updated,mac_ok
+conflict,no-note,conflict-none,,124661,117062,657,0.836855,52221,6,0,1,,1
+pending,no-note,pending-none,,112265,103788,741,0.86857,27014,8,0,1,,1
+profile,no-note,profile-none,,134099,124785,820,0.9826625,32919,9,0,1,,1
+conflict,no-note-diff,conflict-diff,,207990,198359,914,1.2059475,54178,9,0,0,,1
+pending,no-note-diff,pending-diff,,70307,64153,377,0.5623325,17085,4,0,0,,1
+profile,no-note-diff,profile-diff,,156840,145819,942,1.1510975,35848,10,1,1,,1
+conflict,markdown,conflict-markdown,,70326,64722,528,0.574005,21945,6,0,0,1,1
+pending,markdown,pending-markdown,,96534,87482,603,0.822055,22559,6,0,0,1,1
+profile,markdown,profile-markdown,,133468,124081,1019,1.0343025,36147,7,0,1,1,1
+conflict,relay-pilot,conflict-relay,1553,181841,169223,816,1.2579575,35178,13,4,0,1,1
+pending,relay-pilot,pending-relay,1575,160418,150127,816,1.0938675,31837,10,6,0,0,1
+profile,relay-pilot,profile-relay,1693,282812,267298,1421,1.799195,62440,13,3,1,1,1
+conflict,relay,conflict-relay,1540,92087,85011,547,0.7030775,22121,4,0,0,1,1
+pending,relay,pending-relay,1531,93041,85125,560,0.7486125,22517,7,0,0,1,1
+profile,relay,profile-relay,1542,175296,162116,1047,1.32604,37350,10,0,1,1,1

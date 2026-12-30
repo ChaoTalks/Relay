@@ -1,0 +1,4 @@
+task,input,cached,output,credits,elapsed_ms,shell_calls,tool_inspections
+conflict,90700,83488,939,0.80407,29397,4,0
+pending,154446,140693,1512,1.4173825,44208,6,0
+profile,118406,107214,1008,1.079635,31185,5,0
