@@ -1,6 +1,7 @@
 """Local vLLM edit agent for an isolated checkout. Only the host runs checks or Git.
 
 Pipe a Relay task on stdin. Explicitly list every editable file with --file.
+With --consult, any listed files are read-only context for a single opinion.
 Use a trusted loopback server and review generated code before running it.
 """
 
@@ -145,7 +146,7 @@ def replacements(raw, files):
     return updated
 
 
-def complete(opts, key, prompt, files, timeout):
+def edit_schema(files):
     strings = {"type": "string"}
     item = {
         "type": "object",
@@ -157,12 +158,36 @@ def complete(opts, key, prompt, files, timeout):
         "required": ["file", "old", "new"],
         "additionalProperties": False,
     }
-    schema = {
+    return {
         "type": "object",
         "properties": {"edits": {"type": "array", "items": item}},
         "required": ["edits"],
         "additionalProperties": False,
     }
+
+
+def consult_schema(task):
+    data = json.loads(task.rstrip().rsplit("\n", 1)[-1], object_pairs_hook=unique)
+    owners = [data["task"], data["peer"], "inspect"]
+    if not all(isinstance(name, str) and name.strip() for name in owners) or len(set(owners)) != 3:
+        raise Refused("invalid_input")
+    fields = {"assumption": {"type": "string"}}
+    if data["stage"] == "propose":
+        fields["owner"] = {"type": "string", "enum": owners}
+        fields["plan"] = {"type": "string"}
+    elif data["stage"] == "review":
+        fields["accept"] = {"type": "boolean"}
+    else:
+        raise Refused("invalid_input")
+    return {
+        "type": "object",
+        "properties": fields,
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+
+
+def complete(opts, key, prompt, schema, timeout):
     body = {
         "model": opts.model,
         "temperature": 0,
@@ -190,9 +215,11 @@ def complete(opts, key, prompt, files, timeout):
 
 
 def edit(opts, task):
+    consult = getattr(opts, "consult", False)
     if (
         not 1 <= opts.port <= 65535
-        or not 1 <= len(opts.file) <= 8
+        or len(opts.file) > 8
+        or (not opts.file and not consult)
         or not task.strip()
         or len(task) > LIMIT
     ):
@@ -210,17 +237,37 @@ def edit(opts, task):
         ):
             raise Refused("invalid_key")
     files = {name: record[0] for name, record in sources.items()}
-    prompt = GUIDE + "\n\nTask\n" + task.decode("utf-8")
+    task = task.decode("utf-8")
+    prompt = task if consult else GUIDE + "\n\nTask\n" + task
     for name, source in files.items():
         prompt += f"\n\nOriginal file {name}\n{source}"
     if len(prompt.encode()) > LIMIT:
         raise Refused("input_too_large")
+    if consult:
+        schema = consult_schema(task)
+        raw = complete(opts, key, prompt, schema, 120)
+        result = json.loads(raw, object_pairs_hook=unique)
+        fields = schema["properties"]
+        if not isinstance(result, dict) or result.keys() != fields.keys():
+            raise Refused("invalid_opinion")
+        for name, field in fields.items():
+            value = result[name]
+            if field["type"] == "boolean":
+                if type(value) is not bool:
+                    raise Refused("invalid_opinion")
+            elif (
+                not isinstance(value, str)
+                or not value.strip()
+                or ("enum" in field and value not in field["enum"])
+            ):
+                raise Refused("invalid_opinion")
+        return result
     deadline = time.monotonic() + 120
     for attempt in (1, 2):
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise Refused("timeout")
-        raw = complete(opts, key, prompt, files, remaining)
+        raw = complete(opts, key, prompt, edit_schema(files), remaining)
         try:
             updates = replacements(raw, files)
         except (ValueError, SyntaxError, TypeError, RecursionError):
@@ -238,8 +285,13 @@ def main():
     cli.add_argument("--port", required=True, type=int)
     cli.add_argument("--model", required=True)
     cli.add_argument("--key-file")
-    cli.add_argument("--file", action="append", required=True)
+    cli.add_argument("--file", action="append", default=[])
+    cli.add_argument(
+        "--consult", action="store_true", help="Return one read-only proposal or review"
+    )
     opts = cli.parse_args()
+    if not opts.file and not opts.consult:
+        cli.error("--file is required for edits")
     try:
         print(json.dumps(edit(opts, sys.stdin.buffer.read(LIMIT + 1))))
     except Refused as exc:

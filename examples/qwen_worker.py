@@ -36,6 +36,17 @@ _QWEN4_REMINDER = (
 )
 
 
+def mark_review(answer):
+    """Prepend [AI review] to plain text when the operator opts in."""
+    if not answer or not answer.strip():
+        raise ValueError("Cannot mark blank text")
+    prefix = "[AI review] "
+    prefixed = answer if answer.startswith(prefix) else prefix + answer
+    if len(prefixed) > 1800:
+        raise ValueError("Marked review exceeds 1800 characters")
+    return prefixed
+
+
 def read_offer(stream):
     raw = stream.read(65537)
     if len(raw) > 65536:
@@ -186,7 +197,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--regression-json", action="store_true")
     mode.add_argument("--qwen4", action="store_true", help="Spark FP8 review with tokenizer-compat")
+    parser.add_argument(
+        "--mark-review", action="store_true", help="Prepend [AI review] to plain text"
+    )
     opts = parser.parse_args()
+    if opts.mark_review and opts.regression_json:
+        parser.error("--mark-review cannot be combined with --regression-json")
     if not opts.model.is_dir():
         parser.error("Supply a trusted local model directory")
     item = read_offer(sys.stdin.buffer)
@@ -199,6 +215,8 @@ def main():
             regression_json=opts.regression_json,
             qwen4=opts.qwen4,
         )
+        if opts.mark_review:
+            answer = mark_review(answer)
         result = {"id": item["id"], "answer": answer, "metrics": metrics}
         if opts.echo_version:
             result["version"] = item["version"]

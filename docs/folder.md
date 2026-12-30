@@ -4,6 +4,8 @@
 
 If two computers can sync a folder, Relay can use it to send **one version of a task** for review. The reviewer needs the folder, Relay and a client that can run a local MCP server. Your project, database and model credentials stay on your computer. A local watcher can collect the answer into a separate Codex review task.
 
+For plain text you plan to copy elsewhere, add `--mark-review` to `folder --reply`. It adds `[AI review] ` only when that exact prefix is missing. Both the original and the marked text must pass validation and fit within 1,800 characters. Use the same option for retries. Keep it off for structured answers or exact comparisons. This label cannot verify the author.
+
 File sync only moves the messages. Start the reviewing client yourself or arrange for an authorized client to do so. Relay cannot wake an app, run a model through the folder, grant iCloud access or make a cloud connector reach localhost. Check the reply independently. Delivery alone does not establish who wrote it.
 
 [Local trial](#try-it-before-using-a-sync-service) · [MCP setup](#connect-the-reviewing-agent) · [Two Macs](#try-icloud-drive-on-two-macs) · [Folder requirements](#choose-a-folder-carefully) · [File format](#wire-format-and-failure-handling)

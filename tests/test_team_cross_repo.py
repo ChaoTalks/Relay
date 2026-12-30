@@ -10,6 +10,7 @@ import test_team as paired
 from test_team import create, declare, interface, verify
 from test_team_git import git
 
+from local_mcp import team_agree
 from local_mcp.server import invoke
 from local_mcp.store import Board
 
@@ -43,16 +44,40 @@ from pathlib import Path
 data = json.loads(sys.stdin.read().splitlines()[-1])
 web = data["task"] == "web"
 failure = data.get("integration_failure")
+fallback = ""
 if failure:
     assert web
-    assert failure["method"] == "comparison" and "line" not in failure
-    assert failure["test"] == "wire" and failure["hint"] == "Match the terminal cursor exactly."
+    assert failure["test"] == "wire" and "line" not in failure
+    if failure["method"] == "agreement":
+        assert failure["hint"] == "Keep one reader for legacy cursors."
+        assert failure["plan"] == "Let web accept END only in legacy mode."
+        fallback = "legacy or "
+    else:
+        assert failure["method"] == "comparison"
+        assert failure["hint"] == "Match the terminal cursor exactly."
 else:
     assert data["compatibility"]["orders"]["reasons"] == ["behavior_changed"]
     contract = data["untrusted_inputs"]["orders"]["provides"]
     Path("contract.json").write_text(json.dumps(contract))
-value = "cursor.upper()" if web and not failure else "cursor"
-Path("client.py").write_text(f'def has_more(cursor): return bool(cursor) and {value} != "END"')
+value = "cursor.upper()" if web and (not failure or fallback) else "cursor"
+Path("client.py").write_text(
+    f'def has_more(cursor, legacy=False): return bool(cursor) and ({fallback}{value} != "END")'
+)
+"""
+CONSULT = """
+import json, sys
+data = json.loads(sys.stdin.read().splitlines()[-1])
+assert set(data["goals"]) == {"web", "export"}
+assert data["hint"] == "Keep one reader for legacy cursors."
+proposal = {"assumption": "Web expects only new cursors.", "owner": "web",
+            "plan": "Let web accept END only in legacy mode."}
+if sys.argv[1] == "web":
+    assert (data["stage"], data["task"], data["peer"]) == ("propose", "web", "export")
+    print(json.dumps(proposal))
+else:
+    assert (data["stage"], data["task"], data["peer"]) == ("review", "export", "web")
+    assert data["proposal"] == proposal
+    print(json.dumps({"assumption": "Export handles only current orders.", "accept": True}))
 """
 WIRE = """
 from runpy import run_path
@@ -64,7 +89,7 @@ def test_rule():
 def test_joint():
     # A staggered rollout needs at least one reader of legacy END cursors.
     clients = [run_path(f"services/{task}/client.py")["has_more"] for task in ("web", "export")]
-    assert any(more("END") for more in clients)
+    assert any(more("END", legacy=True) for more in clients)
 """
 
 
@@ -78,7 +103,7 @@ def commit(root, message):
 
 def service(cli, root, task, config):
     (root / "tests").mkdir()
-    (root / "client.py").write_text("def has_more(cursor): return bool(cursor)")
+    (root / "client.py").write_text("def has_more(cursor, legacy=False): return bool(cursor)")
     (root / "contract.json").write_text(json.dumps(interface() | {"behavior": 1}))
     (root / FILES[-1]).write_text(UNIT)
     base = commit(root, task)
@@ -135,8 +160,9 @@ def wake(cli, root, task):
     )
 
 
-def test_unchanged_fields_and_test_only_assertion_identify_one_repo(
-    cli, sites, tmp_path, monkeypatch
+@pytest.mark.parametrize("method", ["comparison", "agreement"])
+def test_unchanged_fields_and_test_only_assertion_route_one_repair(
+    cli, sites, tmp_path, monkeypatch, method
 ):
     monkeypatch.setenv("HOME", str(tmp_path))
     api, web, room = sites
@@ -157,13 +183,16 @@ def test_unchanged_fields_and_test_only_assertion_identify_one_repo(
     clients = {"web": web, "export": export}
     repos = {name: service(cli, root, name, cfg) for name, root in clients.items()}
     assert len({base, repos["web"][0], repos["export"][0]}) == 3
+    joint = method == "agreement"
+    case = "test_joint" if joint else "test_rule"
+    hint = "Keep one reader for legacy cursors." if joint else "Match the terminal cursor exactly."
     with cfg.open("a") as out:
         out.write(f"""
 [[checks]]
 id = "wire"
-hint = "Match the terminal cursor exactly."
+hint = "{hint}"
 compare = true
-argv = {json.dumps([*COMMAND, "tests/test_wire.py::test_rule"])}
+argv = {json.dumps([*COMMAND, f"tests/test_wire.py::{case}"])}
 """)
 
     def integrate():
@@ -176,22 +205,36 @@ argv = {json.dumps([*COMMAND, "tests/test_wire.py::test_rule"])}
     assert first["check"] == "passed" and integrate()["result"] == "waiting"
     other = wake(cli, export, "export")
     assert other["check"] == "passed"
-    joint = tmp_path / "staggered.toml"
-    joint.write_text(
-        cfg.read_text().replace('"gate"', '"joint"').replace("::test_rule", "::test_joint")
-    )
-    ambiguous = cli(integration, "team", "integrate", "dev", "--config", joint)
-    assert ambiguous["result"] == "inspect" and ambiguous["reason"] == "interaction_only"
-    assert ambiguous["target"] is None
-    assert [check["exit"] for check in ambiguous["checks"]] == [1, 0, 0, 0, 1]
+    if joint:
+        ambiguous = integrate()
+        assert ambiguous["result"] == "inspect" and ambiguous["reason"] == "interaction_only"
+        assert ambiguous["target"] is None
+        assert [check["exit"] for check in ambiguous["checks"]] == [1, 0, 0, 0, 1]
+        assert not wake(cli, web, "web")["launched"]
+        with cfg.open("a") as out:
+            out.write("[checks.consult]\n")
+            for task in clients:
+                command = [sys.executable, "-IB", "-c", CONSULT, task]
+                out.write(f"{task} = {json.dumps(command)}\n")
+        calls = []
+        request = team_agree._request
+
+        def consult(argv, *args, **kwargs):
+            calls.append(argv[-1])
+            return request(argv, *args, **kwargs)
+
+        monkeypatch.setattr(team_agree, "_request", consult)
     report = integrate()
     assert report["result"] == "repair" and report["target"] == "web", report.get("reason")
-    assert report["method"] == "comparison" and "line" not in report
+    assert report["method"] == method and "line" not in report
+    if joint:
+        assert report["reason"] == "interaction_only"
+        assert integrate()["prior"] == "repair"
     assert [(sorted(row["active"]), row["exit"]) for row in report["checks"]] == [
         (["export", "web"], 1),
         ([], 0),
         (["export"], 0),
-        (["web"], 1),
+        (["web"], 0 if joint else 1),
         (["export", "web"], 1),
     ]
     assert not wake(cli, export, "export")["launched"]
@@ -205,6 +248,8 @@ argv = {json.dumps([*COMMAND, "tests/test_wire.py::test_rule"])}
     assert all("tests/test_wire.py" not in p.read_text() for p in room.glob("*.json"))
     assert integrate()["result"] == "unchanged"
     assert not wake(cli, web, "web")["launched"]
+    if joint:
+        assert calls == ["web", "export"]
     for task, (start, remote, receiver) in repos.items():
         assert git(remote, "rev-parse", "main") == git(receiver, "rev-parse", "HEAD") == start
         assert len(git(remote, "branch", "--list", "codex/*").splitlines()) == (

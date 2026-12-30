@@ -4,7 +4,7 @@ import re
 import time
 from pathlib import Path
 
-from local_mcp import team_git, team_listen, team_merge
+from local_mcp import team_agree, team_git, team_listen, team_merge
 from local_mcp.store import Problem, content_id
 
 # One explicitly selected, verbose pytest case. Never forward node ids or logs.
@@ -92,6 +92,7 @@ def evaluate(root, cfg, base, pins, rows, timeout, retry):
         commits[task] = ref["commit"]
 
     records = []
+    local = {}
     tasks = sorted(commits)
     result = {"result": "passed", "target": None}
 
@@ -139,11 +140,24 @@ def evaluate(root, cfg, base, pins, rows, timeout, retry):
                 result.update(
                     result="repair", target=target, method="comparison", hint=check["hint"]
                 )
+            elif reason == "interaction_only" and "consult" in check:
+                notes = team_agree.consult(check, rows, timeout)
+                local["consultation"] = notes
+                if notes["status"] == "agreed":
+                    proposal = notes["propose"]
+                    result.update(
+                        result="repair",
+                        target=proposal["owner"],
+                        method="agreement",
+                        plan=proposal["plan"],
+                        hint=check["hint"],
+                    )
         elif site:
             result.update(result="repair", target=site[0], line=site[1], hint=check["hint"])
         break
 
     return result, {
+        **local,
         "commits": commits,
         "bases": bases,
         "trees": trees,

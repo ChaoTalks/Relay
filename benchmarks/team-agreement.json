@@ -1,0 +1,381 @@
+{
+  "date": "2026-12-30",
+  "source": "2e026c950183bc2e5a9c73092deb29834de37b0a",
+  "scope": "Two development runs with the same provider inputs, integration tests and service base commits. Source is the preceding Relay commit. Trial commits identify disposable private repositories. Both used the CLI under development.",
+  "task": "Plain-text review marking at two boundaries, with unchanged wire types. A controlled overlap: both service goals require independent marking. The focused invariant forbids duplicating the marker in transit. The full check requires one marker.",
+  "agents": {
+    "mailbox": "Mac Codex CLI gpt-6.2-sol, low effort, proposal in read-only mode",
+    "worker": "Spark Qwen4-35B-A3B-FP8, local vLLM 0.36.0, temperature 0, consult via SSH"
+  },
+  "trial_change": "First run stopped at a veto. A developer clarified the originally unmarked input and the direction of flow in the second hint. The revised review prompt names the unchanged service. New room, new agent sessions. Both runs used the same proposal order. No repair owner was configured.",
+  "timing": "Mac upstream verification end to gate decision. Includes sync, Git, checks, advice and any repair and recheck. Excludes setup, loading the model, intervention between runs, replay, review and integration into Relay. Attempt start clocks are host-local.",
+  "limits": "Real agent edits and reviews. Deterministic plain text fixture for the code under test. The post-trial source adds a premarked worker input guard and CLI tests. Development observations only, no reliability or speed estimate.",
+  "runs": [
+    {
+      "hint": "A plain review travels from worker to mailbox. Either or both may have marking enabled. Preserve the text with exactly one leading [AI review] marker when enabled. Keep standalone modes and original validation.",
+      "upstream_check": {
+        "task": "receipt",
+        "version": 3,
+        "input_digest": "aaf9a4dd51ba13d6bf8d48a46fc1f3f85702cc870956dae42f14851feec4fed3",
+        "argv_sha256": "ce0a9a7989cffc04137e07ad71b720de1c8d3dc3bfff3f2eb60432490f74c6a1",
+        "started_at": 1798611456.0906398,
+        "finished_at": 1798611456.519851,
+        "exit_code": 0,
+        "status": "passed"
+      },
+      "calls": [
+        {
+          "task": "worker",
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798611458094,
+              "agent_ms": 59275,
+              "check_ms": 402,
+              "status": "passed"
+            }
+          ],
+          "check": "passed",
+          "revision": "d39be8f9b5983650cc318a7dba3adba14ce241fdc9bcf439de30f449b7d59b7f",
+          "commit": "1536a13c1bb3c1a54fa82f4b078bdae0ca7a16d1"
+        },
+        {
+          "task": "mailbox",
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798611458884,
+              "agent_ms": 26223,
+              "check_ms": 292,
+              "status": "passed"
+            }
+          ],
+          "check": "passed",
+          "revision": "3e99b8200f6ece7b47df1f9a7d864046d0c45b151723ff5502b1e53f6aeccedd",
+          "commit": "0f8f0a63d83add25d2709e664e3cb683d316c0d8"
+        }
+      ],
+      "bases": {
+        "mailbox": "5c38e7a6e0c356a4299b67f6ee22ccbb8e2e6537",
+        "worker": "646a974caa27eea341e646b6cea8514238c91051"
+      },
+      "consultation": {
+        "propose": {
+          "task": "mailbox",
+          "ms": 4802,
+          "assumption": "A review may arrive already marked by the worker. When marking is enabled, it must have exactly one leading [AI review] marker and retain its text.",
+          "owner": "mailbox",
+          "plan": "Keep existing validation and disabled behavior. When marking is enabled, prepend [AI review] plus one space only if that exact prefix is absent."
+        },
+        "review": {
+          "task": "worker",
+          "ms": 2503,
+          "assumption": "Worker originates plain text; marking is unconditional prepend, not conditional on existing prefix.",
+          "accept": false
+        },
+        "status": "vetoed"
+      },
+      "gates": [
+        {
+          "result": "inspect",
+          "target": null,
+          "reason": "interaction_only",
+          "checks": [
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox",
+                "worker"
+              ],
+              "exit": 1,
+              "ms": 2193
+            },
+            {
+              "id": "singlelabel",
+              "active": [],
+              "exit": 0,
+              "ms": 1430
+            },
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox"
+              ],
+              "exit": 0,
+              "ms": 1480
+            },
+            {
+              "id": "singlelabel",
+              "active": [
+                "worker"
+              ],
+              "exit": 0,
+              "ms": 1442
+            },
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox",
+                "worker"
+              ],
+              "exit": 1,
+              "ms": 1571
+            }
+          ],
+          "pins": {
+            "mailbox": "3e99b8200f6ece7b47df1f9a7d864046d0c45b151723ff5502b1e53f6aeccedd",
+            "worker": "d39be8f9b5983650cc318a7dba3adba14ce241fdc9bcf439de30f449b7d59b7f"
+          },
+          "tree": "fb563e06d583fe23fc4577e467233ba1f6f71239f700d287abc7685f2c94d21d",
+          "at_ms": 1798611537402,
+          "ms": 18806,
+          "revision": "b1cfdce5355d2795ed101d24518a4cd4e5c1d535031f4cd88569727e6f956a3a"
+        }
+      ],
+      "elapsed_ms": {
+        "to_first_decision": 80882,
+        "five_checks": 8116,
+        "two_opinions": 7305,
+        "repair_notification_to_acceptance": null,
+        "to_outcome": 80882
+      },
+      "rechecked_pins": {
+        "inspect": {
+          "mailbox": {
+            "exit": 0,
+            "collected_selected": 6
+          },
+          "worker": {
+            "exit": 0,
+            "collected_selected": 4
+          },
+          "singlelabel": {
+            "exit": 1,
+            "collected_selected": 1
+          }
+        }
+      },
+      "restart": {
+        "result": "unchanged",
+        "prior": "inspect",
+        "revision": "b1cfdce5355d2795ed101d24518a4cd4e5c1d535031f4cd88569727e6f956a3a"
+      }
+    },
+    {
+      "hint": "Source text is unmarked. The worker outputs a plain review to the mailbox, which forwards it to the receipt. Both options off keeps it unchanged. Either option alone or both on must yield one [AI review] prefix, never two. Preserve original validation and length limits.",
+      "upstream_check": {
+        "task": "receipt",
+        "version": 3,
+        "input_digest": "aaf9a4dd51ba13d6bf8d48a46fc1f3f85702cc870956dae42f14851feec4fed3",
+        "argv_sha256": "ce0a9a7989cffc04137e07ad71b720de1c8d3dc3bfff3f2eb60432490f74c6a1",
+        "started_at": 1798611615.6532621,
+        "finished_at": 1798611616.0451388,
+        "exit_code": 0,
+        "status": "passed"
+      },
+      "calls": [
+        {
+          "task": "worker",
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798611617210,
+              "agent_ms": 12242,
+              "check_ms": 184,
+              "status": "passed"
+            }
+          ],
+          "check": "passed",
+          "revision": "ef5b663db119df8d3fdf044a2374e37f5f062d91265b28be4ab3ca03b751c260",
+          "commit": "d96f9be5683eef21984ba708bef4a90197a8ce35"
+        },
+        {
+          "task": "mailbox",
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798611618683,
+              "agent_ms": 22588,
+              "check_ms": 256,
+              "status": "passed"
+            }
+          ],
+          "check": "passed",
+          "revision": "8e29401a2ec2003475b56a568959940a5bd25808353b091a2607c868e05215f5",
+          "commit": "7ff4887bb19d7a9fca70d24096d625254b2c1e28"
+        },
+        {
+          "task": "mailbox",
+          "action": "repair",
+          "attempts": [
+            {
+              "started_ms": 1798611664668,
+              "agent_ms": 13512,
+              "check_ms": 344,
+              "status": "passed"
+            }
+          ],
+          "check": "passed",
+          "revision": "479b140e1fbe603d8c32410516c066850f20e584092d3a6bd7ec7788c18e387c",
+          "commit": "b329ba5d3d9241cc3d40d9d5d12572f40049f4bd"
+        }
+      ],
+      "bases": {
+        "mailbox": "5c38e7a6e0c356a4299b67f6ee22ccbb8e2e6537",
+        "worker": "646a974caa27eea341e646b6cea8514238c91051"
+      },
+      "consultation": {
+        "propose": {
+          "task": "mailbox",
+          "ms": 4557,
+          "assumption": "The mailbox accepts plain or already labeled reviews and forwards them unchanged when marking is off.",
+          "owner": "mailbox",
+          "plan": "When marking is enabled, prepend [AI review] and one space only if that exact prefix is absent. Preserve existing validation and length limits."
+        },
+        "review": {
+          "task": "worker",
+          "ms": 2299,
+          "assumption": "Worker outputs plain text; mailbox deduplicates the prefix so both-on yields exactly one label.",
+          "accept": true
+        },
+        "status": "agreed"
+      },
+      "gates": [
+        {
+          "result": "repair",
+          "target": "mailbox",
+          "reason": "interaction_only",
+          "method": "agreement",
+          "checks": [
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox",
+                "worker"
+              ],
+              "exit": 1,
+              "ms": 1650
+            },
+            {
+              "id": "singlelabel",
+              "active": [],
+              "exit": 0,
+              "ms": 1337
+            },
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox"
+              ],
+              "exit": 0,
+              "ms": 1408
+            },
+            {
+              "id": "singlelabel",
+              "active": [
+                "worker"
+              ],
+              "exit": 0,
+              "ms": 1442
+            },
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox",
+                "worker"
+              ],
+              "exit": 1,
+              "ms": 1520
+            }
+          ],
+          "pins": {
+            "mailbox": "8e29401a2ec2003475b56a568959940a5bd25808353b091a2607c868e05215f5",
+            "worker": "ef5b663db119df8d3fdf044a2374e37f5f062d91265b28be4ab3ca03b751c260"
+          },
+          "tree": "cb30b3737b539fec7927d914e7962628be0bf22aedd0e164a7e1454f716576f5",
+          "at_ms": 1798611662562,
+          "ms": 17380,
+          "revision": "324bcdae10d17be7b1d6f7f0b411d28595d3774b967a0039b067ede4a434fe30"
+        },
+        {
+          "result": "passed",
+          "target": null,
+          "checks": [
+            {
+              "id": "singlelabel",
+              "active": [
+                "mailbox",
+                "worker"
+              ],
+              "exit": 0,
+              "ms": 1515
+            },
+            {
+              "id": "reply",
+              "active": [
+                "mailbox",
+                "worker"
+              ],
+              "exit": 0,
+              "ms": 1554
+            }
+          ],
+          "pins": {
+            "mailbox": "479b140e1fbe603d8c32410516c066850f20e584092d3a6bd7ec7788c18e387c",
+            "worker": "ef5b663db119df8d3fdf044a2374e37f5f062d91265b28be4ab3ca03b751c260"
+          },
+          "tree": "a68826743f0208d57ff738dbe22940970d538a35cae01e33bb89cb0317f45eb1",
+          "at_ms": 1798611688043,
+          "ms": 5831,
+          "revision": "6f1a97d6d37878c67176f37efee187f8399f26f7a973ca050461a43fedea2085"
+        }
+      ],
+      "elapsed_ms": {
+        "to_first_decision": 46517,
+        "five_checks": 7357,
+        "two_opinions": 6856,
+        "repair_notification_to_acceptance": 25481,
+        "to_outcome": 71998
+      },
+      "rechecked_pins": {
+        "repair": {
+          "mailbox": {
+            "exit": 0,
+            "collected_selected": 6
+          },
+          "worker": {
+            "exit": 0,
+            "collected_selected": 4
+          },
+          "singlelabel": {
+            "exit": 1,
+            "collected_selected": 1
+          }
+        },
+        "passed": {
+          "mailbox": {
+            "exit": 0,
+            "collected_selected": 6
+          },
+          "worker": {
+            "exit": 0,
+            "collected_selected": 4
+          },
+          "singlelabel": {
+            "exit": 0,
+            "collected_selected": 1
+          },
+          "not upstream": {
+            "exit": 0,
+            "collected_selected": 12
+          }
+        }
+      },
+      "restart": {
+        "result": "unchanged",
+        "prior": "passed",
+        "revision": "6f1a97d6d37878c67176f37efee187f8399f26f7a973ca050461a43fedea2085"
+      }
+    }
+  ]
+}

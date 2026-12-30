@@ -572,7 +572,33 @@ Replace the absolute paths, task IDs and file lists with yours. Keep the same di
 
 If the new pair fails, Relay tries both bases, each branch alone and the new pair again. Relay requests a repair only if exactly one branch reproduces the same test and assertion line on its own. The local JSON event lists each run under `checks`, with `active` naming the new branches. The repair message includes the check ID, `method=comparison` and your hint. It contains no guessed implementation line, test log or command. Treat the result as a lead for code review.
 
-A failure only with both branches returns `inspect` with `interaction_only`. Two failing branches, a failing baseline, inconsistent failures or unreadable output also stop automatic assignment. If a correction fails, review the pinned versions before another rollout. [See the two-repository trial](../docs/dispatch.md#one-assertion-two-repositories).
+By default, a failure only with both branches returns `inspect` with `interaction_only`. Two failing branches, a failing baseline, inconsistent failures or unreadable output also stop automatic assignment. If a correction fails, review the pinned versions before another rollout. [See the two-repository trial](../docs/dispatch.md#one-assertion-two-repositories).
+
+### When only the pair fails
+
+Leave the configuration above as it is to send this case to a person. For a well-defined rule you can allow **one proposal and one review**. Use this only if one service can make the fix on its own. A migration requiring coordinated releases or a decision about who owns the rule belongs with the team.
+
+Insert this table after the `hint` for the single `compare = true` check, **before** the next `[[checks]]`. Match the two task names. Order matters. In this example the client proposes and the exporter reviews. Either service may own the fix.
+
+```toml
+[checks.consult]
+client = ["codex", "exec", "--ephemeral", "--sandbox", "read-only", "-"]
+exporter = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "my-spark", "/srv/relay/review-exporter"]
+```
+
+These are example commands that **you** authorize on the gate host. Run the gate from the trusted integration repository. Replace the SSH alias and executable with your own. A read-only wrapper on the worker can invoke the following command with an already running loopback model. Adapt the paths, port and model name. Use `--file` only to add specific local files the advisor may read.
+
+```sh
+python3 -IB /srv/relay/examples/local_edit.py --consult --model qwen4 --port 8000 --key-file /srv/relay/worker.key
+```
+
+Write the input, the order in which the services see it and the required outcome in `hint`. For example, “The original review is unmarked. It goes through the worker and then the mailbox. Either switch or both together should produce exactly one label.” Keep both `team wake` listeners on `--repair-from gate` and restart the integration listener after changing the TOML.
+
+- Relay consults the agents only after the old pair and both single upgrades pass, and the new pair fails twice at the same assertion. The input on stdin ends with a JSON line containing the two task goals, the hint, `stage`, `task` and `peer`. The second advisor also receives the proposal and the name of the service that would stay unchanged.
+- Each command returns one JSON object on stdout. The first supplies `assumption`, `owner` (one task name or `inspect`) and `plan`. The second supplies `assumption` and a boolean `accept`. Use short, single-line text without paths, quotes or credentials. These commands run with the gate operator’s permissions outside the disposable test tree. [Review the trust boundary](../SECURITY.md#automated-edits-and-git-review).
+- Check `consultation.status` in the local event. Only `agreed` permits a targeted repair on the pinned pair. The other service keeps its commit. Relay reruns the checks from the beginning. A veto, deferral, invalid reply or timeout leaves the gate at `inspect`. No second round runs automatically. Review the local notes and both revisions before changing the requirement or the deployment plan.
+
+[Follow a veto and a successful repair on the same task](../docs/dispatch.md#one-proposal-one-review).
 
 ## Open the desktop demo
 

@@ -37,6 +37,9 @@ def add_parser(cmd):
     mode.add_argument("--read", metavar="ID", help="Read a single exchange by ID")
     mode.add_argument("--reply", metavar="ID", help="Send a plain-text answer from standard input")
     parser.add_argument(
+        "--mark-review", action="store_true", help="Add [AI review] once to a plain --reply"
+    )
+    parser.add_argument(
         "--brief-bytes", action="store_true", help="Include the UTF-8 brief length with --task"
     )
     parser.add_argument(
@@ -252,9 +255,13 @@ def pending(directory, *, selected=None):
         return result
 
 
-def _reply_frame(brief, answer):
+def _validate_answer(answer):
     if not valid(answer, {"type": "string", "maxLength": 1800}) or muse.SENSITIVE.search(answer):
         raise Problem("folder_invalid_answer")
+
+
+def _reply_frame(brief, answer):
+    _validate_answer(answer)
     return {
         "id": brief["id"],
         "answer": answer,
@@ -320,6 +327,9 @@ def run(root, opts):
     text_sha256 = getattr(opts, "text_sha256", False)
     if text_sha256 and opts.task is None:
         raise Problem("folder_invalid_text_sha256")
+    mark_review = getattr(opts, "mark_review", False)
+    if mark_review and opts.reply is None:
+        raise Problem("folder_invalid_mark_review")
     if opts.pending:
         return {"pending": pending(opts.folder)}
     if opts.read is not None:
@@ -328,7 +338,13 @@ def run(root, opts):
         text = sys.stdin.read(1802)
         if len(text) > 1801:
             raise Problem("folder_invalid_answer")
-        return send_reply(opts.folder, opts.reply, text.removesuffix("\n"))
+        answer = text.removesuffix("\n")
+        if mark_review:
+            _validate_answer(answer)
+            prefix = "[AI review] "
+            if not answer.startswith(prefix):
+                answer = prefix + answer
+        return send_reply(opts.folder, opts.reply, answer)
     if not valid(opts.task, KEY["task"]):
         raise Problem("invalid_task")
     with _box(opts.folder, sender=root) as fd:

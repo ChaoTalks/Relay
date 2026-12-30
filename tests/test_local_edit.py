@@ -179,3 +179,51 @@ def test_disjoint_edits_apply_to_original_positions():
 def test_invalid_edit_schema(bad):
     with pytest.raises(ValueError):
         agent.replacements(bad, {"f": "x"})
+
+
+@pytest.mark.parametrize(
+    ("stage", "result"),
+    [
+        ("propose", {"assumption": "Stable", "owner": "peer", "plan": "Keep original input"}),
+        ("review", {"assumption": "Unclear", "accept": False}),
+    ],
+)
+def test_consult_is_one_read_only_call(project, stage, result, transport, monkeypatch, capsys):
+    task = {"task": "client", "peer": "peer", "stage": stage}
+    prompt = b"Compare.\n" + json.dumps(task).encode() + b"\n"
+    argv = ["local_edit.py", "--port", "8080", "--model", "local", "--consult"]
+    if stage == "review":
+        argv += ["--file", "api.json"]
+    monkeypatch.setattr(agent.sys, "argv", argv)
+    monkeypatch.setattr(agent.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(prompt)))
+    monkeypatch.setattr(agent, "save", lambda *_: pytest.fail("unexpected write"))
+    client = transport.return_value
+    client.getresponse.return_value = response(json.dumps(result))
+    agent.main()
+    assert json.loads(capsys.readouterr().out) == result
+    client.request.assert_called_once()
+    body = json.loads(client.request.call_args.args[2])
+    schema = body["structured_outputs"]["json"]
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) == result.keys() == schema["properties"].keys()
+    text = body["messages"][0]["content"]
+    assert text.startswith(prompt.decode()) and agent.GUIDE not in text
+    assert ('{"x":"integer"}' in text) == (stage == "review")
+    if stage == "propose":
+        assert schema["properties"]["owner"]["enum"] == ["client", "peer", "inspect"]
+
+
+def test_consult_rejects_edits_without_retry(project, transport, tmp_path):
+    project.consult = True
+    transport.return_value.getresponse.return_value = response(patch(("src/lib.py", "x", "y")))
+    with pytest.raises(agent.Refused, match="invalid_opinion"):
+        agent.edit(project, b'{"stage":"review","task":"mac","peer":"spark"}')
+    assert transport.call_count == 1
+    assert (tmp_path / "src/lib.py").read_bytes() == b"x = 1\r\n"
+
+
+def test_consult_requires_local_opt_in(project, transport):
+    project.file = []
+    with pytest.raises(agent.Refused, match="invalid_input"):
+        agent.edit(project, b'{"stage":"review","task":"mac","peer":"spark"}')
+    transport.assert_not_called()

@@ -70,7 +70,10 @@ def _config(path):
     _require(isinstance(checks, list) and 1 <= len(checks) <= 16)
     seen = set()
     for check in checks:
-        _require(isinstance(check, dict) and check.keys() - {"compare"} == {"id", "argv", "hint"})
+        _require(
+            isinstance(check, dict)
+            and check.keys() - {"compare", "consult"} == {"id", "argv", "hint"}
+        )
         if "compare" in check:
             _require(type(check["compare"]) is bool and separate and len(services) == 2)
         memory.check_name(check["id"])
@@ -82,13 +85,25 @@ def _config(path):
             and hint.isprintable()
             and not muse.SENSITIVE.search(hint)
         )
-        argv = check["argv"]
-        _require(
-            isinstance(argv, list)
-            and 1 <= len(argv) <= 128
-            and all(isinstance(s, str) and "\0" not in s for s in argv)
-            and argv[0]
-        )
+        commands = [check["argv"]]
+        if "consult" in check:
+            advisors = check["consult"]
+            _require(
+                check.get("compare") is True
+                and isinstance(advisors, dict)
+                and advisors.keys() == services.keys()
+                and "inspect" not in advisors
+            )
+            commands.extend(advisors.values())
+            # Proposal order matters even when hashing a configuration with sorted keys.
+            check["consult"] = list(advisors.items())
+        for argv in commands:
+            _require(
+                isinstance(argv, list)
+                and 1 <= len(argv) <= 128
+                and all(isinstance(s, str) and "\0" not in s for s in argv)
+                and argv[0]
+            )
     return cfg
 
 

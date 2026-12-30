@@ -4,7 +4,7 @@ import json
 import re
 import time
 
-from local_mcp import memory_sync, server, team, team_graph, team_source
+from local_mcp import memory_sync, server, team, team_agree, team_graph, team_source
 from local_mcp.store import Problem, content_id
 
 REPORT = "Relay integration report v1"
@@ -87,12 +87,13 @@ def failure(task, gate, heads, status):
     ):
         return None
     if "method" in data:
-        if (
-            data["method"] != "comparison"
-            or data.get("reason") != "one_regression"
-            or "line" in data
-            or len(row["needs"]) != 2
-        ):
+        if "line" in data or len(row["needs"]) != 2:
+            return None
+        if data["method"] == "agreement":
+            if data.get("reason") != "interaction_only" or not team_agree.brief(data.get("plan")):
+                return None
+            return {k: data[k] for k in ("test", "method", "hint", "plan")}
+        if data["method"] != "comparison" or data.get("reason") != "one_regression":
             return None
         return {k: data[k] for k in ("test", "method", "hint")}
     if type(data.get("line")) is not int or not 1 <= data["line"] <= 9999999:

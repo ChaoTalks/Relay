@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- Opt into [one proposal and one review](local_mcp/README.md#when-only-the-pair-fails) when a regression appears only in a pair of upgraded services. The default remains manual inspection. The local vLLM example supports read-only `--consult`.
+- Use `--mark-review` for copied plain-text answers in the one-shot Qwen example and `folder --reply`. A reply passing through both gets one label.
+
 - [Test independent Git repositories together](local_mcp/README.md#two-services-in-separate-repositories). Declare a rule change with `behavior` and opt into `compare = true` on a single assertion to isolate a regression across two branches.
 - Normalize CRLF and lone CR to LF for new plain-text replies and expected answers. Keep internal Unicode separators intact and accept exact retries of older receipts.
 

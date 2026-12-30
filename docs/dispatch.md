@@ -326,6 +326,31 @@ The Mac recorded **74.615 seconds** from upstream verification to final acceptan
 
 This was one seeded conflict. Rechecking the same Git trees reproduced the original failure and the corrected pass. A separate automated regression uses a staged cursor rollout that fails only when **both** changes land. Relay returns `inspect` in that case. People still specify the rule, write the invariant, authorize the agents, resolve ambiguous ownership and review the code. [Set up separate repositories](../local_mcp/README.md#two-services-in-separate-repositories) · [Inspect the sanitized event record](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-cross-repo.json).
 
+### One proposal, one review
+
+A copied review should still be recognizable after leaving Relay. The Qwen worker and the shared-folder CLI each gained an optional `--mark-review` switch. On a plain, unmarked answer, enabling either switch should add one `[AI review]` label. Turning both on must still produce just one.
+
+We gave each team the standalone marking requirement. This deliberately created overlapping responsibilities. The upstream receipt task introduced a new rule and verification case without changing the message schema. Codex CLI on Mac and Qwen4 on Spark worked in parallel in independent temporary Git repositories based on real Relay code. A fourth checkout ran the integration suite against both deliveries. The fixture used fixed review text, and real models developed and reviewed the changes.
+
+Both initial deliveries passed their local checks (six mailbox cases and four worker cases). The old pair and either upgrade alone passed the no-duplicate assertion. The new pair failed twice on the same line. No service was named in the assertion. We ran two trials from the same base commits.
+
+| Mac wall clock | First run | Second run |
+| --- | ---: | ---: |
+| Five isolated checks | 8.116 s | 7.357 s |
+| Proposal and review | 7.305 s | 6.856 s |
+| Repair through acceptance | No repair | 25.481 s |
+| Verification to outcome | 80.882 s to review | 71.998 s to pass |
+
+**First run.** Codex proposed adding the prefix at the mailbox only when missing. Qwen4 objected that the worker always prepends a label. Relay returned `inspect` and left both deliveries alone. It did not try to persuade the reviewer.
+
+**Developer intervention.** We started a new room and fresh sessions. We clarified that the original text was unmarked and described its route in the hint. The review prompt now names the service whose behavior would stay unchanged. No repair owner was specified. The first run remains closed at the veto.
+
+**Second run.** Codex proposed a mailbox guard again. Qwen4 accepted the plan, keeping its existing worker behavior. Relay sent one repair to Codex. The focused check and all 12 downstream cases, including that check, passed. The worker commit did not change. No operator intervened after the second publication. Checking both gates again returned their previous decisions. Neither review repository’s main branch moved.
+
+Replaying the pinned trees confirmed both initial failures and the final pass. We also guarded against a model returning text already marked at its source and tested all four CLI switch combinations after the trial. The label carries no authentication or authority.
+
+Timing includes sync, Git delivery, consultation and any retest. It excludes setup, loading the model, work between trials, later replay and final code review. Worker edit times differed substantially (59.275 and 12.242 seconds). The two trials have different outcomes and prompts. They establish no speedup or general success rate. [Configure the two advisors](../local_mcp/README.md#when-only-the-pair-fails) · [View both records](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-agreement.json).
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.

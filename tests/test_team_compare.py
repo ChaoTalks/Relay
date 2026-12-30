@@ -83,6 +83,15 @@ def test_review_only_when_the_pinned_pair_and_comparison_are_valid():
         return team_listen.failure("web", "gate", {"gate": [row]}, status)
 
     assert notice({}) == {"test": "wire", "method": "comparison", "hint": "Preserve text."}
+    joint = {"method": "agreement", "reason": "interaction_only", "plan": "Preserve case."}
+    assert notice(joint) == {
+        "test": "wire",
+        "method": "agreement",
+        "hint": "Preserve text.",
+        "plan": "Preserve case.",
+    }
+    for change in ({"line": 1}, {"plan": ""}, {"plan": "/tmp"}, {"reason": "one_regression"}):
+        assert notice(joint | change) is None
     for delta in (
         {"reason": "interaction_only"},
         {"target": "api"},
@@ -92,6 +101,7 @@ def test_review_only_when_the_pinned_pair_and_comparison_are_valid():
         assert notice(delta) is None
     report["needs"].pop("api")
     assert notice({}) is None
+    assert notice(joint) is None
 
 
 @pytest.mark.parametrize("invalid", ["mixed", "relative", "overlap", "wrong_count", "nonbool"])
@@ -111,5 +121,68 @@ def test_invalid_comparison_configuration(tmp_path, invalid):
         config
         + f'[[checks]]\nid="check"\nhint="Compare"\ncompare={compare}\nargv={json.dumps([sys.executable])}'
     )
+    with pytest.raises(Problem, match="invalid_integration_config"):
+        team_integrate._config(path)
+
+
+@pytest.mark.parametrize(
+    "change,review,outcome",
+    [
+        ({"owner": "inspect"}, None, "deferred"),
+        ({"owner": "another"}, None, "unavailable"),
+        ({"plan": "/private/info"}, None, "unavailable"),
+        ({"plan": 'use "quoted" text'}, None, "unavailable"),
+        ({"assumption": "a\nb"}, None, "unavailable"),
+        ({"extra": 1}, None, "unavailable"),
+        ({}, b'{"assumption":"OK","accept":true,"accept":false}', "unavailable"),
+        ({}, b'{"assumption":"OK","accept":1}', "unavailable"),
+        ({}, b'{"assumption":"Needs another service","accept":false}', "vetoed"),
+        ({}, Problem("worker_timeout"), "unavailable"),
+    ],
+)
+def test_joint_consultation_stops_without_explicit_agreement(monkeypatch, change, review, outcome):
+    from local_mcp import team_agree
+
+    check = {"consult": [("web", ["first"]), ("export", ["second"])], "hint": "One reader"}
+    rows = {name: {"goal": name, "context": "private context"} for name in ["web", "export"]}
+    proposal = {"assumption": "Web reads", "plan": "Keep the reader", "owner": "web"} | change
+    calls = []
+
+    def request(command, data, timeout, *, limit):
+        assert timeout == 9 and limit == 4096
+        assert b"private context" not in data
+        calls.append(command[0])
+        if command == ["first"]:
+            return json.dumps(proposal).encode()
+        if isinstance(review, Problem):
+            raise review
+        return review
+
+    monkeypatch.setattr(team_agree, "_request", request)
+    notes = team_agree.consult(check, rows, 9)
+    assert notes["status"] == outcome
+    assert calls == (["first"] if review is None else ["first", "second"])
+    assert "/private" not in json.dumps(notes)
+
+
+@pytest.mark.parametrize("invalid", ["single", "wrong_service", "shell", "disabled", "empty"])
+def test_consultation_requires_two_local_commands_and_comparison(tmp_path, invalid):
+    path = tmp_path / "compare.toml"
+    config = 'task="gate"\n'
+    for name in ["api", "web"]:
+        config += f"[services.{name}]\nrepo={json.dumps(str(tmp_path / name))}\n"
+        config += 'remote="review"\nfiles=["a"]\nedit=["a"]\n'
+    config += '[[checks]]\nid="wire"\nhint="Compare"\nargv=["pytest"]\n'
+    if invalid != "disabled":
+        config += "compare=true\n"
+    config += '[checks.consult]\nweb=["first"]\n'
+    config += {
+        "single": "",
+        "wrong_service": 'other=["second"]',
+        "shell": 'api="second"',
+        "disabled": 'api=["second"]',
+        "empty": "api=[]",
+    }[invalid]
+    path.write_text(config)
     with pytest.raises(Problem, match="invalid_integration_config"):
         team_integrate._config(path)
