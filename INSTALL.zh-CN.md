@@ -120,9 +120,11 @@ python3 -IB /path/to/Relay/install.py install --project . --client codex \
 
 > 请把 `git@github.com:ChaoTalks/Relay.git` 克隆到临时目录，给当前项目的 Codex 和已核验的 SSH 主机 `spark` 上的 Qwen4 安装并配对 Relay，Spark 用独立临时目录和现有的 `/srv/Qwen4-35B-A3B-FP8`、`/srv/q4env/bin/python`，保留已有安装和配置，开启本机自动交接但不开同步，只通过 Relay 把这个示例的分页规则和实现摘要发给 Qwen4 复核一次，收到后请你在 Mac 上核实、修复并补测试。
 
-这句话只同意发这份摘要。换成公司项目，先确认哪些内容可以发出去。临时目录适合试用，长期使用请把接收端装在固定位置。项目里已经配过名叫 `spark` 的设备，试用时请另取一个设备名。
+这句话只同意发这份摘要。换成公司项目，先确认哪些内容可以发出去。临时目录适合试用，长期使用请把接收端装在固定位置。只换设备名不会改变 Spark 上的安装位置。
 
-- **技能装好了没？** 运行 `python3 -IB .agent-space/relay/install.py doctor --project .`，看 `skills` 里有没有 `codex`。如果 `skill_permission_required` 为真，在客户端允许写入技能目录，再单独跑一次本机安装，别带配对和试发参数。
+**想保留原有接收端？** 试用时先别用 `--setup-qwen4`。在 Spark 上用 `trial=$(mktemp -d /tmp/relay.XXXXXXXX)` 建一个私有目录。只把源码里的 `install.py`、`examples/qwen_worker.py` 和 `examples/warm_worker.py` 复制进去，保留 `examples` 子目录。换好模型和 Python 路径后，运行 `HOME="$trial" python3 -IB "$trial/install.py" worker --qwen4 --model /srv/Qwen4-35B-A3B-FP8 --python /srv/q4env/bin/python`。回到 Mac，用 `.agent-space/relay/relay device add trial --host spark --worker REMOTE_PATH` 配对。把 `REMOTE_PATH` 换成 Spark 上 `$trial/.relay-worker-qwen4/worker` 展开后的绝对路径，`trial` 这个设备名也要挑个没用过的。
+
+- **技能装好了没？** 运行 `python3 -IB .agent-space/relay/install.py doctor --project .`，看 `skills` 里有没有 `codex`。如果没有，回头看**安装时**有没有返回 `skill_permission_required: true`。有的话，在客户端允许写入技能目录，再单独跑一次本机安装。如果原本打算安装时一起配对，遇到这个提示时安装器还没连上 Spark。用 `.agent-space/relay/relay device list` 查一下，缺哪台就补配哪台。
 - **Qwen4 回了什么？** 先用 `.agent-space/relay/relay queue list --compact` 找到原任务编号，再把编号填到 `.agent-space/relay/relay queue receipt TASK` 里。配对时核对指纹不会加载模型。如果不确定上一次有没有发出去，先[查队列](docs/dispatch.zh-CN.md)，别急着重发。
 - **问题修好了吗？** 用同一条回归测试先复现问题，再验证修复。Codex 记下验收结果后，用 `.agent-space/relay/relay auto read --facts --compact` 查看 `local_work`，对应任务应该显示 `phase: completed`。原来的回件还会留在队列里，看到 `review` 不用再做一遍。
 
