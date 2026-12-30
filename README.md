@@ -11,6 +11,8 @@ You own checkout. A teammate owns invoicing. When the discount rule changes, you
 
 **Relay brings both recommendations, their reasoning and the proposed tests into one review.** You decide which rule to use and what each agent can edit.
 
+**[Use your existing GitHub organization](INSTALL.md#github-team).** Give your GitHub team write access to a dedicated private context repository. Each engineer specifies its HTTPS URL in their own project. Your code repositories keep their own permissions. There’s no Relay server to deploy.
+
 [![Codex on Mac and Qwen4 on Spark review the same discount rule in parallel. Full 75-second replay.](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif)
 
 <p align="center">
@@ -35,6 +37,8 @@ We stopped at human approval. Neither service was edited and the six proposed ch
 1. **Identify affected services.** [Declare the contracts](local_mcp/README.md#team-handoffs) and [start a listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) for each consumer. Listeners poll for verified updates. In our example the field stayed an integer. An explicit change in the behavior version flagged both services.
 2. **Review in parallel.** Each engineer configures a trusted agent and its scope. [Preview a joint decision](local_mcp/README.md#one-decision-for-two-services) with `team decide`. Compare both answers and check the boundary cases. Even when the agents agree, edits wait for your approval.
 3. **Test the combination.** After approval each agent can run local tests and shared checks, then deliver a separate review branch. A configured [integration listener](local_mcp/README.md#test-downstream-branches-together) waits for both branches and tests them in isolation. Your team reviews and merges the code.
+
+**Three engineers, three repositories.** Suppose Orders proposes cutting the payment window from 30 minutes to 15. The API fields stay the same. The Payments agent flags a charge that could still succeed at minute 20. The Notifications agent spots a reminder scheduled for that same minute. Both agents [track the same Orders revision](INSTALL.md#github-team). Before anyone edits code, the team can decide what to show a customer whose payment clears after the order expires.
 
 [Set up a joint review](PRODUCT.md#run-a-joint-review) · [Connect your agents](#connect-your-agents) · [Try a local handoff](#try-a-local-handoff)
 
@@ -61,7 +65,7 @@ Relay is local-first. It keeps notes in your project by default and never reads 
 
 ## Quick start
 
-**Trying this with a teammate?** Install Relay in each project, [declare your dependencies](local_mcp/README.md#team-handoffs) and [preview a joint review](PRODUCT.md#run-a-joint-review). The local self-check below leaves other agents idle.
+**Trying this with a teammate?** [Connect your projects through GitHub](INSTALL.md#github-team), [declare your dependencies](local_mcp/README.md#team-handoffs) and [preview a joint review](PRODUCT.md#run-a-joint-review). The local self-check below leaves other agents idle.
 
 Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay).
 
@@ -71,7 +75,7 @@ Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https:
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. Open a fresh session after installation and work as usual. Review the project instructions before committing. [Check the settings or turn off automatic handoff](INSTALL.md#automatic-handoff).
 
-**Sharing context across machines?** Use [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if one machine can reach the other. Otherwise, give both machines read and write access to an [empty private Git repository](local_mcp/README.md#git-context-sync). Follow the [HTTPS setup](INSTALL.md#pair-over-https) to install and pair in one command per device, or use your existing GitHub SSH keys. For a new project you can approve future sharing in the install request. For an existing project, pair first and review the note before sharing. After simultaneous offline edits, [compare the versions](local_mcp/README.md#review-offline-edits) and record one decision for both agents. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
+**Switching machines on your own?** Use [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if one machine can reach the other. Otherwise, give both machines read and write access to an [empty private Git repository](local_mcp/README.md#git-context-sync). Follow the [HTTPS setup](INSTALL.md#pair-over-https) to install and pair in one command per device, or use your existing GitHub SSH keys. For a new project you can approve future sharing in the install request. For an existing project, pair first and review the note before sharing. After simultaneous offline edits, [compare the versions](local_mcp/README.md#review-offline-edits) and record one decision for both agents. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
 
 **Running Qwen4 on Spark from your Mac?** If [SSH and Qwen4 are ready](INSTALL.md#set-up-qwen4-on-spark-from-your-mac), substitute your Spark paths and send Codex this instead.
 

@@ -14,11 +14,63 @@ Open your target project in a coding agent that can run local commands and send 
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. If you already have a checkout, give your agent the path to `install.py` and skip the clone. [Automatic handoff](#automatic-handoff) is optional. Installing the skill alone leaves it off.
 
-For personal progress, [pair over HTTPS](#pair-over-https) without SSH. To set up a remote SSH worker, use the [Mac and Spark request](README.md#quick-start) after checking [what the Spark needs](#set-up-qwen4-on-spark-from-your-mac).
+Working with teammates? [Connect your service repositories](#github-team). For personal progress, [pair over HTTPS](#pair-over-https) without SSH. To set up a remote SSH worker, use the [Mac and Spark request](README.md#quick-start) after checking [what the Spark needs](#set-up-qwen4-on-spark-from-your-mac).
+
+<a id="github-team"></a>
+## Share tasks across repositories in your GitHub organization
+
+Three engineers maintain `orders-api`, `payments` and `notifications`. They want to check a proposed 15-minute payment window together. **One private context repository and your existing GitHub team are enough for sync.** No Relay server or SSH connection between machines is needed. Each engineer explicitly chooses the same repository URL. Relay never picks one from your organization.
+
+**Set up the repository once**
+
+1. Create an empty private repository such as `ORG/orders-context`. Skip the README, license and ignore file. Reserve it for Relay’s `relay-memory` branch. Keep the three code repositories and their permissions separate.
+2. Give the participating team [Write access](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization). Check organization base permissions and other readers. Anyone who can read the repository can read the plaintext history. Use separate repositories for groups that should not see each other’s tasks.
+3. Check that policy allows the first push to create `relay-memory` and each publisher to push directly to it. Organization membership alone does not guarantee this. Each machine needs noninteractive Git HTTPS access, including SSO authorization where required. Keep tokens out of URLs and prompts.
+
+**Connect each project**
+
+From each service root, install the same Relay version using a trusted checkout. Replace the path and `ORG`. Skip installation if already set up. The installer’s `--git-context` shortcut is for [personal progress](#pair-over-https).
+
+```sh
+python3 -IB /path/to/Relay/install.py install --project . --client codex
+```
+
+In `orders-api` only, initialize the team channel once.
+
+```sh
+.agent-space/relay/relay memory pair orders --git https://github.com/ORG/orders-context.git --init
+```
+
+In `payments` and `notifications`, join without `--init`.
+
+```sh
+.agent-space/relay/relay memory pair orders --git https://github.com/ORG/orders-context.git
+```
+
+Compare the returned `channel` IDs before sharing. Pairing alone sends no notes. Leave this polling command running in a separate terminal in each project.
+
+```sh
+.agent-space/relay/relay team sync orders --watch
+```
+
+**Check both directions**
+
+Start with three [local tasks](local_mcp/README.md#coordinate-concurrent-work), one publisher per task. Review what can be shared first. Tracking includes future updates to task text, eligible replies and check summaries. Prefix each command below with `.agent-space/relay/relay`.
+
+| Project | What to do |
+| --- | --- |
+| `orders-api` | Run `team track orders api` to share the current 30-minute rule. |
+| Both consumers | Run `team list orders`. Replace `API_REV` below with the full `revision` of `api`. Run `team read orders api --expect API_REV` and check the rule against the actual contract. Continue only at `ready` or `reported_done`. |
+| `payments` | Run `team track orders payment --needs api=API_REV`. |
+| `notifications` | Run `team track orders reminder --needs api=API_REV`. |
+
+Back in `orders-api`, check that `team list orders` shows both downstream revisions. Joining alone only proves read access. When the Orders agent updates the task with the 15-minute proposal, run `team plan orders` in each downstream project after sync. Look for `adapt` on `payment` and `reminder`, with the same new `api` revision in `inputs`. Both agents can now review what happens at minute 20.
+
+Sync does not launch models, push service code or approve changes. [Review the rule together](PRODUCT.md#run-a-joint-review) and get human approval before either service changes, even if both agents agree.
 
 ## Pair over HTTPS
 
-One command on **each** machine installs Relay, checks it and pairs a personal handoff. Git carries the note. An agent on the Mac can only run the Spark half if it already has a way to run commands there. Otherwise give each local agent its part. Qwen4 needs a local host that can run the CLI. For a team room use [a named pairing](local_mcp/README.md#git-context-sync).
+One command on **each** machine installs Relay, checks it and pairs a personal handoff. Git carries the note. An agent on the Mac can only run the Spark half if it already has a way to run commands there. Otherwise give each local agent its part. Qwen4 needs a local host that can run the CLI. For a team room use [a named pairing](#github-team).
 
 Use one empty **private** repository for this note. Skip the README, license and ignore file. Check its members first. Anyone with read access can read the full plaintext history. Each machine needs noninteractive Git HTTPS access. A browser login alone may not work. Keep tokens out of URLs and prompts.
 

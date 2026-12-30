@@ -11,6 +11,8 @@
 
 **Relay 把两边的建议、理由和待确认的验收用例放到一起。** 用哪条规则，两个服务分别能改什么，由你们决定。
 
+**[沿用公司的 GitHub 组织和团队权限](INSTALL.zh-CN.md#github-team)，无需额外部署 Relay 服务器。** 团队共用一个私有的上下文仓库。每位工程师在自己的项目里指定同一个 HTTPS 地址，选好要共享的任务。各服务的代码权限照旧。
+
 [![Mac 上的 Codex 和 Spark 上的 Qwen4 并行评审折扣规则。完整回放，共 75 秒。](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif)
 
 <p align="center">
@@ -35,6 +37,8 @@
 1. **找出受影响的服务。** [登记接口约定](local_mcp/README.zh-CN.md#跨机协作)，给每个下游[开启监听](local_mcp/README.zh-CN.md#接口一变怎么让两台机器上的助手各自开工)，定期检查已验证的更新。这次字段类型没变，上游在声明里更新了业务规则版本，Relay 因而提醒两边重新核对。
 2. **让两边同时审。** 每位工程师在自己的项目里选好 Agent，划定可改范围。用 `team decide` [查看两边的建议](local_mcp/README.zh-CN.md#两个服务只问一次)，一起核对边界用例。哪怕意见一致，也要等人确认后才动手。
 3. **把两个分支放在一起验。** 确认后，各自跑本地测试和共享用例，通过后分别交付评审分支。配好[集成监听](local_mcp/README.zh-CN.md#分支到齐后一起验收)，分支到齐就能在隔离环境里联测。最终由团队审查、合并。
+
+**三位工程师，各管一个仓库。** 订单团队想把付款时限从 30 分钟缩短到 15 分钟，接口字段没变。支付服务的 Agent 发现，银行可能到第 20 分钟才确认扣款成功。通知服务的 Agent 查到，催付短信也定在那时发送。两个下游都跟踪[同一版订单规则](INSTALL.zh-CN.md#github-team)。动代码之前，三个人先把这个问题说清楚。订单已过期，钱却扣了，该给顾客发什么消息？
 
 [和同事一起评审一次变更](PRODUCT.zh-CN.md#和同事一起评审一次变更) · [连接你的助手](#连接你的助手) · [在本机试一次交接](#先在本机跑通收发)
 
@@ -61,7 +65,7 @@
 
 ## 快速开始
 
-**和同事一起试？** 在两个项目里分别安装并[配置服务依赖](local_mcp/README.zh-CN.md#跨机协作)，再按[共同评审指南](PRODUCT.zh-CN.md#和同事一起评审一次变更)查看两边的只读建议。下方的单机自检不会启动其他 Agent。
+**和同事一起试？** 先[用 GitHub 连接各自的项目](INSTALL.zh-CN.md#github-team)，再[配置服务依赖](local_mcp/README.zh-CN.md#跨机协作)，按[共同评审指南](PRODUCT.zh-CN.md#和同事一起评审一次变更)查看两边的只读建议。下方的单机自检不会启动其他 Agent。
 
 准备一台装有 Python 3.11 或更高版本的 Mac 或 Linux 电脑，确认你能访问 [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay)。
 
@@ -71,7 +75,7 @@
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。装好后新开一个会话，像平常一样提需求。提交前看一眼项目说明的改动。[查看设置或关闭自动交接](INSTALL.zh-CN.md#自动交接)
 
-**想在两台机器间共享上下文？** 能用 [SSH 直连](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，就沿用它。不能直连，可以新建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，让两台机器都能读写。走 [HTTPS](INSTALL.zh-CN.md#pair-over-https)，每台机器一条命令就能装好并配对。平时用 SSH 访问 GitHub 的话，沿用现有密钥就行。新项目可以在安装时一并授权共享后续进度。已有项目先配对，看过原来的记录再决定。两边离线时都改过进度，重连后可以[只看有分歧的地方](local_mcp/README.zh-CN.md#review-offline-edits)，在一台电脑上做一次决定。第三种选择是[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码仍放在原来的仓库里。
+**一个人换台电脑接着做？** 能用 [SSH 直连](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，就沿用它。不能直连，可以新建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，让两台机器都能读写。走 [HTTPS](INSTALL.zh-CN.md#pair-over-https)，每台机器一条命令就能装好并配对。平时用 SSH 访问 GitHub 的话，沿用现有密钥就行。新项目可以在安装时一并授权共享后续进度。已有项目先配对，看过原来的记录再决定。两边离线时都改过进度，重连后可以[只看有分歧的地方](local_mcp/README.zh-CN.md#review-offline-edits)，在一台电脑上做一次决定。第三种选择是[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码仍放在原来的仓库里。
 
 **想从 Mac 调用 Spark 上的 Qwen4？** 如果 [SSH 和 Qwen4 都准备好了](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)，把下面两条路径换成 Spark 上的实际路径，改发这一句。
 

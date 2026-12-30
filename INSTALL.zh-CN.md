@@ -14,12 +14,64 @@ Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。如果已下载源码，直接告诉助手 `install.py` 的位置，跳过克隆。[自动交接](#自动交接)由你选择，只装技能不会开启它。
 
-只想同步个人进度，可以直接[用 HTTPS 配对](#pair-over-https)。想从 Mac 通过 SSH 安装远端工作程序，先看看 [Spark 上要准备什么](#在-mac-上为-spark-配好-qwen4)，然后把[首页里给 Mac 和 Spark 配对的那句话](README.zh-CN.md#快速开始)发给 Codex。
+多人协作，先[把各自的项目接进同一个频道](#github-team)。只想同步个人进度，可以直接[用 HTTPS 配对](#pair-over-https)。想从 Mac 通过 SSH 安装远端工作程序，先看看 [Spark 上要准备什么](#在-mac-上为-spark-配好-qwen4)，然后把[首页里给 Mac 和 Spark 配对的那句话](README.zh-CN.md#快速开始)发给 Codex。
+
+<a id="github-team"></a>
+## 用现有 GitHub 组织跨仓库协作
+
+三位工程师分别维护订单、支付和通知服务，想一起评估把付款时限缩短到 15 分钟的影响。**公司已经用 GitHub 管理团队和仓库权限，就能沿用这套设置。** 在组织里建一个私有上下文仓库，每个人都明确指定它的地址。无需额外部署 Relay 服务器，电脑之间也不用 SSH 互连。
+
+**管理员只需准备一次**
+
+1. 新建一个空的私有仓库，比如 `ORG/orders-context`。别勾选 README、许可证和忽略文件。这个仓库只留给 Relay 的 `relay-memory` 分支。三个服务的代码仍在原仓库，权限各自管理。
+2. 给协作团队授予[写入权限（Write）](https://docs.github.com/zh/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization)。看一下组织的基础权限和实际可读名单。能读仓库的人也能看到全部明文历史。需要隔离的团队分开建仓库。
+3. 同属一个组织，未必都能推送。确认仓库规则允许首次创建 `relay-memory` 分支，后续每个发布任务的人都能直接推送。每台电脑上的 Git 都要能通过 HTTPS 访问仓库，后台同步时不能等人登录。公司启用了单点登录的话，先完成相应授权。别把令牌写进网址或发给助手。
+
+**每个人在自己的项目里配对**
+
+用同一版本的 Relay，在各自服务的根目录运行下面的命令。把路径换成可信的 Relay 源码目录，把 `ORG` 换成组织名。装过就跳过安装。安装器的 `--git-context` 留给[个人进度](#pair-over-https)用。
+
+```sh
+python3 -IB /path/to/Relay/install.py install --project . --client codex
+```
+
+订单服务 `orders-api` 负责初始化频道，只运行一次。
+
+```sh
+.agent-space/relay/relay memory pair orders --git https://github.com/ORG/orders-context.git --init
+```
+
+支付服务 `payments` 和通知服务 `notifications` 各自加入，去掉 `--init`。
+
+```sh
+.agent-space/relay/relay memory pair orders --git https://github.com/ORG/orders-context.git
+```
+
+先核对三边返回的 `channel` 是否相同。配对本身不会发出笔记。每个项目另开一个终端，运行下面这条命令，保持轮询同步。
+
+```sh
+.agent-space/relay/relay team sync orders --watch
+```
+
+**确认消息能来能回**
+
+假设三个项目已经各建了一项[本机任务](local_mcp/README.zh-CN.md#两个助手同时工作时)，每个任务编号只由一方发布。开启共享前先核对内容，之后更新的任务描述、通过校验的回件和检查摘要也会同步。下表里的命令都要加上 `.agent-space/relay/relay` 前缀。
+
+| 项目 | 操作 |
+| --- | --- |
+| 订单 `orders-api` | 用 `team track orders api` 共享现行的 30 分钟付款规则。 |
+| 两个下游 | 运行 `team list orders`，把下文的 `API_REV` 换成任务 `api` 的完整 `revision`。运行 `team read orders api --expect API_REV`，对照实际接口约定核实。状态为 `ready` 或 `reported_done` 时再继续。 |
+| 支付 `payments` | 运行 `team track orders payment --needs api=API_REV`。 |
+| 通知 `notifications` | 运行 `team track orders reminder --needs api=API_REV`。 |
+
+成功加入只能证明读得到。回到订单项目，运行 `team list orders`，确认两个下游的任务版本都传了回来。接着，订单 Agent 把缩短到 15 分钟的提议写进原任务。同步后，两个下游各自运行 `team plan orders`。支付端的 `payment` 和通知端的 `reminder` 应该都显示 `adapt`，`inputs` 里的 `api` 版本号也应该相同。这样，两边核查第 20 分钟的扣款和催付短信时，依据的就是同一版提议。
+
+同步不会启动模型、推送服务代码或批准改动。先[一起核对规则](PRODUCT.zh-CN.md#和同事一起评审一次变更)，即使两边 Agent 意见一致，跨服务修改也要等人确认。
 
 <a id="pair-over-https"></a>
 ## 用 HTTPS 配对
 
-每台电脑各跑一条命令，就能完成安装、自检和个人进度配对。Git 负责传进度。如果 Mac 上的助手没有在 Spark 上执行命令的入口，就把对应的那一句交给 Spark 上的本地助手。Qwen4 需要能调用命令行的宿主程序。多人协作请用[团队频道](local_mcp/README.zh-CN.md#git-context-sync)。
+每台电脑各跑一条命令，就能完成安装、自检和个人进度配对。Git 负责传进度。如果 Mac 上的助手没有在 Spark 上执行命令的入口，就把对应的那一句交给 Spark 上的本地助手。Qwen4 需要能调用命令行的宿主程序。多人协作请用[团队频道](#github-team)。
 
 先给这份进度单独建个**空的私有仓库**，不要勾选 README、许可证和忽略文件。核对一下成员名单，能读仓库的人也能看到明文历史。两边都要能通过 HTTPS 读写仓库，后台运行时不能弹窗等人登录。只在浏览器里登录 GitHub 可能还不够。别把令牌写进网址或发给助手。
 
