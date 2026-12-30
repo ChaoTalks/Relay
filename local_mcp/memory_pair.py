@@ -6,7 +6,7 @@ from contextlib import closing
 from pathlib import Path
 
 from local_mcp import memory
-from local_mcp.store import Board, Problem
+from local_mcp.store import SPACE, Board, Problem
 
 
 def _ensure(db):
@@ -77,8 +77,13 @@ def pair(root, opts):
 
 
 def profile(root, name):
-    with closing(Board(root, "memory-pair")) as board:
-        _ensure(board.db)
+    if not (Path(root) / SPACE / "workspace.sqlite3").exists():
+        raise Problem("memory_not_paired")
+    with closing(Board(root, "memory-pair", read_only=True)) as board:
+        if not board.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_pairs'"
+        ).fetchone():
+            raise Problem("memory_not_paired")
         row = _existing(board.db, name)
         if not row:
             raise Problem("memory_not_paired")

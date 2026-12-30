@@ -64,6 +64,8 @@ def conflict_state(db, name):
 def conflicts(db, opts):
     tips, token, channel = conflict_state(db, opts.name)
     if opts.memory_action == "conflicts":
+        if getattr(opts, "compact", False):
+            tips = [{"revision": tip["revision"]} for tip in tips]
         return {"name": opts.name, "tips": tips, "token": token}
     if not token or token != opts.expect:
         raise Problem("memory_conflict_changed")

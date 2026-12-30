@@ -184,6 +184,74 @@ def test_waiting_and_uncertain_work_require_a_valid_receipt(lab, continuity):
     assert item["review"] == lab.queue("receipt", task)["review"]
 
 
+def test_compact_work_only_returns_fields_needed_for_the_next_action(lab, continuity):
+    pin = continuity("save", expect="new", task=TASK, split=["left", "right"])["expect"]
+
+    def phases(*items):
+        full = continuity()
+        before = tuple(lab.board.db.iterdump())
+        lab.lookups.clear()
+        compact = continuity(compact=True)
+        assert lab.lookups == [False, False]
+        assert tuple(lab.board.db.iterdump()) == before
+        assert full == continuity()
+        assert set(compact) == {"status", "expect", "shared", "local_work", "save_input"}
+        assert compact["status"] == "ready" and compact["expect"] == pin
+        assert not compact["shared"] and compact["local_work"] == list(items)
+        assert EXPECTED not in json.dumps(compact)
+        assert len(json.dumps(compact)) < len(json.dumps(full))
+        assert ("queue receipt" in compact["save_input"]) == any(
+            item["phase"] == "needs_review" for item in items
+        )
+
+    left = {"task": "left", "version": 1}
+    right = {"task": "right", "version": 1}
+    queued = dict(left, phase="waiting", status="queued")
+    phases(queued, dict(right, phase="waiting", status="queued"))
+    assert not lab.calls
+
+    def timeout():
+        phases(queued, dict(right, phase="waiting", status="running"))
+        raise Problem("worker_timeout")
+
+    lab.during_send = timeout
+    lab.queue("run", "--task", "right")
+    lab.during_send = None
+    uncertain = dict(right, phase="uncertain", reason="worker_timeout")
+    phases(queued, uncertain)
+    lab.queue("run", "--task", "left")
+    review = lab.queue("receipt", "left")["review"]
+    available = dict(left, phase="needs_review", review=review)
+    phases(available, uncertain)
+    result = lab.board.root / "result.txt"
+    result.write_text("checked")
+    pin = continuity("save", task="left", complete=review, files=[result.name], expect=pin)[
+        "expect"
+    ]
+    phases(dict(left, phase="completed"), uncertain)
+    result.write_text("needs another look")
+    phases(available, uncertain)
+    assert len(lab.calls) == 2
+
+
+def test_compact_single_review_omits_duplicate_receipt_and_stops_on_completion(lab, continuity):
+    pin = continuity("save", expect="new", task="left")["expect"]
+    lab.queue("run", "--task", "left")
+    review = lab.queue("receipt", "left")["review"]
+    compact = continuity(compact=True)
+    assert "local_review" not in compact
+    assert compact["local_work"] == [
+        {"task": "left", "phase": "needs_review", "version": 1, "review": review}
+    ]
+    result = lab.board.root / "result.txt"
+    result.write_text("checked")
+    continuity("save", task="left", complete=review, files=[result.name], expect=pin)
+    done = continuity(compact=True)
+    assert done["local_work"] == [{"task": "left", "phase": "completed", "version": 1}]
+    assert "queue receipt" not in done["save_input"] and review not in json.dumps(done)
+    assert len(lab.calls) == 1
+
+
 def test_completion_requires_own_receipt_and_existing_safe_files(lab, continuity):
     pin = continuity("save", expect="new", task=TASK, split=["left", "right"])["expect"]
     result = lab.board.root / "result.txt"
@@ -1015,6 +1083,52 @@ def test_list_leaves_an_unanswered_job_queued_without_looking_up_a_device(lab):
     lab.lookups.clear()
     check(lab.row(), "queued", "remote")
     assert not lab.calls and not lab.lookups
+
+
+def test_handoff_list_pending_filters_refreshed_rows(lab):
+    cases = [
+        ("late-review", "review", ()),
+        ("private-job", "private", ("--intent", "private")),
+        ("running-job", "running", ()),
+        ("late-check", "checked", ("--intent", "check", "--expect", EXPECTED)),
+        ("queued-job", "queued", ()),
+        ("cancelled-job", "cancelled", ()),
+        ("uncertain-job", "uncertain", ()),
+        ("stale-job", "stale", ()),
+    ]
+    for task, status, options in cases:
+        create(lab.board, task)
+        lab.queue("add", task, "--device", "spark", *options)
+        if status in {"review", "checked"}:
+            offer = exchange.status(lab.board, task)["id"]
+            exchange.reply(lab.board.root, task, offer, EXPECTED)
+            assert dispatch._get(lab.board, task)["status"] == "queued"
+        elif status == "cancelled":
+            lab.queue("cancel", task)
+        elif status in {"running", "uncertain"}:
+            dispatch._claim(lab.board.root, task)
+
+    with lab.board.db:
+        lab.board.db.execute(
+            "UPDATE relay_jobs SET started = ? WHERE task = ?",
+            (int(time.time()) - 3701, "uncertain-job"),
+        )
+        stale = dispatch._get(lab.board, "stale-job")
+        dispatch._set(lab.board, stale, "stale", reason="device_binding_changed")
+
+    lab.lookups.clear()
+    pending = lab.queue("list", "--pending")
+    assert dispatch._get(lab.board, "late-review")["status"] == "review"
+    assert dispatch._get(lab.board, "late-check")["status"] == "checked"
+    assert dispatch._get(lab.board, "uncertain-job")["status"] == "uncertain"
+    assert not lab.calls and not any(lab.lookups)
+
+    items = lab.queue("list")["items"]
+    assert [(item["task"], item["status"]) for item in items] == [
+        (task, status) for task, status, _ in cases
+    ]
+    pending_statuses = {"queued", "running", "uncertain", "review"}
+    assert pending == {"items": [item for item in items if item["status"] in pending_statuses]}
 
 
 @pytest.mark.parametrize(

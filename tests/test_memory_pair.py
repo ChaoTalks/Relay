@@ -1,6 +1,7 @@
 """Exercise the real pairing CLI without connecting to SSH or a service manager."""
 
 import json
+import sqlite3
 import sys
 from contextlib import closing
 from types import SimpleNamespace
@@ -74,6 +75,64 @@ def save(cli, root, task, parent=None):
             {"task": task, "goal": "Check progress", "context": task, "next_step": "Review"},
         )
     return cli(root, "save", "--task", task, *(["--expect", parent] if parent else []))["revision"]
+
+
+@pytest.mark.parametrize("existing", ["project", "workspace", "database"])
+def test_handoff_unpaired_profile_has_no_side_effects(cli, sites, existing):
+    root, _, _ = sites
+    workspace = root / ".agent-space"
+    database = workspace / "workspace.sqlite3"
+    if existing != "project":
+        with closing(Board(root, "local")):
+            pass
+        if existing == "workspace":
+            database.unlink()
+    files_before = sorted(root.rglob("*"))
+    database_before = database.read_bytes() if database.exists() else None
+
+    with pytest.raises(Problem) as exc:
+        memory_pair.profile(root, NOTE)
+    assert exc.value.details["error"] == "memory_not_paired"
+    status = cli(root, "service", "status")
+    assert status["running"] is False
+    assert status["paired"] is False
+    assert "last_sync" not in status
+    assert sorted(root.rglob("*")) == files_before
+    if database_before is not None:
+        assert database.read_bytes() == database_before
+
+
+def test_handoff_paired_profile_uses_read_only_board(cli, sites, monkeypatch):
+    root, _, folder = sites
+    paired = cli(root, "pair", "--folder", folder, "--init")
+
+    def read_only_board(*args, **kwargs):
+        assert kwargs.get("read_only") is True
+        return Board(*args, **kwargs)
+
+    monkeypatch.setattr(memory_pair, "Board", read_only_board)
+    last_sync = dict.fromkeys(("observed", "state", "reason", "revision"))
+    assert memory_pair.profile(root, NOTE) == {
+        "name": NOTE,
+        "target": json.dumps([str(folder), None, None, None], ensure_ascii=False),
+        "channel": paired["channel"],
+        **last_sync,
+    }
+    with pytest.raises(Problem) as exc:
+        memory_pair.profile(root, "another-note")
+    assert exc.value.details["error"] == "memory_not_paired"
+    status = cli(root, "service", "status")
+    assert status["running"] is False
+    assert status["paired"] is True
+    assert status["last_sync"] == last_sync
+
+
+def test_profile_does_not_hide_database_errors_as_missing_pair(sites):
+    root, _, _ = sites
+    with closing(Board(root, "local")) as board:
+        board.db.execute("CREATE TABLE memory_pairs(unexpected TEXT)")
+    with pytest.raises(sqlite3.OperationalError):
+        memory_pair.profile(root, NOTE)
 
 
 def test_pair_does_not_publish_or_import_bodies(cli, sites, monkeypatch):

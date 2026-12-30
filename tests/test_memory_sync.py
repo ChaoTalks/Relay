@@ -143,6 +143,42 @@ def test_split_branches_wait_for_review_and_then_converge(shared, tmp_path):
         assert cli(project, "export", NAME) == resolved
 
 
+def test_handoff_compact_conflicts_keep_revision_order_and_resolution_token(shared, tmp_path):
+    home, peer, room, first = shared
+    mirror = shutil.copytree(room, tmp_path / "offline")
+    local = save(home, "apple", first)
+    remote = save(peer, "orange", first)
+    sync(home, room)
+    sync(peer, mirror)
+    (packet,) = mirror.glob(f"*.{remote}.json")
+    shutil.copy2(packet, room)
+    assert sync(home, room)["status"] == "conflict"
+
+    full = cli(home, "conflicts", NAME)
+    assert full["name"] == NAME and full["token"]
+    assert {tip["revision"]: tip["brief"]["context"] for tip in full["tips"]} == {
+        local: "apple",
+        remote: "orange",
+    }
+    compact = cli(home, "conflicts", NAME, "--compact")
+    assert compact == {
+        "name": NAME,
+        "token": full["token"],
+        "tips": [{"revision": tip["revision"]} for tip in full["tips"]],
+    }
+    resolved = cli(home, "resolve", NAME, "--expect", compact["token"], "--take", remote)
+    assert resolved["chosen"] == remote
+
+
+def test_handoff_compact_conflicts_without_divergence(shared):
+    home, _, _, _ = shared
+    assert cli(home, "conflicts", NAME, "--compact") == {
+        "name": NAME,
+        "token": None,
+        "tips": [],
+    }
+
+
 def test_forget_suppresses_even_later_remote_changes_until_explicit_import(shared):
     home, peer, room, first = shared
     cli(peer, "forget", NAME, "--expect", first)

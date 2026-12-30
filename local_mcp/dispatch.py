@@ -40,7 +40,8 @@ def add_parser(cmd):
     add.add_argument("--device")
     add.add_argument("--intent", choices=["check", "judgment", "private"], default="judgment")
     add.add_argument("--expect", help="Exact, non-secret control value kept local")
-    verbs.add_parser("list")
+    listing = verbs.add_parser("list")
+    listing.add_argument("--pending", action="store_true", help="Show only pending jobs")
     receipt = verbs.add_parser(
         "receipt", help="Read one local brief and its untrusted reply offline"
     )
@@ -814,7 +815,11 @@ def run(root, opts):
     if action == "list":
         with _db(root) as b:
             rows = b.db.execute("SELECT * FROM relay_jobs ORDER BY rowid").fetchall()
-            return {"items": [_public(_refresh(b, r)) for r in rows]}
+            items = [_public(_refresh(b, r)) for r in rows]
+            if getattr(opts, "pending", False):
+                pending = {"queued", "running", "uncertain", "review"}
+                items = [item for item in items if item["status"] in pending]
+            return {"items": items}
     if not 1 <= opts.limit <= 128 or not math.isfinite(opts.watch) or not 0 <= opts.watch <= 3600:
         raise Problem("invalid_queue_limits")
     deadline = time.monotonic() + opts.watch

@@ -552,26 +552,29 @@ def test_existing_empty_watcher_cannot_publish_local_auto_note(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "client,filename,digest",
+    "client,version,digest",
     [
-        ("codex", "AGENTS.md", "049acb63652257524561ebbbc894729f1c95fe537e4d1c3433866f4a6f040107"),
-        ("claude", "CLAUDE.md", "65000a6593d94231d92279915ea49f30ca4d6b6fa9fc9d42f8aef2bfe9c02261"),
+        ("codex", 1, "049acb63652257524561ebbbc894729f1c95fe537e4d1c3433866f4a6f040107"),
+        ("claude", 1, "65000a6593d94231d92279915ea49f30ca4d6b6fa9fc9d42f8aef2bfe9c02261"),
+        ("codex", 2, "d39869346965acce5c0884340a5cd3b38c1db3d4f257f023963d2a7d510c50d9"),
+        ("claude", 2, "3b864805f1d461b5e8757643fb67fce7979b87546f8c29cfa798bd79ded8fa04"),
     ],
 )
 def test_auto_migrates_only_owned_legacy_block_on_explicit_enable(
-    tmp_path, client, filename, digest
+    tmp_path, client, version, digest
 ):
     from hashlib import sha256
 
-    from local_mcp.automatic_handoff import _block, _legacy_block
+    from local_mcp.automatic_handoff import _block, _legacy_block, _v2_block
 
-    guide = tmp_path / filename
+    guide = tmp_path / ("AGENTS.md" if client == "codex" else "CLAUDE.md")
     args = ("--client", client)
-    old, new = _legacy_block(client), _block(client)
+    old = _legacy_block(client) if version == 1 else _v2_block(client)
+    new = _block(client)
     # Freeze the bytes shipped before the upgrade, independently of either template.
     assert sha256(old).hexdigest() == digest and new != old
     flag = b" --client claude" if client == "claude" else b""
-    assert b"auto read" + flag + b" --facts" in new
+    assert b"auto read" + flag + b" --facts --compact" in new
     assert b"auto save" + flag + b" --expect PIN" in new
     original, suffix = b"Local policy\r\nNo final newline", b"\r\nUser addition."
     guide.write_bytes(original)
@@ -607,11 +610,12 @@ def test_auto_legacy_cleanup_removes_relay_created_guide(tmp_path, migrate):
     assert not guide.exists()
 
 
-def test_auto_legacy_copied_block_does_not_grant_access_or_transfer_ownership(tmp_path):
-    from local_mcp.automatic_handoff import _legacy_block
+@pytest.mark.parametrize("version", [1, 2])
+def test_auto_legacy_copied_block_does_not_grant_access_or_transfer_ownership(tmp_path, version):
+    from local_mcp.automatic_handoff import _legacy_block, _v2_block
 
     guide = tmp_path / "AGENTS.md"
-    old = _legacy_block("codex")
+    old = _legacy_block("codex") if version == 1 else _v2_block("codex")
     guide.write_bytes(old)
     cli(tmp_path, "pause", packet=BRIEF)
     assert cli(tmp_path, "auto", "read", "--facts")["status"] == "off"
@@ -623,13 +627,16 @@ def test_auto_legacy_copied_block_does_not_grant_access_or_transfer_ownership(tm
 
 
 @pytest.mark.parametrize("duplicate", [False, True])
-def test_auto_legacy_migration_refuses_edited_or_ambiguous_instructions(tmp_path, duplicate):
-    from local_mcp.automatic_handoff import _block, _legacy_block
+@pytest.mark.parametrize("version", [1, 2])
+def test_auto_legacy_migration_refuses_edited_or_ambiguous_instructions(
+    tmp_path, duplicate, version
+):
+    from local_mcp.automatic_handoff import _block, _legacy_block, _v2_block
 
     guide = tmp_path / "AGENTS.md"
     cli(tmp_path, "auto", "on")
     cli(tmp_path, "auto", "save", "--expect", "new", packet=BRIEF)
-    old = _legacy_block("codex")
+    old = _legacy_block("codex") if version == 1 else _v2_block("codex")
     edited = old + _block("codex") if duplicate else old.replace(b"auto save", b"custom")
     guide.write_bytes(edited)
     blocked = cli(tmp_path, "auto", "read", "--facts")
@@ -638,6 +645,34 @@ def test_auto_legacy_migration_refuses_edited_or_ambiguous_instructions(tmp_path
     assert cli(tmp_path, "auto", "off")["cleanup_required"]
     assert guide.read_bytes() == edited
     assert cli(tmp_path, "auto", "read", "--facts")["status"] == "off"
+
+
+def test_compact_auto_read_only_projects_nonempty_facts_and_the_write_pin(tmp_path):
+    facts = ("auto", "read", "--facts")
+    compact = (*facts, "--compact")
+    cli(tmp_path, "auto", "read", "--compact", fail=True)
+    assert cli(tmp_path, *compact) == {"enabled": False, "status": "off"}
+    assert not (tmp_path / ".agent-space").exists()
+    cli(tmp_path, "auto", "on")
+    assert cli(tmp_path, *compact) == {"status": "empty", "expect": "new"}
+    save = ("auto", "save", "--expect")
+    pin = cli(tmp_path, *save, "new", packet=dict(BRIEF, evidence=""))["revision"]
+    full = cli(tmp_path, *facts)
+    expected = {
+        "status": "ready",
+        "expect": pin,
+        "shared": False,
+        "untrusted_brief": {"context": BRIEF["context"]},
+    }
+    assert cli(tmp_path, *compact) == expected
+    assert cli(tmp_path, *facts) == full
+    updated = cli(tmp_path, *save, pin, packet=BRIEF)["revision"]
+    cli(tmp_path, *save, pin, packet=BRIEF, fail=True)
+    expected["expect"] = updated
+    expected["untrusted_brief"]["evidence"] = BRIEF["evidence"]
+    assert cli(tmp_path, *compact) == expected
+    cli(tmp_path, "memory", "forget", "relay-current", "--expect", updated)
+    assert cli(tmp_path, *compact) == {"status": "forgotten"}
 
 
 def test_auto_facts_is_a_read_only_projection_of_the_pinned_revision(tmp_path):
@@ -679,15 +714,23 @@ def test_auto_facts_and_legacy_refresh_respect_channel_and_review_guards(tmp_pat
     cli(root, "memory", "pair", "relay-current", "--folder", str(room), "--init")
     facts = ("auto", "read", "--facts")
     assert cli(root, *facts) == {"enabled": False, "status": "channel_changed"}
+    assert cli(root, *facts, "--compact") == cli(root, *facts)
     cli(root, "auto", "on", fail=True)
     assert guide.read_bytes() == old
     assert cli(root, "auto", "on", "--shared")["shared"]
     assert cli(root, *facts)["expect"] == pin
+    assert cli(root, *facts, "--compact") == {
+        "status": "ready",
+        "expect": pin,
+        "shared": True,
+        "untrusted_brief": {k: BRIEF[k] for k in ("context", "evidence")},
+    }
     cli(root, "memory", "intelligence", "on")
     cli(root, "memory", "intelligence", "on", "--feature", "validity")
     blocked = cli(root, *facts)
     assert blocked == cli(root, "auto", "read") and blocked["status"] == "review"
     assert "untrusted_brief" not in blocked and "expect" not in blocked
+    assert cli(root, *facts, "--compact") == blocked
     assert not list(room.glob("*.json"))
 
 
@@ -707,3 +750,4 @@ def test_auto_facts_does_not_choose_between_conflicting_revisions(tmp_path):
     with open_folder(b, room) as box:
         assert sync_once(b, "relay-current", box)["status"] == "conflict"
     assert cli(b, "auto", "read", "--facts") == {"status": "conflict"}
+    assert cli(b, "auto", "read", "--facts", "--compact") == {"status": "conflict"}

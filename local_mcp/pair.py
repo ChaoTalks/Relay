@@ -203,6 +203,9 @@ def add_auto_parser(cmd):
             sub.add_argument(
                 "--facts", action="store_true", help="Show only historical context and evidence"
             )
+            sub.add_argument(
+                "--compact", action="store_true", help="With --facts, omit redundant handoff fields"
+            )
         if action == "begin":
             sub.add_argument("--expect", required=True, help="Current local handoff pin")
             sub.add_argument("--task", required=True, help="Track Python edits for this review")
@@ -314,7 +317,11 @@ def add_memory_parser(cmd):
     )
     service.add_argument("name")
     service.add_argument("action", choices=("enable", "start", "stop", "status", "disable"))
-    actions.add_parser("conflicts", help="Inspect divergent snapshots locally").add_argument("name")
+    conflicts = actions.add_parser("conflicts", help="Inspect divergent snapshots locally")
+    conflicts.add_argument("name")
+    conflicts.add_argument(
+        "--compact", action="store_true", help="Show only the revision of each tip"
+    )
     resolution = actions.add_parser(
         "resolve", allow_abbrev=False, help="Keep one reviewed branch and acknowledge the others"
     )
