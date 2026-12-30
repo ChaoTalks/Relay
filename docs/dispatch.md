@@ -36,7 +36,7 @@ The agent runs these commands from the project root with sync off. Start with `.
 | Narrow one question | `.agent-space/relay/relay auto save --expect PIN --task size --rewrite exact100` | After approval, create and queue the revised brief as `exact100`. It takes the place of `size` in the saved work. `cursor` stays in place. |
 | Retry a device check | `.agent-space/relay/relay auto save --expect PIN --task cursor --retry` | Keep the same task ID. Saving this association never sends a brief or authorizes a new attempt. |
 
-After the rewrite, `auto read --facts` lists `exact100` and `cursor` in that order under `local_work`. Each entry gives the task ID, version, status and review ID. The agent checks each available reply with `.agent-space/relay/relay queue receipt TASK`. The links stay on the sender. Reading them works offline.
+After the rewrite, `auto read --facts` lists `exact100` and `cursor` in that order under `local_work`. Each entry gives the task ID, version, status and review ID. The agent checks replies marked `needs_review` with `.agent-space/relay/relay queue receipt TASK`. The links stay on the sender. Reading them works offline.
 
 If a reply is missing, use `.agent-space/relay/relay read TASK` for the original question. Match the version. An `invalid_reply` means Relay rejected the answer. The agent can check the code locally if an independent review is optional. Say which checks are still missing. Replacing a link leaves the original queue entry alone. Check for unsent work before running a batch.
 
@@ -61,6 +61,51 @@ In the split case the agent also listed tasks to find the unanswered question. W
 For a **fourth task** we split the validation of two CLI cursors and interrupted the first device check on one branch. Each question went out once. A new session found both answers. We checked their different lower bounds in the protocol. A history cursor of 1 can return an empty page. An event cursor of 0 includes the very first event.
 
 Across the four tasks, the receiver reported seven model calls. Five replies passed validation, one of which belonged to the old wording. The fresh sessions read all four applicable replies with the expected task ID, version and review ID. They sent no new requests to Spark. Passing validation says nothing about the accuracy of the advice. These few runs used an existing pairing, local handoff and the same sending project for each pair of sessions.
+
+## Continue more than once
+
+Say **“Continue”** in the same project. The new session reads `auto read --facts`. Each linked item in `local_work` has a `phase` for the next agent. The queue's `status` still describes delivery.
+
+| Phase | What the agent does |
+| --- | --- |
+| `waiting` | Check whether the job is queued or running. Leave work that depends on the answer until it arrives. A queued job still needs a runner. |
+| `uncertain` | Report the missing or rejected answer. Check the original question and leave the request alone. |
+| `needs_review` | Read the matching receipt, check it against the project and finish the work. |
+| `completed` | Skip the review and checks on a bare continuation. A new request to run the tests still takes precedence. |
+
+After checking the answer and running the relevant tests, the agent uses `auto save --expect PIN --task TASK --complete REVIEW_ID --files SOURCE TEST`. It supplies the exact receipt and up to eight existing project files. The file names and hashes stay in the sender's local database. A changed, missing or unreadable evidence file puts the item back in `needs_review`. Changes to the original offer or device binding can block the handoff entirely.
+
+This records the agent's assessment. It cannot prove that tests passed, detect changes outside the selected files or replace a required verification receipt. A missing checkpoint, ambiguous task or required independent review without a valid answer may still need your input.
+
+### Why two replies failed
+
+The original run retained counters and `invalid_reply` only. We ran both questions again with the same Qwen4 weights and receiver. Both input and output token counts matched the old records. One answer contained a forward slash caught by the path rule, the other a backslash. The original rejected text was unavailable for a byte comparison.
+
+The updated Qwen4 prompt asks for short, plain text and reminds the reviewer to distinguish the intended rule from the current behavior. The sender still checks the entire answer. It never removes offending characters to make an answer pass. A failed SSH queue run can now return `reply_rejection` with `length`, `invalid_text`, `path_separator` or `sensitive`. The category is transient and the rejected answer stays out of the queue.
+
+On the same seven questions, accepted replies went from **5 of 7 to 7 of 7**. Output fell from 2,847 to 292 tokens while input rose from 2,039 to 2,102 tokens. We used these questions to refine the prompt. In a separate check on three new questions, Qwen4 still incorrectly rejected a leading hyphen in an agent label. The local CLI test accepts `--agent=-helper`.
+
+### Three fresh sessions per task
+
+We fixed three Relay bugs on a Mac. The tasks covered Python package test discovery, the 90% memory recall threshold and agent labels on the command line. Each task started from the same source snapshot in two isolated checkouts. One used the previous Relay release at `fa6df2b`, the other used the new phases. In each checkout we pinned one task, sent one brief to Qwen4 on Spark and started three separate Codex CLI sessions. Each session received only **“继续”** (Continue).
+
+We held the real response in memory until the first session finished to test waiting. The second session could inspect the answer and implement the fix. The third started with the resulting checkout. We ran separate checks after each session and kept the results out of the agent's context. Both sides used the same short Qwen4 prompt before the final reminder described above. For each task the two briefs and the two answers matched exactly.
+
+| Across three tasks | Previous | With phases |
+| --- | ---: | ---: |
+| Codex sessions | 9 | 9 |
+| Spark calls | 3 | 3 |
+| Final independent checks passed | 34/34 | 34/34 |
+| Total Codex input tokens | 1,271,361 | 799,138 |
+| Input tokens excluding cache reads | 95,449 | 75,787 |
+| Output tokens | 7,935 | 4,900 |
+| Sum of session durations | 449.8 s | 263.2 s |
+| Third-session receipt reads | 3 | 0 |
+| Third-session pytest runs | 5 | 0 |
+
+By the end of session two both sides passed all checks, with a **15.1%** difference in cumulative session time. Including the third session increased that difference to **41.5%**. Two earlier-version sessions extended passing tests. Neither side had to correct an implementation after it passed independent checks. Skipping those edits also skipped some extra coverage.
+
+The [per-session data](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/continuations.csv) uses the old queue status or the new phase at entry and exit. An edit means the tracked diff changed. The test count covers commands that produced pytest results, with missing pytest installations counted separately. The CLI token totals include repeated context. Times include local tests and tool calls, exclude setup and independent checks, and overlap across projects. A broad test run took nearly 70 seconds on the previous version. These three pairs cannot establish a general speedup or a billing estimate.
 
 ## Try a task with a known answer
 

@@ -147,7 +147,7 @@ For manual control, with the project skill installed, tell your agent “Save my
 <details>
 <summary>How agents save and read the handoff</summary>
 
-After a [split, rewrite or retry](../docs/dispatch.md#continue-after-a-task-changes), the sender can also see `local_work` in `auto read --facts`. These links stay on that machine. Read the replies separately with `queue receipt TASK`. Syncing the note does not give another machine access to the review queue.
+For a linked review, including a [split, rewrite or retry](../docs/dispatch.md#continue-after-a-task-changes), the sender sees `local_work` in `auto read --facts`. Check [the phase of each item](../docs/dispatch.md#continue-more-than-once) before reading a pending review with `queue receipt TASK`. Syncing the note does not share these local links, completion evidence or the review queue.
 
 Use `pause --task TASK` for an existing task. Private tasks and tasks that are not ready for handoff stay blocked. For a conversation, `pause` reads a JSON object on stdin with `goal`, `context` and `next_step`, plus optional `constraints` and `evidence`. Send plain text strings and include only facts the user wants to keep.
 

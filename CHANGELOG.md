@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Continue through several sessions](docs/dispatch.md#continue-more-than-once). A local review can be waiting, uncertain, ready for review or completed. A change to the files recorded at completion prompts another check.
+- Qwen4 now gets a shorter review prompt. When a reply fails validation, the queue can show a category without retaining rejected text. The same safety rules apply.
+- Fixed test discovery for Python package entry points and a rounding error at the 90% recall boundary. `serve` and `inbox` now reject invalid agent labels before opening the project.
 - [Resume a split or revised review](docs/dispatch.md#continue-after-a-task-changes) in a new session. Relay keeps the active replies together on the sender, including late replies to the original request. Saving a retry never sends another copy.
 - Use `read TASK --before VERSION` for older history. `create` now rejects malformed JSON and duplicate fields before opening the workspace. `check` rejects an empty or malformed `--expect` digest.
 - [Set up Qwen4 on Spark from a Mac](INSTALL.md#set-up-qwen4-on-spark-from-your-mac) with `--pair spark --setup-qwen4`. The separate receiver leaves existing workers in place. Model inference requires a test or a separately approved task.

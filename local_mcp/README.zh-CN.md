@@ -149,7 +149,7 @@ python3 -IB local_mcp/pair.py discover local_mcp/planner.py
 <details>
 <summary>助手怎么保存和读取</summary>
 
-任务[拆分、改写或重试](../docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做)后，在发件机运行 `auto read --facts` 还能看到 `local_work`。用 `queue receipt TASK` 逐条查回件。关联只保存在发件机上，同步进度不会把复核队列传到另一台电脑。
+关联复核任务后，在发件机运行 `auto read --facts` 能看到 `local_work`。[拆分、改写或重试](../docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做)后也一样。先看[每一项的进度](../docs/dispatch.zh-CN.md#连续换几次会话)，只给待复核的题目运行 `queue receipt TASK`。同步进度不会把关联、完成记录或复核队列传到另一台电脑。
 
 已有任务用 `pause --task TASK`，私密任务或尚未满足交接条件的任务不能保存。普通对话用 `pause` 从标准输入读取一份 JSON，必填 `goal`、`context`、`next_step`，可补充 `constraints`、`evidence`，各字段都用纯文本。只整理用户允许保留的内容。
 
