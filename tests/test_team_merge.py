@@ -7,7 +7,7 @@ import sys
 import pytest
 
 from local_mcp.store import Problem
-from local_mcp.team_merge import captured_check, merged
+from local_mcp.team_merge import assembled, assembled_trees, captured_check, merged
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git CLI required")
 
@@ -90,6 +90,100 @@ def test_conflicting_siblings_and_wrong_lineage(project):
         pytest.fail("reached checkout")
     with pytest.raises(Problem, match="invalid_git_commit"), merged(root, "main", {}, {}):
         pytest.fail("reached checkout")
+
+
+@pytest.fixture
+def services(tmp_path):
+    repos, bases, commits = {}, {}, {}
+    for name in ("client", "exporter"):
+        repo = repos[name] = tmp_path / name
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "main")
+        source = repo / "client.py"
+        source.write_text("original " + name)
+        bases[name] = commit(repo)
+        commits[name] = sibling(repo, "adapt-" + name, source.name)
+        source.write_text("unfinished local edit")
+    return repos, bases, commits, {name: ["client.py"] for name in repos}
+
+
+def test_assembled_independent_bases_and_one_branch_removed(project, services):
+    repos, bases, commits, scopes = services
+    assert bases["client"] != bases["exporter"]
+    with assembled(*project, *services) as checkout:
+        mounts = checkout / "services"
+        for name in repos:
+            child = mounts / name
+            assert git(child, "rev-parse", "HEAD") == bases[name]
+            assert git(child, "remote") == ""
+            assert not child.is_symlink()
+            assert (child / "client.py").read_text() == "adapt-" + name
+        before = assembled_trees(checkout, repos)
+        assert before == {
+            "integration": git(project[0], "rev-parse", "HEAD^{tree}"),
+            **{k: git(r, "rev-parse", commits[k] + "^{tree}") for k, r in repos.items()},
+        }
+        (mounts / "client" / "client.py").write_text("changed by check")
+        with pytest.raises(Problem, match="integration_inputs_changed"):
+            assembled_trees(checkout, repos)
+    assert not checkout.exists()
+    with assembled(*project, repos, bases, {"client": commits["client"]}, scopes) as again:
+        assert (again / "services/exporter/client.py").read_text() == "original exporter"
+        after = assembled_trees(again, repos)
+        assert after == before | {"exporter": git(repos["exporter"], "rev-parse", "main^{tree}")}
+    assert all((r / "client.py").read_text() == "unfinished local edit" for r in repos.values())
+
+
+def test_assembly_rejects_occupied_root_and_name_aliases(project, services):
+    root, base = project
+    repos, bases, commits, scopes = services
+    (root / "Services").write_text("reserved")
+    with (
+        pytest.raises(Problem, match="integration_path_conflict"),
+        assembled(root, commit(root), *services),
+    ):
+        pytest.fail("shadowed integration input")
+    for alias in ("CLIENT", "Integration", "../outside"):
+        with (
+            pytest.raises(Problem, match="integration_path_conflict|invalid_memory_name"),
+            assembled(
+                root,
+                base,
+                repos | {alias: root},
+                bases | {alias: base},
+                commits,
+                scopes | {alias: []},
+            ),
+        ):
+            pytest.fail("unsafe service root")
+    with (
+        pytest.raises(Problem, match="invalid_integration_config"),
+        assembled(root, base, repos, bases, commits | {"extra": base}, scopes),
+    ):
+        pytest.fail("silently skipped a delivery")
+
+
+def test_assembly_rejects_replaced_repository(project, services):
+    with (
+        pytest.raises(Problem, match="integration_inputs_changed"),
+        assembled(*project, *services) as checkout,
+    ):
+        child = checkout / "services/client"
+        original = child.rename(checkout / "original")
+        shutil.copytree(original, child)
+        assert assembled_trees(checkout, services[0])["client"]
+
+
+def test_assembly_checks_for_symlinks_before_git(project, services):
+    with (
+        pytest.raises(Problem, match="integration_inputs_changed"),
+        assembled(*project, *services) as checkout,
+    ):
+        child = checkout / "services/client"
+        child.rename(checkout / "original")
+        child.symlink_to(services[0]["client"], target_is_directory=True)
+        with pytest.raises(Problem, match="integration_inputs_changed"):
+            assembled_trees(checkout, services[0])
 
 
 @pytest.mark.parametrize("change", ["other", "delete", "mode", "link", "test", "config"])

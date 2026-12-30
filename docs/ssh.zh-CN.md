@@ -154,7 +154,7 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
 
 两个示例程序都会逐项核对，任一项对不上就拒收。自己写接收程序时，先解析 JSON，再把 `brief` 原样编码成 UTF-8。保留空格和换行，别做 Unicode 规范化。比如转成 NFC 后，文字看起来一样，摘要却可能变了。加上可选字段后，请求仍不能超过 65,536 字节。这两项校验都无法确认发件人身份。
 
-标准输出只能写一个 UTF-8 JSON 对象，最多 32,768 字节。日志写到标准错误。`id` 原样返回，`answer` 要有实际内容，最多 1,800 个字符。
+标准输出只能写一个 UTF-8 JSON 对象，最多 32,768 字节。日志写到标准错误。`id` 原样返回，`answer` 要有实际内容，最多 1,800 个字符。Qwen 示例程序检查完纯文本后，会把 CRLF 和单独的 CR 换成 LF，保留正文里的 Unicode 分隔符。结构化 JSON 的处理方式不变。新的回件和队列预期值按相同的换行规则计算指纹。升级前已入队的预期值如果使用了旧换行符，可能需要人工核对。
 
 ```json
 {"id":"0123456789abcdef0123456789abcdef","answer":"仅有单机证据。","metrics":{"prompt_tokens":120,"output_tokens":10,"load_ms":1000,"generation_ms":250,"engine_reused":0,"replayed":0}}

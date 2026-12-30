@@ -301,7 +301,30 @@ On the Mac clock, **40.43 s** elapsed from the producer’s passing check to the
 
 **Two earlier runs needed intervention.** The first stopped at `inspect` because macOS reported a different absolute path for the same temporary checkout. Resolving that alias identified the worker. In the next run Qwen4 changed its outgoing answer instead of the input parser. Local checks rejected both attempts. For the final run we named the receiving function in the assignment, clarified message direction in the wake prompt and added bounded failure locations for local retries. We kept the conflicting specification and the same acceptance tests. No one had to relay messages, choose a repair owner or launch tests after publication in that run.
 
-This is one controlled edge case across components in the same repository. It does not measure general repair reliability, savings or support for independent repositories. A developer still owns service declarations, the common base, integration tests, agent access and the release decision. [Configure the listeners](../local_mcp/README.md#test-downstream-branches-together) · [Inspect all three runs](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-integration.json).
+These three runs cover a controlled edge case within one repository. They do not measure general repair reliability or savings. A developer still owns service declarations, the common base, integration tests, agent access and the release decision. [Configure the listeners](../local_mcp/README.md#test-downstream-branches-together) · [Inspect all three runs](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-integration.json).
+
+### One assertion, two repositories
+
+Relay uses a reply digest to recognize a retry. Windows and Unix line endings could give the same plain-text answer different digests. We changed the receipt rule to convert CRLF and lone CR to LF while preserving separators inside the text, including U+2028 and U+0085. The request and response schemas stayed the same. We changed the provider's declared `behavior` from 1 to 2.
+
+We split real Relay components into two independent, temporary Git repositories with separate histories and review remotes. Codex CLI on a Mac edited the shared-folder mailbox. Qwen4-35B-A3B-FP8 on Spark edited the example worker in parallel. The upstream receipt code ran its own checks. A separate test repository on the Mac exercised the worker parser and the mailbox together with a fixed model output. The two agents did the development work. Three Relay listeners handled delivery, diagnosis and retesting.
+
+We deliberately gave the worker a plausible but incomplete local convention, joining the output of Python's `splitlines()` with LF. The resulting change also converted Unicode separators. Both branches passed their local checks (5 mailbox, 2 worker). The integration failure showed only an equality assertion in the test. Neither the assertion nor the prewritten hint named a service.
+
+| Mailbox | Worker | Same assertion | Elapsed with checkout |
+| --- | --- | --- | ---: |
+| New | New | Failed | 1.731 s |
+| Base | Base | Passed | 1.288 s |
+| New | Base | Passed | 1.391 s |
+| Base | New | Failed | 1.403 s |
+| New | New | Failed again | 1.517 s |
+| New | Corrected | Passed | 1.600 s |
+
+Relay requested one correction from the worker. Qwen4 restricted conversion to CRLF and CR. The focused case passed, then all nine downstream cases passed, including the focused case. The mailbox commit stayed unchanged. Restarting the gate returned `unchanged`. Neither review remote's main branch moved.
+
+The Mac recorded **74.615 seconds** from upstream verification to final acceptance, including sync, Git, the five diagnostic checks (7.330 seconds), repair and retest. The last **11.234 seconds** ran from repair notification to acceptance. No operator reassigned work or supplied another prompt after publication. We excluded setup, loading the model, later replay, code review and merge.
+
+This was one seeded conflict. Rechecking the same Git trees reproduced the original failure and the corrected pass. A separate automated regression uses a staged cursor rollout that fails only when **both** changes land. Relay returns `inspect` in that case. People still specify the rule, write the invariant, authorize the agents, resolve ambiguous ownership and review the code. [Set up separate repositories](../local_mcp/README.md#two-services-in-separate-repositories) · [Inspect the sanitized event record](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-cross-repo.json).
 
 ## Try a task with a known answer
 

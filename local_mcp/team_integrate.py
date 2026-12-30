@@ -1,4 +1,4 @@
-"""Verify sibling deliveries together and route at most one correction per input set."""
+"""Verify pinned deliveries together and route at most one correction per input set."""
 
 import json
 import time
@@ -13,6 +13,7 @@ from local_mcp import (
     muse,
     server,
     team,
+    team_compare,
     team_git,
     team_graph,
     team_listen,
@@ -35,26 +36,43 @@ def _config(path):
         cfg = tomllib.loads(raw.decode())
     except (OSError, ValueError, RecursionError):
         raise Problem("invalid_integration_config") from None
-    _require(cfg.keys() == {"task", "remote", "services", "checks"})
+    separate = "remote" not in cfg
+    keys = {"task", "services", "checks"}
+    _require(cfg.keys() == (keys if separate else keys | {"remote"}))
     memory.check_name(cfg["task"])
-    _require(isinstance(cfg["remote"], str))
+    _require(separate or isinstance(cfg["remote"], str))
     services = cfg["services"]
     _require(isinstance(services, dict) and 1 <= len(services) <= 8 and cfg["task"] not in services)
     owners = set()
+    names = {"integration"}
     for task, spec in services.items():
         memory.check_name(task)
-        _require(isinstance(spec, dict) and spec.keys() == {"files", "edit"})
-        for paths in spec.values():
+        fields = {"files", "edit"}
+        _require(
+            isinstance(spec, dict)
+            and spec.keys() == (fields | {"repo", "remote"} if separate else fields)
+        )
+        if separate:
+            _require(
+                isinstance(spec["repo"], str)
+                and Path(spec["repo"]).is_absolute()
+                and isinstance(spec["remote"], str)
+                and path_key(task) not in names
+            )
+            names.add(path_key(task))
+        for paths in (spec["files"], spec["edit"]):
             _require(isinstance(paths, list))
             team_git._scope(paths)
         editable = {path_key(f) for f in spec["edit"]}
-        _require(set(spec["edit"]) <= set(spec["files"]) and not owners & editable)
+        _require(set(spec["edit"]) <= set(spec["files"]) and (separate or not owners & editable))
         owners.update(editable)
     checks = cfg["checks"]
     _require(isinstance(checks, list) and 1 <= len(checks) <= 16)
     seen = set()
     for check in checks:
-        _require(isinstance(check, dict) and check.keys() == {"id", "argv", "hint"})
+        _require(isinstance(check, dict) and check.keys() - {"compare"} == {"id", "argv", "hint"})
+        if "compare" in check:
+            _require(type(check["compare"]) is bool and separate and len(services) == 2)
         memory.check_name(check["id"])
         _require(check["id"] not in seen)
         seen.add(check["id"])
@@ -72,6 +90,12 @@ def _config(path):
             and argv[0]
         )
     return cfg
+
+
+def _targets(root, cfg):
+    if "remote" in cfg:
+        return team_git.destination(root, cfg["remote"])
+    return team_compare.targets(root, cfg["services"])
 
 
 def _evaluate(root, cfg, base, rows, timeout, retry):
@@ -201,10 +225,11 @@ def run(root, opts):
     cfg = _config(opts.config)
     channel = memory_pair.load(root, opts)
     gate = cfg["task"]
-    destination = team_git.destination(root, cfg["remote"])
+    destination = _targets(root, cfg)
     base = team_git._git(root, "rev-parse", "--verify", "HEAD").strip().decode()
-    for spec in cfg["services"].values():
-        snapshot(root, spec["files"])
+    for task, spec in cfg["services"].items():
+        repo = root if "remote" in cfg else Path(destination[task][0])
+        snapshot(repo, spec["files"])
 
     def evaluate():
         with team._open(root, opts.name) as (board, key):
@@ -230,11 +255,16 @@ def run(root, opts):
             and previous.get("generation") == generation
             and previous.get("result") in ("repair", "inspect")
         )
-        if team_git.destination(root, cfg["remote"]) != destination:
+        if _targets(root, cfg) != destination:
             raise Problem("git_remote_changed")
         begin = time.monotonic()
         try:
-            result, details = _evaluate(root, cfg, base, rows, opts.timeout, retry)
+            if "remote" in cfg:
+                result, details = _evaluate(root, cfg, base, rows, opts.timeout, retry)
+            else:
+                result, details = team_compare.evaluate(
+                    root, cfg, base, destination, rows, opts.timeout, retry
+                )
         except Problem as exc:
             # A replica can lag behind the room. No check has run at this point.
             if (opts.listen or opts.watch) and exc.details["error"] in {
@@ -246,7 +276,7 @@ def run(root, opts):
             raise
         team_wake._sync(root, opts, channel)
         if (
-            team_git.destination(root, cfg["remote"]) != destination
+            _targets(root, cfg) != destination
             or team_git._git(root, "rev-parse", "HEAD").strip().decode() != base
         ):
             raise Problem("integration_target_changed")

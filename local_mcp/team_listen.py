@@ -84,9 +84,18 @@ def failure(task, gate, heads, status):
         or data.get("target") != task
         or not server.valid(data.get("test"), server.KEY["task"])
         or not server.valid(data.get("hint"), server.string(300, "check expectation"))
-        or type(data.get("line")) is not int
-        or not 1 <= data["line"] <= 9999999
     ):
+        return None
+    if "method" in data:
+        if (
+            data["method"] != "comparison"
+            or data.get("reason") != "one_regression"
+            or "line" in data
+            or len(row["needs"]) != 2
+        ):
+            return None
+        return {k: data[k] for k in ("test", "method", "hint")}
+    if type(data.get("line")) is not int or not 1 <= data["line"] <= 9999999:
         return None
     return {k: data[k] for k in ("test", "line", "hint")}
 

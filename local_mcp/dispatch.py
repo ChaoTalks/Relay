@@ -187,13 +187,18 @@ def _add(root, opts):
     if opts.expect is not None:
         if opts.intent != "check" or not opts.expect.strip() or len(opts.expect) > 1800:
             raise Problem("invalid_expected_value")
-        expected = hashlib.sha256(opts.expect.strip().encode()).hexdigest()
+        expected = hashlib.sha256(exchange.canonical_answer(opts.expect).encode()).hexdigest()
     device = None if opts.intent == "private" else opts.device
     if opts.intent != "private" and not device:
         raise Problem("device_required")
     with _db(root) as b:
         old = _get(b, opts.task)
         if old:
+            if (
+                expected
+                and old["expected"] == hashlib.sha256(opts.expect.strip().encode()).hexdigest()
+            ):
+                expected = old["expected"]  # Exact retry of a pre-upgrade expectation.
             if (old["device"], old["intent"], old["expected"]) != (device, opts.intent, expected):
                 raise Problem("queue_conflict")
             return _public(_refresh(b, old)) | {"created": False}

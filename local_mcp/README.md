@@ -385,7 +385,7 @@ Relay checks requests from client to API and responses from API to client. `requ
 
 - Adding `total` to the response is **`compatible`** with this client. To keep the original pin and skip adaptation, the new provider revision must descend from it and report a passing check on current inputs.
 - Changing `cursor` to `string?` is **`breaking`** because the API can now return `null`. Update the client to stop pagination on that value, add a last-page test and update its declaration. A new pin alone cannot clear the mismatch.
-- For **`unknown`**, check the reason before editing. The provider may just need to finish verification and sync. If the meaning changes, for example from a page size to a byte limit, change `semantics` and review the behavior together.
+- For **`unknown`**, check the reason before editing. The provider may just need to finish verification and sync. Changing `semantics` forces review when the old service identity no longer applies. For a planned rule change within one API, agree on a [behavior revision](#two-services-in-separate-repositories) before rollout.
 
 Contracts cover flat JSON objects, up to 32 fields per direction and 16 KiB per file. Use `string`, `integer`, `number`, `boolean`, `object` or `array`. Relay checks only the outer type of objects and arrays. Units, business rules and actual runtime behavior still need tests. After an interface edit, checkpoint the registered files, verify and sync.
 
@@ -527,9 +527,52 @@ These are foreground processes. Use a supervisor for unattended operation or pre
 
 Relay checks each branch against its reported digest, tracked paths and common parent. It combines disjoint edits in a temporary Git index, leaving your branch and project files alone. It rejects changed test files, overlapping edit scopes, mixed bases and trees containing symlinks or submodules. A fresh home and a limited environment reduce accidental exposure. **The clone provides no OS sandbox.** Run this on an isolated runner without production credentials or network privileges.
 
-Automatic routing uses one recognizable pytest `--tb=line` exception site in a changed file. The location identifies a candidate for repair. Reviewers still need to confirm the cause. Assertions in the test alone, ambiguous sites and truncated output require review. The report shares the check ID, line and configured hint, never raw test output or local argv. One repair is allowed per service and upstream input set. The listener verifies the prior delivery still matches local edits, reruns the local suite and publishes a new sibling branch. Integration then starts from the first check. An interrupted agent or exhausted local retries need inspection. Relay never promotes a branch to main.
+By default, automatic routing uses one recognizable pytest `--tb=line` exception site in a changed file. The location identifies a candidate for repair. Reviewers still need to confirm the cause. Assertions in the test alone, ambiguous sites and truncated output require review. The report shares the check ID, line and configured hint, never raw test output or local argv. One repair is allowed per service and upstream input set. The listener verifies the prior delivery still matches local edits, reruns the local suite and publishes a new sibling branch. Integration then starts from the first check. An interrupted agent or exhausted local retries need inspection. Relay never promotes a branch to main.
 
 [See the Mac and Spark run](../docs/dispatch.md#when-two-green-branches-disagree).
+
+### Two services in separate repositories
+
+Suppose the API now returns `"END"` for the last page. The cursor is still a string. A consumer that calls `.upper()` will also stop on a valid cursor named `"end"`. Both clients can pass their usual tests and silently drop orders.
+
+**Declare the rule change.** Upgrade the room participants first. Set `"behavior": 1` alongside `semantics` in the provider and both client declarations before discovery. This positive integer belongs to the declaration only. For a new rule on the same API, keep `semantics` stable, describe the rule in the task and tests, then increment the provider to `2`, verify and sync. A verified increase reports `behavior_changed` and can wake both authorized consumers. If neither side declares a revision, the original shape checks still apply. A missing revision on one side, a downgrade or a different service label requires review. Relay cannot detect an unannounced change to business logic.
+
+**Prepare three checkouts on the integration host.** Use a trusted Git repository containing the committed integration tests. Pair it to the same room, leave the top-level `services/` path unused and run `team integrate` there. Clone each consumer separately at the exact base its developer uses. Reserve the task name `integration` for the test repository. Check each clone's `review` remote, including its push URL. Keep the local TOML outside agent edit scopes. Use this configuration in place of the common-base example, without a top-level `remote`.
+
+```toml
+task = "gate"
+
+[services.client]
+repo = "/srv/review/client"
+remote = "review"
+files = ["client.py", "contract.json", "tests/test_client.py"]
+edit = ["client.py", "contract.json"]
+
+[services.exporter]
+repo = "/srv/review/exporter"
+remote = "review"
+files = ["client.py", "contract.json", "tests/test_client.py"]
+edit = ["client.py", "contract.json"]
+
+[[checks]]
+id = "cursor"
+compare = true
+argv = ["python3", "-IB", "-m", "pytest", "-v", "--tb=line", "--color=no", "-p", "no:cacheprovider", "tests/test_wire.py::test_rule"]
+hint = "Only uppercase END terminates pagination. A lowercase end is a valid cursor."
+
+[[checks]]
+id = "suite"
+argv = ["python3", "-IB", "-m", "pytest", "-q", "tests"]
+hint = "Check the complete pagination round trip."
+```
+
+Replace the absolute paths, task IDs and file lists with yours. Keep the same discovery and listener commands above. For every check Relay assembles fresh copies under `services/client/` and `services/exporter/` in a disposable copy of the test repository. Your test must actually exercise those copies. With `-I`, explicitly load the code by path or start the services in their respective directories. Independent repositories can have identical filenames. Relay verifies each delivery against its own parent and digest. Keep credentials off this runner.
+
+**Start with one stable assertion.** Separate-repository configurations accept up to eight services. Enable `compare = true` only for two, on one explicit, non-parametrized pytest case under `tests/` using the verbose line format above. Keep the fixture deterministic and reset external state between runs. Choose an invariant that already passes on the old pair, such as preserving the lowercase cursor. Put checks for new requirements in the subsequent suite.
+
+If the new pair fails, Relay tries both bases, each branch alone and the new pair again. Relay requests a repair only if exactly one branch reproduces the same test and assertion line on its own. The local JSON event lists each run under `checks`, with `active` naming the new branches. The repair message includes the check ID, `method=comparison` and your hint. It contains no guessed implementation line, test log or command. Treat the result as a lead for code review.
+
+A failure only with both branches returns `inspect` with `interaction_only`. Two failing branches, a failing baseline, inconsistent failures or unreadable output also stop automatic assignment. If a correction fails, review the pinned versions before another rollout. [See the two-repository trial](../docs/dispatch.md#one-assertion-two-repositories).
 
 ## Open the desktop demo
 

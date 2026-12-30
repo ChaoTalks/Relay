@@ -160,6 +160,8 @@ def infer(engine, tokenizer, sampling_params, brief, *, regression_json=False, q
             answer = "INVALID_JSON"
     elif sample.finish_reason != "stop" or not 0 < len(answer) <= 1800:
         raise ValueError("Incomplete review")
+    else:
+        answer = re.sub(r"\r\n|\r", "\n", answer)
     return answer, {
         "prompt_tokens": len(result.prompt_token_ids),
         "output_tokens": len(sample.token_ids),

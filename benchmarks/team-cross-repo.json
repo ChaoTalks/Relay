@@ -1,0 +1,333 @@
+{
+  "source": "06c86e9154bef82d82e8b38859f74fd4dd57135d",
+  "date": "2026-12-30",
+  "scope": "One controlled run on the in-development Relay CLI. Real code, listeners, agents and Git deliveries. Source denotes preceding revision. Trial commits identify disposable private repositories, not published history.",
+  "topology": {
+    "receipt": "Relay exchange and dispatch, Mac",
+    "mailbox": "Relay folder service, Mac Codex CLI",
+    "worker": "Relay Qwen worker, Spark Qwen4-35B-A3B-FP8 via local vLLM",
+    "gate": "Separate trusted tests, Mac. Local mailbox review remote and worker review remote over SSH."
+  },
+  "setup": "Existing verified contract matched by both services. Intentional conflict in local guidance: worker splitlines vs CRLF and CR only. The integration check used a fixed generation sample with internal U+2028 and U+0085 through the actual worker and mailbox. No targeting by task in test output or hint.",
+  "contract": {
+    "semantics": "review_answer",
+    "behavior": 2,
+    "request": {
+      "fields": {
+        "id": "string",
+        "answer": "string"
+      },
+      "required": [
+        "id",
+        "answer"
+      ],
+      "extra": false
+    },
+    "response": {
+      "fields": {
+        "created": "boolean"
+      },
+      "required": [
+        "created"
+      ],
+      "extra": false
+    }
+  },
+  "prior_behavior": 1,
+  "discovery": {
+    "mailbox": {
+      "receipt": "70d41cccdd9af66b669ad26b8cdeca31d05c01eeee3510152370a1bd825f4cca"
+    },
+    "worker": {
+      "receipt": "70d41cccdd9af66b669ad26b8cdeca31d05c01eeee3510152370a1bd825f4cca"
+    }
+  },
+  "affected": [
+    {
+      "task": "mailbox",
+      "revision": "2f0398726036d37b9fdc42b8ad4262c6223b48fd334b7eeb73c07370294b07de",
+      "phase": "needs_rebase",
+      "compatibility": {
+        "receipt": {
+          "status": "breaking",
+          "reasons": [
+            "behavior_changed"
+          ]
+        }
+      },
+      "changed": [
+        "receipt"
+      ]
+    },
+    {
+      "task": "receipt",
+      "revision": "7daf6112a37fd125640db2bf2c1d338135f72ff2b494cddf0eca32af5f4f230c",
+      "phase": "ready"
+    },
+    {
+      "task": "worker",
+      "revision": "d579473b05beec5d0b54ee11d72a3f36b392688d1b69f55eeecac3cb926742dc",
+      "phase": "needs_rebase",
+      "compatibility": {
+        "receipt": {
+          "status": "breaking",
+          "reasons": [
+            "behavior_changed"
+          ]
+        }
+      },
+      "changed": [
+        "receipt"
+      ]
+    }
+  ],
+  "upstream_verification": {
+    "task": "receipt",
+    "version": 3,
+    "input_digest": "a47a0c8d00b79dc861c10a4503f0379533c80135e7627c32881c2a37b7f3eb66",
+    "argv_sha256": "a9e69fc903b5f9791d1040622a0de435c9fb29e19452731eb728c23a28af2763",
+    "started_at": 1798608551.052098,
+    "finished_at": 1798608551.478064,
+    "exit_code": 0,
+    "status": "passed"
+  },
+  "listeners": [
+    {
+      "task": "mailbox",
+      "action": "adapt",
+      "revision": "6a06b86f3c3263ab2f74cce2b6412b1aa359242bf9dab77ea4ed423e94ef3dc8",
+      "check": "passed",
+      "attempts": [
+        {
+          "started_ms": 1798608553449,
+          "agent_ms": 21441,
+          "check_ms": 353,
+          "status": "passed"
+        }
+      ],
+      "commit": "9c27339b9a38d183459a0ed34d595d2b9438ffca"
+    },
+    {
+      "task": "worker",
+      "action": "adapt",
+      "revision": "4f24273e9cb57817b13988c48f523c10996e3eabbfaaa4fba8a6d784b667b90a",
+      "check": "passed",
+      "attempts": [
+        {
+          "started_ms": 1798608552691,
+          "agent_ms": 50932,
+          "check_ms": 314,
+          "status": "passed"
+        }
+      ],
+      "commit": "615e082aa53e9fa7906526af2d9c038b7d09b86c"
+    },
+    {
+      "task": "worker",
+      "action": "repair",
+      "revision": "8d6e73b3ec588db6084761dcdad2a26ba69dbdce3518c013517a8d5fc7e92277",
+      "check": "passed",
+      "attempts": [
+        {
+          "started_ms": 1798608615273,
+          "agent_ms": 3934,
+          "check_ms": 161,
+          "status": "passed"
+        }
+      ],
+      "commit": "7b1d6c1678837855aee511639473aa3ffe400616"
+    }
+  ],
+  "gate": [
+    {
+      "result": "waiting",
+      "pending": [
+        "mailbox",
+        "worker"
+      ],
+      "at_ms": 1798608541206
+    },
+    {
+      "result": "waiting",
+      "pending": [
+        "worker"
+      ],
+      "at_ms": 1798608578942
+    },
+    {
+      "result": "repair",
+      "target": "worker",
+      "test": "separators",
+      "reason": "one_regression",
+      "method": "comparison",
+      "hint": "The reply must preserve U+2028 and U+0085 within text. Only CRLF and lone CR may become LF. Do not split other separators.",
+      "commits": {
+        "mailbox": "9c27339b9a38d183459a0ed34d595d2b9438ffca",
+        "worker": "615e082aa53e9fa7906526af2d9c038b7d09b86c"
+      },
+      "bases": {
+        "mailbox": "bd8db20c5ca1f4c9f2339f1edd11246700e46ea8",
+        "worker": "e1d34f3c2fcd014ff8921a4b9d9f82ebb10be77f"
+      },
+      "trees": {
+        "integration": "0306976c9e6fe8a817fc6bae8d20276bc81cd216",
+        "mailbox": "de101d68ef2f8dea029816bee2881f45623499f7",
+        "worker": "94b52faa6b169d74312dc9fab293be2506ecd7ac"
+      },
+      "tree": "72d88495ad209ae09664d4a2f382bd6b748e6c128d39e57acdcd39fe3f9c7ea1",
+      "checks": [
+        {
+          "id": "separators",
+          "active": [
+            "mailbox",
+            "worker"
+          ],
+          "exit": 1,
+          "ms": 1731
+        },
+        {
+          "id": "separators",
+          "active": [],
+          "exit": 0,
+          "ms": 1288
+        },
+        {
+          "id": "separators",
+          "active": [
+            "mailbox"
+          ],
+          "exit": 0,
+          "ms": 1391
+        },
+        {
+          "id": "separators",
+          "active": [
+            "worker"
+          ],
+          "exit": 1,
+          "ms": 1403
+        },
+        {
+          "id": "separators",
+          "active": [
+            "mailbox",
+            "worker"
+          ],
+          "exit": 1,
+          "ms": 1517
+        }
+      ],
+      "revision": "1d32c4e8a8c141fd2346e0ee1c21193080aa0ebf566b6a23595e453153565cf6",
+      "pins": {
+        "mailbox": "6a06b86f3c3263ab2f74cce2b6412b1aa359242bf9dab77ea4ed423e94ef3dc8",
+        "worker": "4f24273e9cb57817b13988c48f523c10996e3eabbfaaa4fba8a6d784b667b90a"
+      },
+      "ms": 10439,
+      "at_ms": 1798608614859
+    },
+    {
+      "result": "unchanged",
+      "prior": "repair",
+      "revision": "1d32c4e8a8c141fd2346e0ee1c21193080aa0ebf566b6a23595e453153565cf6",
+      "at_ms": 1798608616364
+    },
+    {
+      "result": "passed",
+      "target": null,
+      "commits": {
+        "mailbox": "9c27339b9a38d183459a0ed34d595d2b9438ffca",
+        "worker": "7b1d6c1678837855aee511639473aa3ffe400616"
+      },
+      "bases": {
+        "mailbox": "bd8db20c5ca1f4c9f2339f1edd11246700e46ea8",
+        "worker": "e1d34f3c2fcd014ff8921a4b9d9f82ebb10be77f"
+      },
+      "trees": {
+        "integration": "0306976c9e6fe8a817fc6bae8d20276bc81cd216",
+        "mailbox": "de101d68ef2f8dea029816bee2881f45623499f7",
+        "worker": "93a4e59a17d9a1a4b941909c1d180ec3b229c773"
+      },
+      "tree": "d5c08407905096339c703824f89c2c912101af95d22745ee315d7a3dba1ef6f5",
+      "checks": [
+        {
+          "id": "separators",
+          "active": [
+            "mailbox",
+            "worker"
+          ],
+          "exit": 0,
+          "ms": 1600
+        },
+        {
+          "id": "reply",
+          "active": [
+            "mailbox",
+            "worker"
+          ],
+          "exit": 0,
+          "ms": 1593
+        }
+      ],
+      "revision": "fcdc2d5365632a7d3927c9f4c48957216e7e3eeb34ff93978114277be8b68aa0",
+      "pins": {
+        "mailbox": "6a06b86f3c3263ab2f74cce2b6412b1aa359242bf9dab77ea4ed423e94ef3dc8",
+        "worker": "8d6e73b3ec588db6084761dcdad2a26ba69dbdce3518c013517a8d5fc7e92277"
+      },
+      "ms": 6499,
+      "at_ms": 1798608626093
+    },
+    {
+      "result": "unchanged",
+      "prior": "passed",
+      "revision": "fcdc2d5365632a7d3927c9f4c48957216e7e3eeb34ff93978114277be8b68aa0",
+      "at_ms": 1798608627544
+    }
+  ],
+  "restart": {
+    "result": "unchanged",
+    "prior": "passed",
+    "revision": "fcdc2d5365632a7d3927c9f4c48957216e7e3eeb34ff93978114277be8b68aa0"
+  },
+  "pinned_recheck": {
+    "repair": {
+      "mailbox": {
+        "exit": 0,
+        "collected_selected": 5
+      },
+      "worker": {
+        "exit": 0,
+        "collected_selected": 2
+      },
+      "separators": {
+        "exit": 1,
+        "collected_selected": 1
+      }
+    },
+    "passed": {
+      "mailbox": {
+        "exit": 0,
+        "collected_selected": 5
+      },
+      "worker": {
+        "exit": 0,
+        "collected_selected": 2
+      },
+      "separators": {
+        "exit": 0,
+        "collected_selected": 1
+      },
+      "not upstream": {
+        "exit": 0,
+        "collected_selected": 9
+      }
+    }
+  },
+  "elapsed_ms": {
+    "upstream_check_finished_to_gate_passed": 74615,
+    "repair_event_to_gate_passed": 11234,
+    "first_evaluation_checks_including_failure": 7330
+  },
+  "timing": "Mac wall clock for elapsed totals. Listener attempts are timed on their own hosts and overlap. Includes sync, delivery, isolation and retest. Excludes setup, model loading, subsequent replay, review and mainline merge.",
+  "operator_dispatches_after_publication": 0,
+  "limitations": "Single seeded mismatch, no speed or savings control. Same assertion site is evidence of a branch-level regression, not proof of the precise cause. The final suite of nine includes the focused case. Independent pinned rechecks are not additional live trials."
+}

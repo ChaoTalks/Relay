@@ -173,6 +173,7 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
         ),
         (
             "local_mcp/team.py",
+            "local_mcp/team_compare.py",
             "local_mcp/team_contract.py",
             "local_mcp/team_git.py",
             "local_mcp/team_graph.py",

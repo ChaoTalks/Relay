@@ -1374,3 +1374,21 @@ def test_rediscovery_cannot_drop_an_earlier_dependency(continuity, code_review):
     assert continuity()["local_work"][0]["phase"] == "needs_review"
     continuity("save", expect=done["expect"], task="left", complete=code.review, files=checked)
     assert continuity()["local_work"][0]["phase"] == "completed"
+
+
+def test_reply_line_endings_match_expected_without_rewriting_old_receipts(lab, monkeypatch):
+    add = ("add", TASK, "--device", "spark", "--intent", "check", "--expect", "one\r\ntwo")
+    lab.queue(*add)
+    assert lab.queue(*add[:-1], "one\ntwo")["created"] is False
+    lab.answer = "one\rtwo"
+    lab.queue("run", "--task", TASK)
+    assert lab.queue("receipt", TASK)["answer_matches"] is True
+
+    create(lab.board, "legacy")
+    legacy = ("add", "legacy", *add[2:])
+    with monkeypatch.context() as patch:
+        patch.setattr(exchange, "canonical_answer", str.strip)
+        lab.queue(*legacy)
+    assert lab.queue(*legacy)["created"] is False
+    with pytest.raises(Problem, match="queue_conflict"):
+        lab.queue(*legacy[:-1], "one\nother")

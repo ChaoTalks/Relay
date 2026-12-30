@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Test independent Git repositories together](local_mcp/README.md#two-services-in-separate-repositories). Declare a rule change with `behavior` and opt into `compare = true` on a single assertion to isolate a regression across two branches.
+- Normalize CRLF and lone CR to LF for new plain-text replies and expected answers. Keep internal Unicode separators intact and accept exact retries of older receipts.
+
 - [Discover dependencies, keep listening and test sibling branches together](local_mcp/README.md#test-downstream-branches-together) with `team discover`, `--listen` and `team integrate`. Opt into one targeted correction with `--repair-from`.
 - Use `--text-sha256` with upgraded SSH or shared-folder receivers to detect changes to the original UTF-8 brief.
 - [Wake one authorized agent](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) on a verified breaking change with `team wake`. Run a local check and optionally push a review branch. Use `team receive` to verify the incoming files and commit without switching branches.

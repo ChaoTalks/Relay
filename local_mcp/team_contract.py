@@ -21,9 +21,15 @@ def _identifier(value):
 
 
 def validate(contract):
-    """Only share shape declarations, never example values or arbitrary metadata."""
-    _require(isinstance(contract, dict) and contract.keys() == {"semantics", "request", "response"})
+    """Share only message shapes and the optional behavior revision."""
+    _require(
+        isinstance(contract, dict)
+        and contract.keys() - {"behavior"} == {"semantics", "request", "response"}
+    )
     _require(_identifier(contract["semantics"]))
+    if "behavior" in contract:
+        revision = contract["behavior"]
+        _require(type(revision) is int and 1 <= revision <= 2**53 - 1)
     for direction in ("request", "response"):
         shape = contract[direction]
         _require(isinstance(shape, dict) and shape.keys() == {"fields", "required", "extra"})
@@ -66,7 +72,7 @@ def _issues(direction, sender, receiver):
 
 
 def compare(offered, accepted):
-    """The client sends requests and receives responses. Behavior needs a shared label."""
+    """Compare message shapes and explicit behavior revisions within one service."""
     for contract in (offered, accepted):
         if contract is not None:
             validate(contract)
@@ -74,10 +80,18 @@ def compare(offered, accepted):
         return {"status": "unknown", "reasons": ["missing_contract"]}
     if offered["semantics"] != accepted["semantics"]:
         return {"status": "unknown", "reasons": ["semantics_changed"]}
+    current, expected = offered.get("behavior"), accepted.get("behavior")
+    if current != expected:
+        if current is None or expected is None:
+            return {"status": "unknown", "reasons": ["missing_behavior"]}
+        if current < expected:
+            return {"status": "unknown", "reasons": ["behavior_downgrade"]}
     issues = [
         *_issues("request", accepted["request"], offered["request"]),
         *_issues("response", offered["response"], accepted["response"]),
     ]
+    if current != expected:
+        issues.append("behavior_changed")
     return {"status": "breaking" if issues else "compatible", "reasons": issues}
 
 

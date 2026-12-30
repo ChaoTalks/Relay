@@ -1,13 +1,15 @@
-"""Compose verified sibling commits in a disposable clone for local integration checks."""
+"""Compose verified deliveries in disposable Git clones for local integration checks."""
 
 import os
 import re
 import signal
+import stat
 import subprocess
 import tempfile
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
+from local_mcp.memory import check_name
 from local_mcp.store import Problem, path_key, snapshot
 from local_mcp.team_git import _scope
 from local_mcp.verification import bounded_output
@@ -160,6 +162,71 @@ def checked_tree(checkout):
         if _git(checkout, env, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z"):
             raise Problem("integration_inputs_changed")
         return _git(checkout, env, "write-tree").strip().decode()
+
+
+def _roots(checkout, names):
+    roots = {"integration": checkout}
+    seen = {"integration"}
+    for name in names:
+        check_name(name)
+        if path_key(name) in seen:
+            raise Problem("integration_path_conflict")
+        seen.add(path_key(name))
+        roots[name] = checkout / "services" / name
+    return roots
+
+
+def _directories(roots):
+    """Reject redirected checkouts and missing Git directories before Git can walk up."""
+    identities = []
+    paths = [roots["integration"] / "services"]
+    for root in roots.values():
+        paths.extend((root, root / ".git"))
+    for path in paths:
+        try:
+            info = path.lstat()
+        except OSError:
+            raise Problem("integration_inputs_changed") from None
+        if not stat.S_ISDIR(info.st_mode):
+            raise Problem("integration_inputs_changed")
+        identities.append((info.st_dev, info.st_ino))
+    return identities
+
+
+@contextmanager
+def assembled(root, base, repos, bases, commits, scopes):
+    """Run trusted base tests with services/<task> pinned to a delivery or its base."""
+    if (
+        not repos
+        or repos.keys() != bases.keys()
+        or repos.keys() != scopes.keys()
+        or not commits.keys() <= repos.keys()
+    ):
+        raise Problem("invalid_integration_config")
+    with merged(root, base, {}, {}) as checkout:
+        roots = _roots(checkout, repos)
+        if any(path_key(p.name) == "services" for p in checkout.iterdir()):
+            raise Problem("integration_path_conflict")
+        (checkout / "services").mkdir(mode=0o700)
+        for name, repo in repos.items():
+            changes = {name: commits[name]} if name in commits else {}
+            with merged(repo, bases[name], changes, scopes) as child:
+                # Move only disposable clones. No source path or link is exposed to the test.
+                try:
+                    child.rename(roots[name])
+                except OSError:
+                    raise Problem("integration_path_conflict") from None
+        identities = _directories(roots)
+        yield checkout
+        if _directories(roots) != identities:
+            raise Problem("integration_inputs_changed")
+
+
+def assembled_trees(checkout, names):
+    """Compare all tracked inputs, even when different services use the same file names."""
+    roots = _roots(checkout, names)
+    _directories(roots)
+    return {name: checked_tree(root) for name, root in roots.items()}
 
 
 def captured_check(checkout, argv, timeout=300) -> tuple[int, str]:

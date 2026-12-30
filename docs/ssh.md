@@ -154,7 +154,7 @@ Upgrade the worker before enabling either check. Older workers reject unknown fi
 
 Both example workers check every supplied field and reject mismatches. For a custom worker, decode JSON and encode the exact `brief` string as UTF-8. Preserve whitespace, line endings and Unicode code points. Normalizing text to NFC can change the digest even when the text looks identical. The optional fields count toward the 65,536-byte limit. These checks cannot authenticate the sender.
 
-Write exactly one UTF-8 JSON object to standard output, up to 32,768 bytes. Send logs to standard error. Echo the original `id` and supply a nonempty `answer` of at most 1,800 characters.
+Write exactly one UTF-8 JSON object to standard output, up to 32,768 bytes. Send logs to standard error. Echo the original `id` and supply a nonempty `answer` of at most 1,800 characters. The example Qwen worker normalizes CRLF and lone CR to LF after checking plain text. It leaves internal Unicode separators and its structured JSON mode alone. New receipts and queue expectations use the same line endings when computing digests. A pending expectation saved with older line endings may require review.
 
 ```json
 {"id":"0123456789abcdef0123456789abcdef","answer":"Only one machine was tested.","metrics":{"prompt_tokens":120,"output_tokens":10,"load_ms":1000,"generation_ms":250,"engine_reused":0,"replayed":0}}

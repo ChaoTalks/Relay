@@ -4,6 +4,9 @@
 
 ## 0.7.0（尚未发布）
 
+- [把不同 Git 仓库的分支放在一起验收](local_mcp/README.zh-CN.md#两个服务分属不同仓库)。上游用 `behavior` 标记业务规则变化。两个下游一起改动时，给单条断言开 `compare = true`，就能逐个替换分支排查。
+- 新的纯文本回件和预期答案把 CRLF 和单独的 CR 统一成 LF，保留正文里的 Unicode 分隔符。旧回件原样重发仍能识别。
+
 - 用 `team discover` 根据接口声明查找上游。加上 `--listen` 持续等回件，用 `team integrate` [把分支放在一起验收](local_mcp/README.zh-CN.md#分支到齐后一起验收)。需要助手返修时，用 `--repair-from` 指定验收任务。
 - 升级接收端后，通过 SSH 或共享目录发送简报可以加 `--text-sha256`，检查原始 UTF-8 正文有没有被改过。
 - 上游接口改了，用 [`team wake`](local_mcp/README.zh-CN.md#接口一变怎么让两台机器上的助手各自开工) 让受影响的助手接手。测试通过后可把代码送到 Git 评审分支。收件人用 `team receive` 核对改动和验收指纹，当前分支不动。

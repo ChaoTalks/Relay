@@ -129,16 +129,26 @@ def status(board, task):
     }
 
 
+def canonical_answer(answer):
+    """Canonical receipt text after validation. Keep internal Unicode separators intact."""
+    return answer.strip().replace("\r\n", "\n").replace("\r", "\n")
+
+
 def reply(root, task, exchange_id, answer):
     """Queue a suggestion once. A second, different answer never replaces the first."""
     if category := muse.reply_rejection(answer):
         raise InvalidReply(category)
-    answer = answer.strip()
+    original = answer
+    answer = canonical_answer(original)
     digest = hashlib.sha256(answer.encode()).hexdigest()
     with _transaction(root, task, write=True) as board:
         row, view = _current(board, task, exchange_id)
         if row["review"]:
-            if row["reply_hash"] != digest:
+            # A pre-upgrade receipt hashed the exact stripped text, including any CRs.
+            if (
+                row["reply_hash"] != digest
+                and row["reply_hash"] != hashlib.sha256(original.strip().encode()).hexdigest()
+            ):
                 raise Problem("reply_conflict")
             return {"task": row["review"], "created": False}
         review = "relay-" + secrets.token_hex(10)

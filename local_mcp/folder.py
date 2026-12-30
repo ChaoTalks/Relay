@@ -267,8 +267,18 @@ def _send_reply(fd, exchange_id, answer, *, expected_brief=_NO_EXPECTED_BRIEF):
     brief = _brief(fd, exchange_id)
     if expected_brief is not _NO_EXPECTED_BRIEF and brief != expected_brief:
         raise Problem("folder_conflict")
-    packet = _encode(_reply_frame(brief, answer))
-    created = _publish(fd, exchange_id + ".reply.json", packet)
+    frame = _reply_frame(brief, answer)
+    filename = exchange_id + ".reply.json"
+    # A retry of the exact pre-upgrade frame must not replace it or conflict.
+    if "\r" in answer:
+        try:
+            if _read(fd, filename, MAX_REPLY) == _encode(frame):
+                return {"id": exchange_id, "created": False}
+        except FileNotFoundError:
+            pass
+    frame["answer"] = answer.replace("\r\n", "\n").replace("\r", "\n")
+    packet = _encode(frame)
+    created = _publish(fd, filename, packet)
     return {"id": exchange_id, "created": created}
 
 
