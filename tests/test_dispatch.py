@@ -145,6 +145,204 @@ def test_fresh_session_finds_only_its_pinned_local_review(lab):
     assert auto("read", facts=True) == {"enabled": False, "status": "off"}
 
 
+@pytest.fixture
+def continuity(lab):
+    from local_mcp import automatic_handoff
+
+    def auto(action="read", **kwargs):
+        opts = SimpleNamespace(client="codex", action=action, facts=True, **kwargs)
+        return automatic_handoff.run(lab.board.root, opts)
+
+    auto("on", shared=False)
+    (lab.board.root / "branch.txt").write_text("left input only")
+    for task in ("left", "right", "focused"):
+        # Identical briefs must not merge distinct offers or hide a changed selection.
+        create(lab.board, task, files=["branch.txt"] if task == "left" else [])
+        lab.queue("add", task, "--device", "spark")
+    return auto
+
+
+def test_split_then_rewrite_preserves_sibling_and_ignores_unrelated_reply(lab, continuity):
+    first = continuity("save", expect="new", task=TASK, split=["left", "right"])
+    assert [(i["task"], i["review"]) for i in continuity()["local_work"]] == [
+        ("left", None),
+        ("right", None),
+    ]
+    lab.queue("run", "--task", "right")
+    lab.queue("run", "--task", "left")
+    second = continuity("save", expect=first["expect"], task="left", rewrite="focused")
+    assert first["revision"] != second["revision"]
+    with pytest.raises(Problem):
+        continuity("save", expect=first["expect"], task="right", retry=True)
+    with pytest.raises(Problem):
+        continuity("save", expect=second["expect"], task="left", retry=True)
+    lab.queue("run", "--task", "focused")
+    trial(lab)
+    (lab.board.root / "branch.txt").write_text("superseded input")
+    expected = [lab.queue("receipt", task) for task in ("focused", "right")]
+    lab.lookups.clear()
+    before = tuple(lab.board.db.iterdump())
+    facts = continuity()
+    assert facts["expect"] == second["expect"]
+    for item, receipt in zip(facts["local_work"], expected, strict=True):
+        for field in ("task", "version", "status", "review"):
+            assert item[field] == receipt[field]
+    assert EXPECTED not in json.dumps(facts) and not any(lab.lookups)
+    assert len(lab.calls) == 4 and tuple(lab.board.db.iterdump()) == before
+
+
+def test_retry_keeps_the_same_offer_and_discovers_a_late_reply(lab, continuity):
+    def timeout():
+        raise Problem("worker_timeout")
+
+    first = continuity("save", expect="new", task=TASK, rewrite="focused")
+    repeated = continuity("save", expect=first["expect"], task="focused", retry=True)
+    assert not repeated["changed"] and repeated["revision"] == first["revision"]
+    assert not lab.calls
+    lab.during_send = timeout
+    lab.queue("run", "--task", "focused")
+    [(task, packet)] = lab.calls
+    [pending] = continuity()["local_work"]
+    assert pending["status"] == "uncertain" and pending["review"] is None
+    exchange.reply(lab.board.root, task, packet["id"], EXPECTED)
+    [resolved] = continuity()["local_work"]
+    assert resolved["review"] == lab.queue("receipt", task)["review"]
+    assert dispatch._get(lab.board, task)["offer"] == packet["id"]
+    assert not lab.queue("run", "--task", task)["items"] and len(lab.calls) == 1
+
+
+def test_cancelled_source_cannot_be_rewritten(lab, continuity):
+    pin = continuity("save", expect="new", task="left")["expect"]
+    lab.queue("cancel", "left")
+    with pytest.raises(Problem, match="inactive_review"):
+        continuity("save", expect=pin, task="left", rewrite="focused")
+    assert continuity()["expect"] == pin and not lab.calls
+
+
+def test_split_with_invalid_reply_keeps_question_and_valid_sibling(lab, continuity):
+    saved = continuity("save", expect="new", task=TASK, split=["left", "right"])
+    lab.queue("run", "--task", "left")
+    lab.answer = "invalid/path"
+    lab.queue("run", "--task", "right")
+    facts = continuity()
+    left, right = facts["local_work"]
+    assert left["review"] == lab.queue("receipt", "left")["review"]
+    assert right == {
+        "task": "right",
+        "version": 1,
+        "review": None,
+        "status": "uncertain",
+        "reason": "invalid_reply",
+    }
+    assert lab.answer not in json.dumps(facts) and "read TASK" in facts["save_input"]
+    retry = continuity("save", expect=saved["expect"], task="right", retry=True)
+    assert retry["expect"] == saved["expect"] and continuity() == facts
+    assert not lab.queue("run", "--task", "right")["items"] and len(lab.calls) == 2
+
+
+def test_parent_without_offer_can_split_but_cannot_retry_a_later_offer(lab, continuity):
+    pin = continuity("save", expect="new", task=TASK)["expect"]
+    lab.queue("add", TASK, "--device", "spark")
+    with pytest.raises(Problem, match="review_binding_changed"):
+        continuity("save", expect=pin, task=TASK, retry=True)
+    continuity("save", expect=pin, task=TASK, split=["left", "right"])
+    assert len(continuity()["local_work"]) == 2 and not lab.calls
+
+
+def test_switch_away_from_split_with_same_brief_invalidates_old_pin(lab, continuity):
+    from local_mcp import memory
+
+    pin = continuity("save", expect="new", task=TASK, split=["left", "right"])["expect"]
+    saved = memory.pause(lab.board.root, SimpleNamespace(task="focused", expect=pin, shared=False))
+    assert saved["changed"] and saved["revision"] != pin
+    assert "local_work" not in continuity()
+    with pytest.raises(Problem, match="memory_version_conflict"):
+        continuity("save", expect=pin, task="right", retry=True)
+
+
+def test_validity_gate_hides_linked_review_metadata(lab, continuity):
+    from local_mcp import memory_recall
+
+    continuity("save", expect="new", task=TASK, split=["right", "left"])
+    for feature in (None, "validity"):
+        memory_recall.run(
+            lab.board.root,
+            SimpleNamespace(memory_action="intelligence", setting="on", feature=feature),
+        )
+    facts = continuity()
+    assert facts["status"] == "review" and facts["validity"] == "unknown"
+    assert "local_work" not in facts and "expect" not in facts
+
+
+def test_rewrite_requires_the_current_source_and_cannot_revive_a_retired_offer(lab, continuity):
+    original = continuity("save", expect="new", task="left")["expect"]
+    with pytest.raises(Problem, match="unrelated_handoff"):
+        continuity("save", expect=original, task="right", rewrite="focused")
+    pin = continuity("save", expect=original, task="left", rewrite="focused")["expect"]
+    with pytest.raises(Problem, match="invalid_task_links"):
+        continuity("save", expect=pin, task="focused", rewrite="left")
+    with pytest.raises(Problem, match="inactive_branch"):
+        continuity("save", expect=pin, task="right", rewrite="left")
+    assert continuity()["expect"] == pin and not lab.calls
+    assert [i["task"] for i in continuity()["local_work"]] == ["focused"]
+
+
+def test_local_review_links_are_not_shared_or_implicitly_enabled(lab, continuity, tmp_path_factory):
+    from local_mcp import memory, memory_pair
+
+    saved = continuity("save", expect="new", task=TASK, split=["left", "right"])
+    continuity("off")
+    assert continuity() == {"enabled": False, "status": "off"}
+    opts = SimpleNamespace(
+        name=memory.CURRENT,
+        init=True,
+        folder=str(tmp_path_factory.mktemp("room")),
+        ssh=None,
+        remote_cli=None,
+        via=None,
+    )
+    memory_pair.pair(lab.board.root, opts)
+    continuity("on", shared=True)
+    assert "local_work" not in continuity()
+    with pytest.raises(Problem, match="local_task_required"):
+        continuity("save", expect=saved["expect"], task="left", rewrite="focused")
+    assert not lab.calls
+
+
+@pytest.mark.parametrize("case", ["duplicate", "private", "cancelled"])
+def test_invalid_split_leaves_no_partial_selection(lab, continuity, case):
+    target = "right" if case == "duplicate" else case
+    if case == "private":
+        create(lab.board, target)
+        lab.queue("add", target, "--intent", "private")
+    if case == "cancelled":
+        target = "left"
+        lab.queue("cancel", target)
+    with pytest.raises(Problem):
+        continuity("save", expect="new", task=TASK, split=["right", target])
+    assert continuity()["status"] == "empty" and not lab.calls
+
+
+@pytest.mark.parametrize("case", ["files", "binding"])
+def test_stale_child_blocks_the_entire_split(lab, continuity, case):
+    from local_mcp import memory
+
+    saved = continuity("save", expect="new", task=TASK, split=["left", "right"])
+    lab.queue("run", "--task", "right")
+    lab.queue("run", "--task", "left")
+    if case == "files":
+        (lab.board.root / "branch.txt").write_text("edited")
+    else:
+        lab.device = None
+    facts = continuity()
+    assert facts["status"] == "review"
+    assert not {"local_work", "local_review", "expect", "untrusted_brief"} & set(facts)
+    assert memory.pickup(lab.board.root) == facts
+    with pytest.raises(Problem, match="automatic_handoff_review"):
+        continuity("save", expect=saved["expect"], task="right", retry=True)
+    assert len(lab.calls) == 2
+
+
 @pytest.mark.parametrize(
     ("answer", "status", "route", "matches"),
     [

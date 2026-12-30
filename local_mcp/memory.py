@@ -107,8 +107,9 @@ def _shareable_brief(board, task):
     return {k: source[k] for k in sorted(FIELDS)}
 
 
-def _capture(name, brief, current):
-    if current and current["brief"] == brief:
+def _capture(name, brief, current, *, new_links=False):
+    # Changing the active offers invalidates a stale reader even with identical text.
+    if current and current["brief"] == brief and not new_links:
         return current
     parents = current["parents"] + [current["revision"]] if current else []
     return make_packet(name, brief, parents)
@@ -133,7 +134,7 @@ def _list(db, search):
     return {"memories": items}
 
 
-def _apply(board, opts, incoming=None, *, brief=None):
+def _apply(board, opts, incoming=None, *, brief=None, new_links=False):
     db = board.db
     action = opts.memory_action
     if action == "list":
@@ -183,9 +184,14 @@ def _apply(board, opts, incoming=None, *, brief=None):
         board._change("work_create", {"task": opts.task, **fields}, int(board.clock()))
         return {"name": name, "revision": rev, "task": opts.task, "review_required": True}
     if action == "save":
+        from local_mcp import continuity
+
         if brief is None:
             brief = _shareable_brief(board, opts.task)
-        incoming = _capture(name, brief, current)
+        # A manual switch away from the group can have identical brief text.
+        if name == CURRENT and opts.task and (group := continuity.load(db, rev)):
+            new_links = new_links or opts.task != group["active"][0]["task"]
+        incoming = _capture(name, brief, current, new_links=new_links)
     if incoming == current:
         # A different task may have the same text but different files and reply.
         # A retry without the current pin must never change the local association.
@@ -249,6 +255,10 @@ def _has_review_table(db, name):
 
 
 def _clear_anchor(db, name):
+    if name == CURRENT:
+        from local_mcp import continuity
+
+        continuity.clear(db)
     if _has_review_table(db, name):
         db.execute("DELETE FROM automatic_review")
     if db.execute(
@@ -293,9 +303,9 @@ def pickup(root):
         return current_handoff(board)
 
 
-def current_handoff(board):
+def current_handoff(board, *, include_links=False):
     """Inspect the note and its file evidence within the caller's transaction."""
-    from local_mcp import memory_recall
+    from local_mcp import continuity, memory_recall
 
     db = board.db
     blocked, shared = _handoff_state(db)
@@ -309,13 +319,23 @@ def current_handoff(board):
         memory_recall._check_files(board, [result])
         if result["validity"] != "current":
             return dict(result, status="review")
+    if not shared and (group := continuity.load(db, packet["revision"])):
+        try:
+            items = continuity.current(board, group)
+        except Problem:
+            return {"status": "review", "reason": "linked_work_changed"}
+        if include_links:
+            result["local_work"] = items
     return dict(result, status="ready", untrusted_brief=packet["brief"])
 
 
 def pause(root, opts, *, automatic=False):
     """Write the single handoff using the same lock, version and disclosure rules as save."""
     if automatic:
-        from local_mcp import automatic_handoff
+        from local_mcp import automatic_handoff, continuity
+
+        if not opts.task and continuity.requested(opts):
+            raise Problem("local_task_required")
 
     brief = None
     if opts.task is None:
@@ -337,21 +357,25 @@ def pause(root, opts, *, automatic=False):
         blocked, shared = _handoff_state(db)
         if blocked:
             raise Problem("memory_" + blocked)
+        group = None
         if automatic:
             automatic_handoff.check_save(board, opts)
+            group = continuity.prepare(board, opts, shared)
         elif shared and not opts.shared:
             raise Problem("memory_shared_confirmation_required")
         elif not shared and opts.shared:
             raise Problem("memory_not_paired")
-        save = SimpleNamespace(
-            memory_action="save", name=CURRENT, task=opts.task, expect=opts.expect
-        )
-        result = _apply(board, save, brief=brief)
+        task = group["active"][0]["task"] if group else opts.task
+        save = SimpleNamespace(memory_action="save", name=CURRENT, task=task, expect=opts.expect)
+        changed = bool(group and group != continuity.load(db, opts.expect))
+        result = _apply(board, save, brief=brief, new_links=changed)
         if automatic and not shared:
             if result["changed"]:
                 automatic_handoff.keep_local(db, result["revision"])
-            if opts.task:
-                automatic_handoff.pin_review(board, result["revision"], opts.task)
+            if task:
+                automatic_handoff.pin_review(board, result["revision"], task)
+            if group:
+                continuity.store(db, result["revision"], group)
         return result
 
 

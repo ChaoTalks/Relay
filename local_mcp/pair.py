@@ -214,6 +214,19 @@ def add_auto_parser(cmd):
                 action="store_true",
                 help="Read one approved, existing plain-text conclusion from stdin",
             )
+            links = sub.add_mutually_exclusive_group()
+            links.add_argument(
+                "--split",
+                nargs="+",
+                metavar="CHILD",
+                help="Replace --task with ordered queued children",
+            )
+            links.add_argument(
+                "--rewrite", metavar="NEW", help="Replace --task with one approved rewrite"
+            )
+            links.add_argument(
+                "--retry", action="store_true", help="Track the original offer without sending it"
+            )
 
 
 def add_memory_parser(cmd):

@@ -23,6 +23,7 @@ MODULES = (
     "__init__",
     "automatic_handoff",
     "connect",
+    "continuity",
     "desk",
     "devices",
     "discovery",
@@ -128,6 +129,7 @@ def layout(client, installed=None):
     additions = (
         *ADDED_DOCS,
         "local_mcp/automatic_handoff.py",
+        "local_mcp/continuity.py",
         "local_mcp/discovery.py",
         "local_mcp/memory.py",
         "local_mcp/memory_folder.py",
