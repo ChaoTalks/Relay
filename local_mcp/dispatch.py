@@ -408,6 +408,9 @@ def _process(root, row, *, verified=None, fits=None, single=False):
             current = _set(
                 b, current, "stale" if blocked else "uncertain", reason=reason or "missing_receipt"
             )
+        # A concurrent reply, revocation or cancellation may have won this race.
+        if current["reason"] != "invalid_reply":
+            extra.pop("reply_rejection", None)
         return _public(current) | extra
 
 

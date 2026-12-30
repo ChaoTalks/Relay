@@ -222,6 +222,8 @@ def _dispatch(root, opts, offer_id):
             receipt = exchange.reply(root, task, offer_id, answer)
         except Problem as exc:
             if exc.details["error"] == "invalid_reply":
+                if isinstance(exc, exchange.InvalidReply):
+                    accounting["reply_rejection"] = exc.category
                 raise RejectedReply(accounting) from exc
             raise
         return {**receipt, **accounting, "status": "answered"}

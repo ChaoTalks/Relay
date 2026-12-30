@@ -60,6 +60,23 @@ def test_offline_review_config_and_prompt(tmp_path, monkeypatch, qwen4):
         assert [m["role"] for m in messages] == ["system", "user"]
 
 
+@pytest.mark.parametrize("header", [True, False])
+def test_qwen4_keeps_user_fields_and_never_repairs_an_unsafe_reply(header):
+    engine, tokenizer = Mock(), Mock()
+    fields = "## 目标\n\n    核对游标\n\n## 现状\n\n    " + qwen._REVIEW_PREFIX.strip()
+    brief = (qwen._REVIEW_PREFIX if header else "") + fields
+    unsafe = "a/b"
+    sample = SimpleNamespace(text=unsafe, finish_reason="stop", token_ids=[1])
+    engine.generate.return_value = [SimpleNamespace(prompt_token_ids=[2], outputs=[sample])]
+    answer, _ = qwen.infer(engine, tokenizer, SimpleNamespace, brief, qwen4=True)
+    [message] = tokenizer.apply_chat_template.call_args.args[0]
+    suffix = "\n\n" + qwen._QWEN4_REMINDER if header else ""
+    assert message["content"] == qwen._QWEN4_REVIEW + "\n\n" + fields + suffix
+    assert message["content"].count("1,800") == 1
+    assert "反斜杠" in message["content"] and "纯文本" in message["content"]
+    assert answer == unsafe
+
+
 def test_missing_tokenizer_or_incompatible_modes_fail_before_loading(tmp_path):
     with pytest.raises(ValueError, match="tokenizer-compat"):
         qwen.load_generator(tmp_path, qwen4=True)

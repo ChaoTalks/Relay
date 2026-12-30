@@ -240,6 +240,19 @@ def test_split_with_invalid_reply_keeps_question_and_valid_sibling(lab, continui
     assert not lab.queue("run", "--task", "right")["items"] and len(lab.calls) == 2
 
 
+def test_concurrent_valid_reply_does_not_inherit_worker_rejection(lab):
+    def competing_reply():
+        [(_, packet)] = lab.calls
+        exchange.reply(lab.board.root, TASK, packet["id"], EXPECTED)
+        raise remote.RejectedReply({"dispatched": True, "reply_rejection": "path_separator"})
+
+    lab.queue("add", TASK, "--device", "spark")
+    lab.during_send = competing_reply
+    [item] = lab.queue("run", "--task", TASK)["items"]
+    assert item["status"] == "review" and item["reason"] == "independent_review"
+    assert item["dispatched"] and "reply_rejection" not in item
+
+
 def test_parent_without_offer_can_split_but_cannot_retry_a_later_offer(lab, continuity):
     pin = continuity("save", expect="new", task=TASK)["expect"]
     lab.queue("add", TASK, "--device", "spark")

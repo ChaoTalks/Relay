@@ -14,6 +14,14 @@ TABLE = """CREATE TABLE IF NOT EXISTS relay_exchanges(
 )"""
 
 
+class InvalidReply(Problem):
+    """Carry the local classification separately from the public error."""
+
+    def __init__(self, category):
+        super().__init__("invalid_reply")
+        self.category = category
+
+
 @contextmanager
 def _transaction(root, task, *, write=False):
     if not valid(task, KEY["task"]):
@@ -111,8 +119,8 @@ def status(board, task):
 
 def reply(root, task, exchange_id, answer):
     """Queue a suggestion once. A second, different answer never replaces the first."""
-    if not muse._valid_answer(answer):
-        raise Problem("invalid_reply")
+    if category := muse.reply_rejection(answer):
+        raise InvalidReply(category)
     answer = answer.strip()
     digest = hashlib.sha256(answer.encode()).hexdigest()
     with _transaction(root, task, write=True) as board:

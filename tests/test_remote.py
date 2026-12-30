@@ -18,7 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from examples.qwen_worker import read_offer
-from local_mcp import devices, dispatch, exchange, remote
+from local_mcp import devices, dispatch, exchange, muse, remote
 from local_mcp.server import invoke
 from local_mcp.store import SPACE, Board, Problem
 
@@ -112,6 +112,7 @@ def test_one_brief_on_stdin_and_one_local_review(host, monkeypatch):
     monkeypatch.setattr(remote, "_request", worker)
     result = remote.run(host.root, opts)
     assert result["dispatched"] is True and result["status"] == "answered"
+    assert "reply_rejection" not in result
     assert result["metrics"] == METRICS and result["task"].startswith("relay-")
     assert ANSWER not in str(result)
     again = remote.run(host.root, opts)
@@ -255,18 +256,64 @@ def test_invalid_worker_reply_preserves_offer(host, monkeypatch, bad):
     assert len(invoke(host, "workspace_brief", {})["tasks"]) == 1
 
 
-def test_rejected_answer_does_not_expose_counters_in_public_errors(host, monkeypatch):
+@pytest.mark.parametrize(
+    "answer",
+    ["字" * 1800, "1/2", "２０/３０", "1/2/3", "\r\n通过\t"],
+)
+def test_valid_answers_have_no_rejection_category(answer):
+    assert muse.reply_rejection(answer) is None
+
+
+@pytest.mark.parametrize(
+    "answer, category",
+    [
+        (" \r\n", "invalid_text"),
+        ("a\x00b", "invalid_text"),
+        ("字" * 1801, "length"),
+        ("a" * 2401, "length"),
+        ("a/b", "path_separator"),
+        ("1/a", "path_separator"),
+        ("a/1", "path_separator"),
+        (r"a\b", "path_separator"),
+        ("password=example", "sensitive"),
+        ("a/b and password=example", "sensitive"),
+        ("a/b.env", "sensitive"),
+    ],
+)
+def test_rejected_answer_keeps_category_out_of_public_errors(host, monkeypatch, answer, category):
     def worker(argv, payload, timeout):
-        return response(payload, answer="password=example", metrics=METRICS)
+        return response(payload, answer=answer, metrics=METRICS)
 
     monkeypatch.setattr(remote, "_request", worker)
-    with pytest.raises(Problem) as exc:
+    with pytest.raises(remote.RejectedReply) as exc:
         remote.run(host.root, options())
     assert exc.value.details == {"error": "invalid_reply"}
     assert str(exc.value) == "invalid_reply"
+    usage = exc.value.accounting
+    assert set(usage) == {
+        "dispatched",
+        "metrics",
+        "request_bytes",
+        "round_trip_ms",
+        "reply_rejection",
+    }
+    assert usage["reply_rejection"] == category and usage["metrics"] == METRICS
+    assert exchange._get(host, TASK)["reply_hash"] is None
 
 
-@pytest.mark.parametrize("fault", ["rejected", "mismatched_id", "bad_counter"])
+def test_unclassified_import_error_cannot_supply_a_category(host, monkeypatch):
+    def reject(*args):
+        raise Problem("invalid_reply", reply_rejection="untrusted")
+
+    monkeypatch.setattr(remote, "_request", lambda argv, payload, timeout: response(payload))
+    monkeypatch.setattr(exchange, "reply", reject)
+    with pytest.raises(remote.RejectedReply) as exc:
+        remote.run(host.root, options())
+    assert exc.value.details == {"error": "invalid_reply"}
+    assert "reply_rejection" not in exc.value.accounting
+
+
+@pytest.mark.parametrize("fault", ["rejected", "mismatched_id", "bad_counter", "forged_category"])
 def test_queue_counts_only_valid_frames_after_reply_rejection(host, monkeypatch, fault):
     parser = argparse.ArgumentParser()
     dispatch.add_parser(parser.add_subparsers(required=True))
@@ -279,11 +326,13 @@ def test_queue_counts_only_valid_frames_after_reply_rejection(host, monkeypatch,
 
     def worker(argv, payload, timeout):
         sizes.append(len(payload))
-        fields = {"answer": "password=example", "metrics": counters}
+        fields = {"answer": "password=private-marker", "metrics": counters}
         if fault == "mismatched_id":
             fields["id"] = "different"
         elif fault == "bad_counter":
             fields["metrics"] = dict(counters, load_ms=True)
+        elif fault == "forged_category":
+            fields["reply_rejection"] = "path_separator"
         return response(payload, **fields)
 
     monkeypatch.setattr(devices, "get", lambda root, name, *, verify: binding)
@@ -294,13 +343,16 @@ def test_queue_counts_only_valid_frames_after_reply_rejection(host, monkeypatch,
     assert item["status"] == "uncertain" and item["review"] is None
     assert exchange.status(host, TASK)["status"] == "open"
     assert len(invoke(host, "workspace_brief", {})["tasks"]) == 1
-    assert "password=example" not in json.dumps(result)
+    assert "private-marker" not in json.dumps(result)
+    assert "private-marker" not in "\n".join(host.db.iterdump())
+    assert "reply_rejection" not in queue("list")["items"][0]
     assert queue("run", "--task", TASK) == {"items": []}
     assert len(sizes) == 1
     report = dispatch._report(BytesIO(json.dumps(result).encode()), inference=True)
     usage = report["inference"]
     if fault == "rejected":
         assert item["reason"] == "invalid_reply" and item["dispatched"] is True
+        assert item["reply_rejection"] == "sensitive"
         assert item["metrics"] == counters and item["request_bytes"] == sizes[0]
         assert item["round_trip_ms"] >= 0
         assert report["receipts"] == {"cold": 1} and usage["fresh"] == 1
@@ -308,6 +360,7 @@ def test_queue_counts_only_valid_frames_after_reply_rejection(host, monkeypatch,
         assert usage["output_tokens"] == {"total": 40, "samples": 1}
     else:
         assert item["reason"] == "invalid_worker_response"
+        assert "reply_rejection" not in item
         assert not {"metrics", "dispatched", "request_bytes", "round_trip_ms"} & item.keys()
         assert report["receipts"] == {"unknown": 1} and usage["fresh"] == 0
         assert usage["prompt_tokens"] == {"total": 0, "samples": 0}

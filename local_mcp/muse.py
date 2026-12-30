@@ -24,7 +24,8 @@ FIELDS = (
 SENSITIVE = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:sk-|gh[pousr]_|github_pat_|xox[baprs]-|AKIA)[\w-]{8,}"
     r"|\bbearer\s+\S+|(?:api[_ -]?key|password|passwd|secret|token|密钥|密码|私钥)[\"' ]*[:=：]"
-    r"|\\|(?<!\d)/|/(?!\d)|(?:^|\s)\.env\b|\b[\w.-]+\.(?:pem|key|p12|pfx|env)\b",
+    r"|(?P<path_separator>\\|(?<!\d)/|/(?!\d))"
+    r"|(?:^|\s)\.env\b|\b[\w.-]+\.(?:pem|key|p12|pfx|env)\b",
     re.IGNORECASE,
 )
 
@@ -126,11 +127,19 @@ def _packet(folder, task, brief):
         return _read(slot, "reply.md", 8192)
 
 
-def _valid_answer(answer):
-    """Check reply content; callers retain their own whitespace and error handling."""
-    return bool(
-        valid(answer, BODY["context"]) and len(answer) <= 1800 and not SENSITIVE.search(answer)
-    )
+def reply_rejection(answer):
+    """Return only a fixed rejection category, or None for an acceptable reply."""
+    if isinstance(answer, str) and len(answer) > 1800:
+        return "length"
+    if not valid(answer, BODY["context"]):
+        return "invalid_text"
+    # Only attribute a rejection to separators when no other sensitive rule matched.
+    reason = None
+    for match in SENSITIVE.finditer(answer):
+        if match.lastgroup != "path_separator":
+            return "sensitive"
+        reason = "path_separator"
+    return reason
 
 
 def _answer(raw, header, *, allow_empty=False):
@@ -140,7 +149,7 @@ def _answer(raw, header, *, allow_empty=False):
     answer = answer.strip()
     if allow_empty and not answer:
         return ""
-    if not _valid_answer(answer):
+    if reply_rejection(answer) is not None:
         raise Problem("muse_invalid_reply")
     return answer
 
