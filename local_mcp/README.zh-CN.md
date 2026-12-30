@@ -506,6 +506,8 @@ consult = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T"
 wake = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "my-spark", "/opt/relay/wake-exporter"]
 ```
 
+**提前准备好验收用例。** 两个选项都要遵守的规则，各端先用本机测试检查。用户选好后，开工前还要核对集成测试是否真的检查了选定的结果。比如[这轮回件实测](../docs/dispatch.zh-CN.md#选一次能走到哪一步)，用户选的是合并标记、继续交付。要是只看两端是否一致，双方都拒收也能过关。
+
 **先看意见。** 想让两个分支一交齐就跑测试，另外启动[验收监听](#分支到齐后一起验收)。
 
 ```sh

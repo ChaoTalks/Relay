@@ -502,6 +502,8 @@ consult = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T"
 wake = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "my-spark", "/opt/relay/wake-exporter"]
 ```
 
+**Check the rule, too.** Give each service local tests for constraints shared by both options. Before launch, make the independent integration test assert the selected result. In [the review-label trial](../docs/dispatch.md#what-happened-after-one-decision), testing agreement alone would have accepted two rejections even though the operator chose delivery.
+
 **Preview first.** Start the [integration listener](#test-downstream-branches-together) separately if you want both branches tested on arrival.
 
 ```sh

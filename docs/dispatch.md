@@ -362,7 +362,23 @@ A person still approves the change. The earlier trials above describe the previo
 
 Both previews returned `awaiting_confirmation`. Both checkouts stayed clean and neither review remote gained a branch. A developer supplied the questions and alternatives, asking the mailbox to consider reliable delivery and the worker to consider fidelity. Neither received an assigned vote. These are two observations, with no estimate of general reliability.
 
-A separate local regression used deterministic programs to exercise the approval path. One selection released both clients to edit, check and publish review branches. The integration host fetched the pinned commits and tested them together. A partial failure preserved the completed delivery for inspection without retrying the other side. The live two-machine runs covered the preview only. [Configure the decision](../local_mcp/README.md#one-decision-for-two-services) · [View the record](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-decision.json).
+### What happened after one decision?
+
+The operator chose **A** on the first preview. Collapse consecutive copies of the exact prefix `[AI review] `, preserve the body and reject label-only answers. The second question above was a read-only control. Both agents used the first preview’s pinned launchers. The integration host used Relay `3f368e6`. We added assertions for A to the independent integration suite before launching the editors. Merely checking that the two services agreed would also have accepted two rejections.
+
+| Stage | Observed result |
+| --- | --- |
+| Mac mailbox | Codex edited for 22.50 s. Local checks passed on the first attempt. Review commit `4b39a75`. |
+| Spark worker | Qwen4 edited for 64.42 s. Local checks passed on the first attempt. Review commit `3f467f8`. |
+| Automatic delivery | Both review branches and task reports arrived in 66.35 s. |
+| Automatic integration | At 71.95 s, 28 of 29 checks passed. Relay returned `inspect`. |
+| Maintainer recheck | At 224.43 s, all 29 passed with the original mailbox and reviewed worker `b4e0f6e`. |
+
+**Where it stopped.** The worker removed labels followed by a space. A bare `[AI review]` survived as if it were review text. The assertion failed in the test, so Relay left the owner open. Codex reproduced the failure and asked Qwen4 for a read-only diagnosis. Stripping every matching fragment would also have altered text like `[AI review]example`. Codex instead rejected a bare label only when it was all that remained, sent a separate review branch to Spark and started a fresh isolated check. The original pair failed again. Changing only the worker passed the same suite. The first report remains `inspect`.
+
+**What we changed.** The local worker tests now include a bare marker and a repeated sequence ending in a bare marker. On Spark, those two checks failed against the first delivery. All 12 worker checks passed against the reviewed version. This replay verifies earlier detection. It does not show whether Qwen4 would fix both cases unaided on a retry.
+
+One business decision, one maintainer intervention. Timings from the approval command include sync, review delivery and testing. The final elapsed time also includes diagnosis, operator work and replay. Model startup, the decision wait and final packaging are excluded. These are observations from one task with private test remotes. [Configure a decision](../local_mcp/README.md#one-decision-for-two-services) · [View the record](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-decision.json).
 
 ## Try a task with a known answer
 

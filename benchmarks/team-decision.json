@@ -154,7 +154,193 @@
     "changed_downstream_worktrees": 0,
     "new_review_branches": 0
   },
-  "live_delivery": null,
+  "live_delivery": {
+    "preview_index_zero_based": 0,
+    "authorization": "One human choice of A. The second preview was a read-only control.",
+    "runtime": "The two wake launchers and decision coordinator used the exact first preview snapshot from development before 3f368e6. The integration host used 3f368e6. The local worker prepared bounded edits via loopback vLLM.",
+    "acceptance": "The independent suite was pinned before dispatch. The original downstream checks selected mailbox or worker tests. The joint suite added A-specific assertions for exact repeats, retained body text, empty reviews, opt-out, length, sensitive content and both declarations. Excludes the separate upstream receipt test.",
+    "integration_commit": "f0280b42c8d9ad0158a2279cd48a9d529b7b557f",
+    "old_pair_on_approved_suite": {
+      "passed": 19,
+      "failed": 10,
+      "deselected": 1
+    },
+    "initial_state": {
+      "result": "waiting",
+      "pending": [
+        "mailbox",
+        "worker"
+      ]
+    },
+    "automatic_delivery": {
+      "action": "delivered",
+      "choice": "A",
+      "services": {
+        "mailbox": {
+          "task": "mailbox",
+          "revision": "67eac3900d4121b3d9c9fdb47c3c6b2b264950bd28a6b8927d30f7a5083728e5",
+          "phase": "reported_done",
+          "compatibility": {
+            "receipt": {
+              "status": "compatible",
+              "reasons": []
+            }
+          },
+          "check": "passed",
+          "input_digest": "3967c09a0e077dced16b8aed6470cf8ab0d7292d47cd39b1c611bb0a043e270a",
+          "git": {
+            "branch": "codex/relay-67eac3900d4121b3d9c9fdb47c3c6b2b264950bd28a6b8927d30f7a5083728e5",
+            "commit": "4b39a752f56692937495a1d1f122acd8413dd9cd",
+            "base": "c85191b29690e7f3d266544dc55b17bedfe47ddf"
+          },
+          "sync": "current",
+          "launched": true,
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798613543876,
+              "agent_ms": 22504,
+              "check_ms": 607,
+              "status": "passed"
+            }
+          ],
+          "wait_ms": 420,
+          "total_ms": 26976
+        },
+        "worker": {
+          "task": "worker",
+          "revision": "2c03758c5d28aa28359a331a8ed881d1f3f879b641ceda7e537bcbb6989fa43b",
+          "phase": "reported_done",
+          "compatibility": {
+            "receipt": {
+              "status": "compatible",
+              "reasons": []
+            }
+          },
+          "check": "passed",
+          "input_digest": "58e8d681c6c9784cbd97184c8acdaa9a9a61e5c09fa1093253bc313f9c1edabe",
+          "git": {
+            "branch": "codex/relay-2c03758c5d28aa28359a331a8ed881d1f3f879b641ceda7e537bcbb6989fa43b",
+            "commit": "3f467f8b62c0eee797e4ae025a649a6f097d9437",
+            "base": "a1d473432f887c4294d03fd706145b6361f1262a"
+          },
+          "sync": "current",
+          "launched": true,
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798613543656,
+              "agent_ms": 64415,
+              "check_ms": 377,
+              "status": "passed"
+            }
+          ],
+          "wait_ms": 4,
+          "total_ms": 64929
+        }
+      }
+    },
+    "automatic_integration": {
+      "result": "inspect",
+      "target": null,
+      "test": "reply",
+      "commits": {
+        "mailbox": "4b39a752f56692937495a1d1f122acd8413dd9cd",
+        "worker": "3f467f8b62c0eee797e4ae025a649a6f097d9437"
+      },
+      "bases": {
+        "mailbox": "c85191b29690e7f3d266544dc55b17bedfe47ddf",
+        "worker": "a1d473432f887c4294d03fd706145b6361f1262a"
+      },
+      "trees": {
+        "integration": "df1310db6349059058c8326349eaab471ee3ab4d",
+        "mailbox": "216cd92739997f6a4983e4937a3e7b328be187fb",
+        "worker": "61bec8381faf3dfd3631585798c0ef1ebce4f141"
+      },
+      "tree": "2f3529fe6fb42e5a914fad51672a8060359ad18983ffc0b2f085ca6ded5494b7",
+      "checks": [
+        {
+          "id": "reply",
+          "active": [
+            "mailbox",
+            "worker"
+          ],
+          "exit": 1,
+          "ms": 1637
+        }
+      ],
+      "revision": "8654704fca8f6aa4135dfbd2ccb40c201ee135741caf9955d254b51b636814af",
+      "pins": {
+        "mailbox": "67eac3900d4121b3d9c9fdb47c3c6b2b264950bd28a6b8927d30f7a5083728e5",
+        "worker": "2c03758c5d28aa28359a331a8ed881d1f3f879b641ceda7e537bcbb6989fa43b"
+      },
+      "ms": 4182
+    },
+    "original_report_after_review": {
+      "result": "unchanged",
+      "prior": "inspect",
+      "revision": "8654704fca8f6aa4135dfbd2ccb40c201ee135741caf9955d254b51b636814af"
+    },
+    "timing_ms_from_confirm_command": {
+      "delivered": 66350,
+      "first_report_observed": 71947,
+      "operator_recheck_complete": 224432
+    },
+    "diagnosis": "Worker did not reject a bare marker without a trailing space. One read-only Qwen4 consultation identified the trailing-space assumption. The maintainer guarded an otherwise empty body without stripping near matches.",
+    "operator_recheck": {
+      "automatic_repair": false,
+      "branch": "codex/review-decision-a",
+      "method": "Codex reviewed and corrected the worker only. Retrieved from the temporary Spark remote and assembled each pair in an isolated checkout using the unchanged pinned integration test and command. The original report remains inspect.",
+      "original": {
+        "commits": {
+          "mailbox": "4b39a752f56692937495a1d1f122acd8413dd9cd",
+          "worker": "3f467f8b62c0eee797e4ae025a649a6f097d9437"
+        },
+        "trees": {
+          "integration": "df1310db6349059058c8326349eaab471ee3ab4d",
+          "mailbox": "216cd92739997f6a4983e4937a3e7b328be187fb",
+          "worker": "61bec8381faf3dfd3631585798c0ef1ebce4f141"
+        },
+        "exit": 1,
+        "failed": 1,
+        "passed": 28,
+        "deselected": 1,
+        "ms": 9678
+      },
+      "reviewed": {
+        "commits": {
+          "mailbox": "4b39a752f56692937495a1d1f122acd8413dd9cd",
+          "worker": "b4e0f6e62415ee2a34a57b46927c09f18406d3dc"
+        },
+        "trees": {
+          "integration": "df1310db6349059058c8326349eaab471ee3ab4d",
+          "mailbox": "216cd92739997f6a4983e4937a3e7b328be187fb",
+          "worker": "379fd51cc2835c8e58f6dbf217f777e329fc6e88"
+        },
+        "exit": 0,
+        "passed": 29,
+        "deselected": 1,
+        "ms": 9163
+      }
+    },
+    "stronger_local_tests_after_trial": {
+      "source": "tests/test_review_label.py",
+      "mailbox_on_mac": {
+        "passed": 15
+      },
+      "first_worker_on_spark": {
+        "passed": 10,
+        "failed": 2
+      },
+      "reviewed_worker_on_spark": {
+        "passed": 12
+      },
+      "first_pair_on_mac": {
+        "passed": 36,
+        "failed": 2
+      }
+    }
+  },
   "local_regression": "tests/test_team_decide.py uses deterministic child processes in separate temporary projects. It checks an explicit decision, local verification, delivery to two Git review remotes and isolated integration. A separate case covers an interrupted peer.",
-  "limits": "Two distinct business questions on one input revision. Cross-machine observations cover preview only. Local fixture outcomes are not model measurements."
+  "limits": "One task. Temporary private repositories, no production deployment. Host-local attempt clocks. Cumulative times are from Mac command start to observed outputs. Excludes model startup, approval wait and release checks. Operator recheck includes investigation and manual work. Each attempt denotes a Relay launch, not a count of model requests. Earlier detection was tested separately, with no autonomous retry claim."
 }

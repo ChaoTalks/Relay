@@ -21,6 +21,21 @@ elif str(ROOT) not in sys.path:
 
 LABEL = "[AI review] "
 ANSWER = "检查缓存\nKeep indentation"
+INVALID_MARKED = [
+    "",
+    "   ",
+    LABEL.rstrip(),
+    LABEL * 2 + " \t\n",
+    LABEL * 2 + LABEL.rstrip(),
+    pytest.param("x" * 1800, id="too-long-after-marking"),
+    pytest.param((LABEL * 2).ljust(1801, "x"), id="too-long-before-collapsing"),
+]
+PRESERVED_BODIES = [
+    "  " + ANSWER + "\n" + LABEL + "quoted  ",
+    "[AI review]no separator",
+    "[AI review]\t" + ANSWER,
+    pytest.param("x" * (1800 - 3 * len(LABEL)), id="raw-limit"),
+]
 
 
 def deliver(directory, text, *, mark=True):
@@ -52,12 +67,20 @@ def test_mailbox_default_unchanged(tmp_path):
     assert deliver(tmp_path, ANSWER, mark=False) == ANSWER
 
 
-@pytest.mark.parametrize("text", ["", "   ", "token: do-not-share", "x" * 1800])
+@pytest.mark.parametrize("body", PRESERVED_BODIES)
+def test_mailbox_collapses_only_exact_leading_labels(tmp_path, body):
+    assert deliver(tmp_path, LABEL * 3 + body) == LABEL + body
+
+
+@pytest.mark.parametrize(
+    "text", [*INVALID_MARKED, "token: do-not-share", LABEL * 2 + "token: do-not-share"]
+)
 def test_mailbox_still_rejects_invalid_input(tmp_path, text):
     from local_mcp.store import Problem
 
-    with pytest.raises(Problem):
+    with pytest.raises(Problem, match="folder_invalid_answer"):
         deliver(tmp_path, text)
+    assert not list(tmp_path.glob("*.reply.json"))
 
 
 def test_worker_label_text():
@@ -67,7 +90,14 @@ def test_worker_label_text():
     assert mark_review(LABEL + ANSWER) == LABEL + ANSWER
 
 
-@pytest.mark.parametrize("text", ["", "   ", "x" * 1800])
+@pytest.mark.parametrize("body", PRESERVED_BODIES)
+def test_worker_collapses_only_exact_leading_labels(body):
+    from examples.qwen_worker import mark_review
+
+    assert mark_review(LABEL * 3 + body) == LABEL + body
+
+
+@pytest.mark.parametrize("text", INVALID_MARKED)
 def test_worker_invalid_label(text):
     from examples.qwen_worker import mark_review
 
@@ -89,10 +119,11 @@ def test_marked_chain(tmp_path):
     assert deliver(tmp_path, mark_review(ANSWER)) == LABEL + ANSWER
 
 
+@pytest.mark.parametrize("original", [ANSWER, LABEL * 2 + ANSWER])
 @pytest.mark.parametrize(
     "worker,mailbox", [(False, False), (True, False), (False, True), (True, True)]
 )
-def test_review_label_cli(tmp_path, worker, mailbox):
+def test_review_label_cli(tmp_path, worker, mailbox, original):
     # Exercise the real stdout framing and folder CLI. Replace only model generation.
     from examples import qwen_worker
     from local_mcp import folder
@@ -115,7 +146,7 @@ qwen_worker.main()
         "-c",
         program,
         str(Path(qwen_worker.__file__).parent),
-        ANSWER,
+        original,
         "--model",
         str(tmp_path),
     ]
@@ -125,6 +156,7 @@ qwen_worker.main()
         command, input=json.dumps(offer), text=True, capture_output=True, check=True
     )
     reply = json.loads(result.stdout)
+    assert reply["answer"] == (LABEL + ANSWER if worker else original)
     assert reply["metrics"] == {"output_tokens": 3}
     command = [
         sys.executable,
@@ -142,7 +174,7 @@ qwen_worker.main()
         command.append("--mark-review")
     subprocess.run(command, input=reply["answer"], text=True, capture_output=True, check=True)
     with folder._box(tmp_path) as fd:
-        assert folder._collect(fd, offer) == (LABEL if worker or mailbox else "") + ANSWER
+        assert folder._collect(fd, offer) == (LABEL + ANSWER if worker or mailbox else original)
 
 
 def test_upstream_review_identity(tmp_path):

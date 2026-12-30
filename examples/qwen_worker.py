@@ -40,8 +40,16 @@ def mark_review(answer):
     """Prepend [AI review] to plain text when the operator opts in."""
     if not answer or not answer.strip():
         raise ValueError("Cannot mark blank text")
-    prefix = "[AI review] "
-    prefixed = answer if answer.startswith(prefix) else prefix + answer
+    if len(answer) > 1800:
+        raise ValueError("Original answer exceeds 1800 characters")
+    label = "[AI review]"
+    prefix = label + " "
+    body = answer
+    while body.startswith(prefix):
+        body = body[len(prefix) :]
+    if not body.strip() or body.rstrip() == label:
+        raise ValueError("Cannot mark label-only text")
+    prefixed = prefix + body
     if len(prefixed) > 1800:
         raise ValueError("Marked review exceeds 1800 characters")
     return prefixed

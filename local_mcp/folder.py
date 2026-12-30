@@ -341,9 +341,13 @@ def run(root, opts):
         answer = text.removesuffix("\n")
         if mark_review:
             _validate_answer(answer)
-            prefix = "[AI review] "
-            if not answer.startswith(prefix):
-                answer = prefix + answer
+            label = "[AI review]"
+            prefix = label + " "
+            while answer.startswith(prefix):
+                answer = answer[len(prefix) :]
+            if not answer.strip() or answer.rstrip() == label:
+                raise Problem("folder_invalid_answer")
+            answer = prefix + answer
         return send_reply(opts.folder, opts.reply, answer)
     if not valid(opts.task, KEY["task"]):
         raise Problem("invalid_task")

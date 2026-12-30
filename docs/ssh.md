@@ -20,7 +20,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -T my-spark true
 
 ### One-shot reviews
 
-For plain text only, the one-shot `examples/qwen_worker.py` accepts `--mark-review`. It adds `[AI review] ` if absent, counts the label toward the 1,800-character limit and rejects `--regression-json` in this mode. The label changes the answer digest. Leave the switch off for exact checks and ordinary retries of unmarked answers.
+For plain text only, the one-shot `examples/qwen_worker.py` accepts `--mark-review`. It adds `[AI review] ` when missing and collapses consecutive exact copies at the start to one. It leaves the body untouched and rejects label-only answers. The 1,800-character limit applies both before and after marking. This switch cannot be used with `--regression-json`. The label changes the answer digest. Leave the switch off for exact checks and ordinary retries of unmarked answers.
 
 For the [dedicated Qwen4 FP8 profile](../INSTALL.md#set-up-qwen4-on-spark-from-your-mac), use the installer instead of the Qwen3 launchers below. It uses a local Hugging Face tokenizer, a 4,096-token context, NVFP4 KV storage, FP8 indexer KV and a GPU memory fraction of 0.75. It supports text reviews only. Leave enough memory for a cold start even if another model is idle.
 

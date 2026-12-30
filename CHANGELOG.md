@@ -7,7 +7,7 @@
 - [Choose one rule for two services](local_mcp/README.md#one-decision-for-two-services) with `team decide`. See each agent’s recommendation before approving a parallel run. Agreement alone cannot start an edit.
 - **Upgrade both hosts and restart old listeners.** `team wake` now stops for confirmation before an edit or correction, including under `--listen`. Confirm the exact preview with `--confirm DIGEST`.
 - Opt into [one proposal and one review](local_mcp/README.md#when-only-the-pair-fails) when a regression appears only in a pair of upgraded services. The default remains manual inspection. The local vLLM example supports read-only `--consult`.
-- Use `--mark-review` for copied plain-text answers in the one-shot Qwen example and `folder --reply`. A reply passing through both gets one label.
+- Use `--mark-review` for copied plain-text answers in the one-shot Qwen example and `folder --reply`. Both collapse repeated exact leading labels, preserve the body and reject empty reviews. The length limit applies to both input and output.
 
 - [Test independent Git repositories together](local_mcp/README.md#two-services-in-separate-repositories). Declare a rule change with `behavior` and opt into `compare = true` on a single assertion to isolate a regression across two branches.
 - Normalize CRLF and lone CR to LF for new plain-text replies and expected answers. Keep internal Unicode separators intact and accept exact retries of older receipts.

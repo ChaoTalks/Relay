@@ -20,7 +20,7 @@ ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -T my-spark true
 
 ### 单次复核
 
-只发纯文本时，`examples/qwen_worker.py` 可以加 `--mark-review`。原文开头没有 `[AI review] ` 才会补上，前缀也算在 1,800 个字符里。这个开关不能跟 `--regression-json` 一起用。标记会改变回件指纹，精确核对或重发无标记的旧答案时请保持关闭。
+只发纯文本时，`examples/qwen_worker.py` 可以加 `--mark-review`。开头没有 `[AI review] ` 就补一个，连续重复的只留一个，正文原样保留。只有标记、没有正文时会报错。原文和处理后的回件都不能超过 1,800 个字符。这个开关不能跟 `--regression-json` 一起用。标记会改变回件指纹，精确核对或重发无标记的旧答案时请保持关闭。
 
 Spark 上跑 Qwen4 FP8 时，[从 Mac 安装专用接收程序](../INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)就好，下面的启动脚本留给 Qwen3 用。Qwen4 用本机的 Hugging Face 分词器，上下文上限为 4,096 个 token，KV 缓存用 NVFP4，索引器的 KV 用 FP8，显存占比设为 0.75。目前只支持文字复核。如果另一款模型已经加载，即使没在推理也要留意剩余显存。
 

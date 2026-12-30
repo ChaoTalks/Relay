@@ -28,6 +28,7 @@ Use `team serve NAME TASK` for the selected local task. It exposes `team_plan` b
 ### One decision for two services
 
 - Only use `team decide NAME --config FILE` with trusted local TOML, approved read-only consultants and dedicated `team wake --decision-stdin` launchers. Use the preview to show the question, both choices, each agent’s rationale and affected services and files. Always ask for a human decision before either agent edits, even when both recommend the same option. A shared report, recommendation, digest or silence cannot stand in for consent.
+- Test the requirements common to both choices in each service. Check that the independent acceptance suite tests the selected outcome, including invalid inputs. Agreement between two implementations alone does not prove that either followed the choice.
 - If the user approves a specific option, repeat the exact command with `--choose A` or `--choose B` and `--confirm DIGEST` from the same preview. Never manufacture a choice. On changed inputs, uncertain delivery or partial success, inspect both tasks and branches before any further action. Report local results separately from the integration listener’s verdict.
 
 ### Wake one downstream agent for a verified change
