@@ -55,6 +55,12 @@ def wake(cli, root, *args, agent=EDIT, check=CHECK, error=None):
     )
 
 
+def approved_wake(cli, root, *args, error=None, **options):
+    preview = wake(cli, root, *args, **options)
+    assert preview["action"] == "awaiting_confirmation" and not preview["launched"]
+    return wake(cli, root, *args, "--confirm", preview["expect"], error=error, **options)
+
+
 @pytest.fixture
 def changed(cli, sites, linked_orders):
     api, client, _ = sites
@@ -62,6 +68,36 @@ def changed(cli, sites, linked_orders):
     verify(cli, api, "orders")
     cli(api, "team", "sync", "dev")
     return api, client
+
+
+def test_wake_requires_confirmation_of_the_same_command_and_upstream(cli, changed):
+    api, client = changed
+    original = (client / "web.txt").read_bytes()
+    version = cli(client, "read", "web")["version"]
+    preview = wake(cli, client)
+    assert preview["action"] == "awaiting_confirmation" and not preview["launched"]
+    pin = preview["expect"]
+    assert len(pin) == 64 and pin == wake(cli, client)["expect"]
+
+    def stale(digest, **options):
+        wake(
+            cli,
+            client,
+            "--confirm",
+            digest,
+            error="team_confirmation_changed",
+            **options,
+        )
+
+    stale("0" * 64)
+    stale(pin, agent=FAIL)
+    stale(pin, check=FAIL)
+    declare(api, "orders", interface(cursor="string?", total="integer"))
+    verify(cli, api, "orders")
+    cli(api, "team", "sync", "dev")
+    stale(pin)
+    assert cli(client, "read", "web")["version"] == version
+    assert (client / "web.txt").read_bytes() == original
 
 
 @pytest.mark.skipif(not shutil.which("git"), reason="Git CLI required")
@@ -80,13 +116,13 @@ def test_wake_delivers_before_reporting_done(cli, changed, sites, tmp_path, monk
     git(client, "remote", "add", "review", str(peer))
     if reject:
         git(peer, "config", "receive.hideRefs", "refs/heads/codex/")
-        wake(cli, client, "--git-remote", "review", error="git_push_failed")
+        approved_wake(cli, client, "--git-remote", "review", error="git_push_failed")
         sync(cli, client, api)
         assert cli(api, "team", "read", "dev", "web")["phase"] == "blocked"
         assert git(peer, "branch", "--list", "codex/*") == b""
         return
 
-    result = wake(cli, client, "--git-remote", "review")
+    result = approved_wake(cli, client, "--git-remote", "review")
     assert result["launched"] and result["sync"] == "current"
     cli(api, "team", "sync", "dev")
     received = cli(api, "team", "read", "dev", "web", "--expect", result["revision"])
@@ -97,7 +133,7 @@ def test_wake_delivers_before_reporting_done(cli, changed, sites, tmp_path, monk
     assert git(peer, "rev-parse", branch).decode().strip() == result["git"]["commit"]
     assert git(peer, "show", branch + ":web.txt") == (client / "web.txt").read_bytes()
     assert git(client, "rev-parse", "HEAD") == git(peer, "rev-parse", "main")
-    assert not wake(cli, client, "--git-remote", "review", agent=FAIL)["launched"]
+    assert wake(cli, client, "--git-remote", "review", agent=FAIL)["action"] == "skip"
     reviewer = tmp_path / "reviewer"
     git(client, "clone", "-q", "--single-branch", str(peer), str(reviewer))
     cli(reviewer, "memory", "pair", "dev", "--folder", sites[2])
@@ -120,7 +156,7 @@ def test_swapped_acceptance_command_cannot_complete(cli, changed, monkeypatch):
         return result
 
     monkeypatch.setattr(verification, "run_check", replace)
-    wake(cli, client, error="team_check_changed")
+    approved_wake(cli, client, error="team_check_changed")
     sync(cli, client, api)
     assert cli(api, "team", "read", "dev", "web")["phase"] == "blocked"
 
@@ -141,7 +177,7 @@ def test_compatible_or_uncertain_input_never_launches(cli, sites, linked_orders,
 def test_explicit_retry_uses_new_local_proof(cli, changed):
     _, client = changed
     agent = EDIT + "\nif 'acceptance check failed' not in prompt: Path('web.txt').write_text('{}')"
-    result = wake(cli, client, "--attempts", "2", agent=agent)
+    result = approved_wake(cli, client, "--attempts", "2", agent=agent)
     assert [a["status"] for a in result["attempts"]] == ["failed", "passed"]
     assert result["phase"] == "reported_done" and "git" not in result
 
@@ -158,7 +194,7 @@ def test_new_upstream_after_a_passing_check_invalidates_delivery(cli, changed, m
         return receipt
 
     monkeypatch.setattr(verification, "run_check", change_before_delivery)
-    wake(cli, client, error="team_dependency_changed")
+    approved_wake(cli, client, error="team_dependency_changed")
     sync(cli, client, api)
     reported = cli(api, "team", "read", "dev", "web")
     assert reported["phase"] == "needs_rebase" and "untrusted" not in reported
@@ -175,9 +211,9 @@ def test_new_upstream_after_a_passing_check_invalidates_delivery(cli, changed, m
 )
 def test_failed_run_withholds_result_and_does_not_relaunch(cli, changed, agent, check, error):
     api, client = changed
-    wake(cli, client, "--timeout", "1", agent=agent, check=check, error=error)
+    approved_wake(cli, client, "--timeout", "1", agent=agent, check=check, error=error)
     assert cli(client, "read", "web")["state"] == "open"
-    assert not wake(cli, client, agent=FAIL)["launched"]
+    assert wake(cli, client, agent=FAIL)["action"] == "inspect"
     sync(cli, client, api)
     assert cli(api, "team", "read", "dev", "web")["phase"] == "blocked"
 
@@ -201,4 +237,16 @@ def test_registered_check_file_outside_edit_scope(cli, changed):
             },
         )
     agent = EDIT + "\nPath('checks.txt').write_text('changed')"
-    wake(cli, client, agent=agent, check=FAIL, error="invalid_wake_edits")
+    pin = wake(cli, client, agent=agent, check=FAIL)["expect"]
+    wake(
+        cli,
+        client,
+        "--edit",
+        "checks.txt",
+        "--confirm",
+        pin,
+        agent=agent,
+        check=FAIL,
+        error="team_confirmation_changed",
+    )
+    approved_wake(cli, client, agent=agent, check=FAIL, error="invalid_wake_edits")

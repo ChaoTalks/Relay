@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 import test_team_listen as paired
-from test_team_wake import wake
+from test_team_wake import approved_wake
 
 from local_mcp import team_integrate, team_listen, team_merge
 from local_mcp.store import Problem
@@ -78,7 +78,7 @@ hint = "Compare payloads."
 @git_needed
 def test_reject_dirty_check_before_next_test(cli, gate, tmp_path):
     client, reviewer, _, _ = gate
-    wake(cli, client, *paired.WATCH, agent=paired.AGENT)
+    approved_wake(cli, client, *paired.WATCH, agent=paired.AGENT)
     cfg = tmp_path / "gate.toml"
     cmd = [sys.executable, "-IB", "-c", "open('web.txt','w').write('forged')"]
     cfg.write_text(
@@ -94,7 +94,7 @@ def test_reject_dirty_check_before_next_test(cli, gate, tmp_path):
 @git_needed
 def test_newer_inputs_while_running_cannot_publish(cli, gate, monkeypatch):
     client, reviewer, _, integrate = gate
-    delivered = wake(cli, client, *paired.WATCH, agent=paired.AGENT)
+    delivered = approved_wake(cli, client, *paired.WATCH, agent=paired.AGENT)
 
     def withdraw(*args, **kwargs):
         cli(client, "team", "untrack", "dev", "web", "--expect", delivered["revision"])

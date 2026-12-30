@@ -4,6 +4,8 @@
 
 ## 0.7.0（尚未发布）
 
+- 用 `team decide` [给两个服务选定同一条规则](local_mcp/README.zh-CN.md#两个服务只问一次)。先看双方意见，确认后再并行开发。哪怕双方意见一致，也要等你确认。
+- **两端都要升级，旧的监听进程要重启。** `team wake` 在改代码和返修前都会停下来等你确认，加了 `--listen` 也一样。核对后，用 `--confirm DIGEST` 确认这一次改动。
 - 两个服务单独升级都通过、一起升级才出错时，可以让[一方提方案，另一方复核](local_mcp/README.zh-CN.md#只有两个新版一起用才出错)。默认仍交给人。vLLM 示例程序新增只读的 `--consult` 模式。
 - Qwen 单次复核程序和 `folder --reply` 都可以用 `--mark-review` 给纯文本回件加标记。两边一起开，标记只加一次。
 
@@ -17,7 +19,7 @@
 
 - 改了共用函数，可以用 `discover --all-matches` 找出所有同名或直接导入的测试文件。SSH 接收端现在还能核对回件中的任务版本，示例程序加 `--echo-version` 就会带上这个字段。
 - 给 `team track` 加上 `--provides` 或 `--accepts`，让 Relay [先检查接口是否兼容](local_mcp/README.zh-CN.md#先看看客户端要不要改)。两端都升级后再共享声明。上游新版通过检查且保持兼容时，下游可以照旧用。
-- 用 `team serve NAME TASK` [把一项下游任务交给编程助手](local_mcp/README.zh-CN.md#只把客户端这一项交给编程助手)。兼容的改动可以跳过，拿不准的先核对。加上 `--allow-adapt` 后，助手还能认领任务、接续符合条件的中断工作，重新验证后登记结果。
+- 用 `team serve NAME TASK` [把一项下游任务交给编程助手](local_mcp/README.zh-CN.md#只把客户端这一项交给编程助手)。兼容的改动可以跳过，拿不准的先核对。你确认后，加上 `--allow-adapt --confirm DIGEST`，助手还能认领任务、接续符合条件的中断工作，重新验证后登记结果。
 - 两端都支持时，团队任务会通过 SSH 分批收发。配对和通道校验照常进行。
 - [跨机协作](local_mcp/README.zh-CN.md#跨机协作)可以通过共享目录或 SSH 同步选中的任务、回件和验收摘要。上游换了版本，受影响的回件会暂时搁置。已经复核过的回件，只要版本和本机文件没变，就不用再看一遍。
 - 想简短看一眼队列，用 `queue list --compact`。想把回件和原任务的版本对起来，用 `queue report --targets`。排查笔记同步问题时，可以用 `memory service NAME status --advice`。不加选项时，原来的输出保持不变。

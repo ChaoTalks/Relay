@@ -351,6 +351,19 @@ Replaying the pinned trees confirmed both initial failures and the final pass. W
 
 Timing includes sync, Git delivery, consultation and any retest. It excludes setup, loading the model, work between trials, later replay and final code review. Worker edit times differed substantially (59.275 and 12.242 seconds). The two trials have different outcomes and prompts. They establish no speedup or general success rate. [Configure the two advisors](../local_mcp/README.md#when-only-the-pair-fails) · [View both records](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-agreement.json).
 
+### What if both agents agree?
+
+A person still approves the change. The earlier trials above describe the previous workflow. We tried the new confirmation step twice on Relay’s own review path. One upstream task records the receipt. The mailbox on the Mac and the Qwen worker on Spark each had a separate Git repository. With `--mark-review` enabled, an older client might forward text that already carries a label.
+
+| Question before editing | Codex on the Mac | Qwen4 on Spark |
+| --- | --- | --- |
+| Collapse two leading `[AI review]` labels? | Yes. Older clients can forward reviews without a resend. | Reject them. The model may be quoting an earlier review verbatim. |
+| Accept a label with no body? | No. Some older clients may need to resend. | No. An empty answer could pass as a review. |
+
+Both previews returned `awaiting_confirmation`. Both checkouts stayed clean and neither review remote gained a branch. A developer supplied the questions and alternatives, asking the mailbox to consider reliable delivery and the worker to consider fidelity. Neither received an assigned vote. These are two observations, with no estimate of general reliability.
+
+A separate local regression used deterministic programs to exercise the approval path. One selection released both clients to edit, check and publish review branches. The integration host fetched the pinned commits and tested them together. A partial failure preserved the completed delivery for inspection without retrying the other side. The live two-machine runs covered the preview only. [Configure the decision](../local_mcp/README.md#one-decision-for-two-services) · [View the record](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-decision.json).
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.

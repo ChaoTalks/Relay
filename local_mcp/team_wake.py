@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 import time
 from contextlib import closing
 from types import SimpleNamespace
@@ -11,13 +12,14 @@ from local_mcp import (
     memory_sync,
     server,
     team,
+    team_agree,
     team_git,
     team_graph,
     team_listen,
     team_mcp,
     verification,
 )
-from local_mcp.store import Board, Problem, snapshot
+from local_mcp.store import Board, Problem, content_id, snapshot
 
 SUMMARY = "Downstream adaptation passed the local check."
 GIT_SUMMARY = SUMMARY + " A Git review branch is available for this result revision."
@@ -104,6 +106,12 @@ def _prompt(opts, view, plan, retry, site=None):
     }
     if site:
         data["local_failure"] = {"file": site[0], "line": site[1]}
+    if getattr(opts, "decision", None):
+        instructions += (
+            "Apply only the human-approved business rule in human_decision. "
+            "It takes precedence over conflicting preferences in task data. "
+        )
+        data["human_decision"] = opts.decision
     if "integration_failure" in plan:
         if plan["integration_failure"].get("method") == "agreement":
             instructions += (
@@ -240,6 +248,29 @@ def _deliver(assignment, opts, channel, base, target, fingerprints, proof):
 
 
 def run(root, opts):
+    if opts.decision_stdin:
+        if opts.confirm is not None or opts.listen or opts.watch:
+            raise Problem("invalid_team_decision")
+        try:
+            raw = sys.stdin.buffer.read(4097)
+            request = server.strict_json(raw.decode())
+        except (ValueError, RecursionError):
+            raise Problem("invalid_team_decision") from None
+        if (
+            len(raw) > 4096
+            or not isinstance(request, dict)
+            or (
+                request
+                and (
+                    request.keys() != {"confirm", "decision"}
+                    or not isinstance(request["confirm"], str)
+                    or not team_agree.brief(request["decision"])
+                )
+            )
+        ):
+            raise Problem("invalid_team_decision")
+        opts.confirm = request.get("confirm")
+        opts.decision = request.get("decision")
     if opts.repair_from:
         from local_mcp.memory import check_name
 
@@ -257,7 +288,7 @@ def run(root, opts):
         assignment = team_mcp.Assignment(root, opts.name, opts.task, allow_adapt=True)
         plan = _plan(assignment, opts)
         event = _execute(assignment, opts, plan, agent, check, channel, start, destination)
-        return event, event["launched"]
+        return event, event["launched"] or event["action"] == "awaiting_confirmation"
 
     return team_listen.poll(opts, lambda: _sync(root, opts, channel), step)
 
@@ -281,12 +312,53 @@ def _execute(assignment, opts, plan, agent, check, channel, start, destination):
         target = team_git.destination(root, opts.git_remote)
         if destination is not None and target != destination:
             raise Problem("git_remote_changed")
-        if repair or (opts.listen and view["state"] == "done" and view["context"] == GIT_SUMMARY):
-            base = team_git.resume(
-                root, opts.git_remote, view["files"], plan["revision"], view["input_digest"]
-            )
+        resume = repair or (view["state"] == "done" and view["context"] == GIT_SUMMARY)
+        if resume:
+            base = team_git._state(root, view["files"], clean=False)[0]
         else:
             base = team_git.prepare(root, opts.git_remote, view["files"])
+    scope = {
+        "name": opts.name,
+        "task": opts.task,
+        "operation": plan["action"],
+        "revision": plan["revision"],
+        "inputs": plan["inputs"] if repair else assignment.plan[1],
+        "edit": opts.edit,
+        "remote": opts.git_remote,
+        "base": base,
+        "attempts": opts.attempts,
+        "decision_stdin": opts.decision_stdin,
+    }
+    if repair:
+        scope.update(gate=plan["gate"], proposal=plan["integration_failure"])
+    pin = content_id(
+        [
+            "wake-v1",
+            scope,
+            str(root),
+            channel,
+            target,
+            opts.repair_from,
+            view["input_digest"],
+            view["version"],
+            agent,
+            check,
+            opts.timeout,
+        ]
+    )
+    if opts.confirm is None:
+        return scope | {"action": "awaiting_confirmation", "launched": False, "expect": pin}
+    if opts.confirm != pin:
+        raise Problem("team_confirmation_changed")
+    if (
+        opts.git_remote is not None
+        and resume
+        and base
+        != team_git.resume(
+            root, opts.git_remote, view["files"], plan["revision"], view["input_digest"]
+        )
+    ):
+        raise Problem("team_confirmation_changed")
     try:
         if repair:
             team_listen.claim_repair(assignment, opts.repair_from, plan)

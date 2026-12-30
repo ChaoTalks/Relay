@@ -625,11 +625,19 @@ def assigned_orders(sites, cli, linked_orders):
     return team_mcp.Assignment(client, "dev", "web", allow_adapt=True)
 
 
-@pytest.mark.parametrize("adapt", [False, True])
+def host_options(confirm=None):
+    return SimpleNamespace(name="dev", task="web", allow_adapt=True, confirm=confirm)
+
+
+@pytest.mark.parametrize(
+    "allow,confirm", [(False, False), (True, False), (False, True), (True, True)]
+)
 def test_team_serve_scopes_stdio_to_one_task_and_explicit_tools(
-    sites, assigned_orders, monkeypatch, capsys, adapt
+    sites, assigned_orders, monkeypatch, capsys, allow, confirm
 ):
     _, client, _ = sites
+    adapt = allow and confirm
+    preview = team_mcp._HostAssignment(client, host_options())("team_plan", {})
     messages = [
         {"method": "tools/list"},
         {"method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
@@ -645,8 +653,10 @@ def test_team_serve_scopes_stdio_to_one_task_and_explicit_tools(
         json.dumps({"jsonrpc": "2.0", "id": i, **m}) + "\n" for i, m in enumerate(messages)
     )
     argv = ["relay", "--project", str(client), "team", "serve", "dev", "web"]
-    if adapt:
+    if allow:
         argv.append("--allow-adapt")
+    if confirm:
+        argv.extend(["--confirm", preview["expect"]])
     monkeypatch.setattr(sys, "argv", argv)
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(wire.encode())))
     with pytest.raises(SystemExit) as stop:
@@ -670,7 +680,11 @@ def test_team_serve_scopes_stdio_to_one_task_and_explicit_tools(
     ]
     assert rebase["error"] == ("team_plan_required" if adapt else "unknown_tool")
     assert scope["error"] == "invalid_arguments" and other["error"] == "unknown_tool"
-    assert (plan["task"], plan["action"]) == ("web", "adapt")
+    assert plan["task"] == "web"
+    if adapt:
+        assert plan["action"] == "adapt"
+    else:
+        assert plan["action"] == "awaiting_confirmation" and plan["expect"] == preview["expect"]
     assert set(plan["untrusted_inputs"]) == {"orders"}
     assert plan["untrusted_inputs"]["orders"]["provides"] == interface(cursor="string?")
     assert "release" not in json.dumps(plan) and "web.txt" not in out
@@ -766,12 +780,51 @@ def interrupted_orders(sites, cli, assigned_orders, monkeypatch):
         # EOF before a finish should release the lease without publishing these edits.
 
     monkeypatch.setattr(team_mcp.server, "serve_tools", disconnect)
-    team_mcp.serve(client, SimpleNamespace(name="dev", task="web", allow_adapt=True))
+    preview = team_mcp._HostAssignment(client, host_options())("team_plan", {})
+    team_mcp.serve(client, host_options(preview["expect"]))
     assert cli(client, "read", "web")["state"] == "open"
     sync(cli, client, api)
     remote = cli(api, "team", "read", "dev", "web")
     assert remote["phase"] == "blocked" and "untrusted" not in remote
     return team_mcp.Assignment(client, "dev", "web", allow_adapt=True)
+
+
+def test_host_rechecks_interrupted_edits_and_requires_new_confirmation(
+    sites, cli, interrupted_orders
+):
+    _, client, _ = sites
+    pending = team_mcp._HostAssignment(client, host_options())("team_plan", {})
+    assert pending["resume"] and pending["action"] == "awaiting_confirmation"
+    opts = host_options(pending["expect"])
+    call = team_mcp._HostAssignment(client, opts)
+    assert call("team_plan", {})["action"] == "adapt"
+    path = client / "web.txt"
+    path.write_text(path.read_text() + "\n")
+    with pytest.raises(Problem, match="team_confirmation_changed"):
+        call("team_rebase", {})
+    changed = call("team_plan", {})
+    assert changed["action"] == "awaiting_confirmation" and changed["expect"] != opts.confirm
+    with pytest.raises(Problem, match="team_plan_required"):
+        call("team_rebase", {})
+    assert cli(client, "read", "web")["state"] == "open"
+    fresh = team_mcp._HostAssignment(client, host_options(changed["expect"]))
+    assert fresh("team_plan", {})["resume"] and fresh("team_rebase", {})["claimed"]
+    fresh.release()
+
+
+def test_host_confirmation_does_not_follow_a_new_upstream_revision(sites, cli, assigned_orders):
+    api, client, _ = sites
+    pending = team_mcp._HostAssignment(client, host_options())("team_plan", {})
+    declare(api, "orders", interface(cursor="string?", total="integer"))
+    verify(cli, api, "orders")
+    sync(cli, api, client)
+    call = team_mcp._HostAssignment(client, host_options(pending["expect"]))
+    changed = call("team_plan", {})
+    assert changed["action"] == "awaiting_confirmation" and changed["expect"] != pending["expect"]
+    with pytest.raises(Problem, match="invalid_arguments"):
+        call("team_rebase", {"confirm": changed["expect"]})
+    with pytest.raises(Problem, match="team_plan_required"):
+        call("team_rebase", {})
 
 
 def test_interrupted_team_edit_requires_reclaim_and_new_proof(sites, cli, interrupted_orders):

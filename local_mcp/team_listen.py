@@ -26,6 +26,9 @@ def poll(opts, sync, step):
             event, done = {"status": "offline", "reason": exc.details["error"]}, False
         else:
             event, done = step(start)
+        if done and getattr(opts, "action", None) == "wake":
+            # Never carry a human confirmation over to a later revision.
+            return event
         if not opts.listen and (done or time.monotonic() >= deadline):
             return event
         if opts.listen:

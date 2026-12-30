@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-30",
+  "source": "ca5872933b76239e23a27ddff2b6c77c985aeebb",
+  "task": "Relay optional plain review marking on forwarded answers",
+  "environment": {
+    "mailbox": "Mac, Codex CLI, gpt-6.2-sol, read-only",
+    "worker": "DGX Spark, Qwen4-35B-A3B-FP8, local vLLM, read-only structured advice"
+  },
+  "setup": "One receipt task and two independent temporary downstream repositories from the same Relay source. Developer-provided alternatives and service concerns. No prescribed votes. The second preview also checked launcher compatibility.",
+  "baseline": {
+    "passed": 17,
+    "failed": [
+      "mailbox_label_only",
+      "worker_label_only",
+      "repeated_leading_label"
+    ],
+    "upstream_check": {
+      "task": "receipt",
+      "version": 3,
+      "input_digest": "f1fd91759bc34c2dbf8c000cdef6154a93c02e70880f5777a15460b8ed8ee6c6",
+      "argv_sha256": "177c02aed73710cc861f7c191f7ee4acc073ef00dec9a34ba7d429d376f62432",
+      "started_at": 1798612664.67587,
+      "finished_at": 1798612665.063047,
+      "exit_code": 0,
+      "status": "passed"
+    }
+  },
+  "previews": [
+    {
+      "action": "awaiting_confirmation",
+      "question": "With plain review marking on, what should happen when a reply starts with two or more consecutive exact [AI review] labels? Both services already reject blank input and must reject label-only answers.",
+      "options": {
+        "A": "Collapse repeated exact leading [AI review] labels (each followed by a space) to one. Reject bare or whitespace-only labeled answers and overlong original input. Preserve body, internal labels and defaults.",
+        "B": "Reject repeated exact leading [AI review] labels (each followed by a space), bare or whitespace-only labeled answers and overlong original input. Preserve body, internal labels and defaults."
+      },
+      "status": "disagree",
+      "advice": {
+        "mailbox": {
+          "choice": "A",
+          "assumption": "Collapsing repeated exact leading labels lets legacy clients forward valid reviews without a resend while keeping one readable label."
+        },
+        "worker": {
+          "assumption": "Collapsing repeated labels silently rewrites model output, breaking auditable authorship; rejecting is safer because the concern demands no silent changes to quoted output.",
+          "choice": "B"
+        }
+      },
+      "services": {
+        "mailbox": {
+          "name": "rollout",
+          "task": "mailbox",
+          "operation": "adapt",
+          "revision": "5cfb297c21fcf6170758ce3b7c133a2ef814492963181ab311869e8a8b62a80b",
+          "inputs": {
+            "receipt": "45d36960a2d25a8c35e5e0ce660925330922f96e9a374695eafbe399cc4d66ec"
+          },
+          "edit": [
+            "local_mcp/folder.py",
+            "contract.json"
+          ],
+          "remote": "review",
+          "base": "c85191b29690e7f3d266544dc55b17bedfe47ddf",
+          "attempts": 2,
+          "action": "awaiting_confirmation",
+          "launched": false
+        },
+        "worker": {
+          "name": "rollout",
+          "task": "worker",
+          "operation": "adapt",
+          "revision": "3420058f8b3a84f85d015cfe3b5b654138874011995261185f07d89bc527f90a",
+          "inputs": {
+            "receipt": "45d36960a2d25a8c35e5e0ce660925330922f96e9a374695eafbe399cc4d66ec"
+          },
+          "edit": [
+            "examples/qwen_worker.py",
+            "contract.json"
+          ],
+          "remote": "review",
+          "base": "a1d473432f887c4294d03fd706145b6361f1262a",
+          "attempts": 2,
+          "action": "awaiting_confirmation",
+          "launched": false
+        }
+      },
+      "concerns": {
+        "mailbox": "Legacy clients forward already marked answers. Resending can be slow and loses reviews. Prefer reliable delivery and a readable label when safe.",
+        "worker": "An answer can quote a marked review as an example. We need auditable model authorship and must avoid silently changing quoted output or hiding malformed input."
+      }
+    },
+    {
+      "action": "awaiting_confirmation",
+      "question": "With review marking on, is a bare [AI review] label without any review text a valid answer?",
+      "options": {
+        "A": "Reject label-only answers, matching the existing requirement for nonblank review text. Ask for a new answer.",
+        "B": "Keep accepting the literal label as a complete answer. Retain compatibility with older clients sending only that text."
+      },
+      "status": "agree",
+      "advice": {
+        "mailbox": {
+          "choice": "A",
+          "assumption": "A bare label contains no review. Rejecting it preserves the nonblank review requirement but may delay delivery for legacy clients."
+        },
+        "worker": {
+          "assumption": "A label-only answer carries zero review content, defeating the audit purpose and creating a silent pass-through that hides malformed or empty model output.",
+          "choice": "A"
+        }
+      },
+      "services": {
+        "mailbox": {
+          "name": "rollout",
+          "task": "mailbox",
+          "operation": "adapt",
+          "revision": "5cfb297c21fcf6170758ce3b7c133a2ef814492963181ab311869e8a8b62a80b",
+          "inputs": {
+            "receipt": "45d36960a2d25a8c35e5e0ce660925330922f96e9a374695eafbe399cc4d66ec"
+          },
+          "edit": [
+            "local_mcp/folder.py",
+            "contract.json"
+          ],
+          "remote": "review",
+          "base": "c85191b29690e7f3d266544dc55b17bedfe47ddf",
+          "attempts": 2,
+          "action": "awaiting_confirmation",
+          "launched": false
+        },
+        "worker": {
+          "name": "rollout",
+          "task": "worker",
+          "operation": "adapt",
+          "revision": "3420058f8b3a84f85d015cfe3b5b654138874011995261185f07d89bc527f90a",
+          "inputs": {
+            "receipt": "45d36960a2d25a8c35e5e0ce660925330922f96e9a374695eafbe399cc4d66ec"
+          },
+          "edit": [
+            "examples/qwen_worker.py",
+            "contract.json"
+          ],
+          "remote": "review",
+          "base": "a1d473432f887c4294d03fd706145b6361f1262a",
+          "attempts": 2,
+          "action": "awaiting_confirmation",
+          "launched": false
+        }
+      },
+      "concerns": {
+        "mailbox": "Legacy clients forward already marked answers. Resending can be slow and loses reviews. Prefer reliable delivery and a readable label when safe.",
+        "worker": "An answer can quote a marked review as an example. We need auditable model authorship and must avoid silently changing quoted output or hiding malformed input."
+      }
+    }
+  ],
+  "before_confirmation": {
+    "editing_agent_launches": 0,
+    "changed_downstream_worktrees": 0,
+    "new_review_branches": 0
+  },
+  "live_delivery": null,
+  "local_regression": "tests/test_team_decide.py uses deterministic child processes in separate temporary projects. It checks an explicit decision, local verification, delivery to two Git review remotes and isolated integration. A separate case covers an interrupted peer.",
+  "limits": "Two distinct business questions on one input revision. Cross-machine observations cover preview only. Local fixture outcomes are not model measurements."
+}

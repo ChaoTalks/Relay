@@ -256,6 +256,7 @@ def add_team_parser(cmd):
         "serve",
         "wake",
         "discover",
+        "decide",
         "integrate",
         "receive",
         "sync",
@@ -281,16 +282,29 @@ def add_team_parser(cmd):
                 action="store_true",
                 help="Bind all unambiguous registered client contracts",
             )
-        if action == "integrate":
-            p.add_argument(
-                "--config", required=True, help="Trusted local TOML with service scopes and checks"
-            )
+        if action in ("integrate", "decide"):
+            p.add_argument("--config", required=True, help="Trusted local TOML for this operation")
             p.set_defaults(init=False)
+        if action in ("decide", "wake", "serve"):
+            p.add_argument(
+                "--confirm", metavar="DIGEST", help="Human approval for this exact preview"
+            )
+        if action == "decide":
+            p.add_argument(
+                "--text", action="store_true", help="Print a short decision card for review"
+            )
+            p.add_argument("--choose", choices=("A", "B"), help="Apply one reviewed business rule")
+        if action == "wake":
+            p.add_argument(
+                "--decision-stdin",
+                action="store_true",
+                help="One private team decide request on stdin",
+            )
         if action in ("wake", "integrate"):
             p.add_argument(
                 "--listen",
                 action="store_true",
-                help="Keep polling after results, emitting JSON lines",
+                help="Poll with JSON events. Wake stops at a decision or one approved run",
             )
             p.add_argument(
                 "--watch",
@@ -659,8 +673,25 @@ def main():
 
                 try:
                     result = team.run(root, opts)
+                    if (
+                        getattr(opts, "text", False)
+                        and result.get("action") == "awaiting_confirmation"
+                    ):
+                        from local_mcp import team_decide
+
+                        print(team_decide.card(result))
+                        return
                 except KeyboardInterrupt:
                     raise SystemExit(130) from None
+                except Problem as exc:
+                    if not getattr(opts, "decision_stdin", False):
+                        raise
+                    # The coordinator receives only a stable reason, never diagnostic output.
+                    result = {
+                        "task": opts.task,
+                        "action": "inspect",
+                        "reason": exc.details["error"],
+                    }
             elif opts.cmd == "queue":
                 result = dispatch.run(root, opts)
             elif opts.cmd == "ssh":

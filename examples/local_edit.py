@@ -172,7 +172,9 @@ def consult_schema(task):
     if not all(isinstance(name, str) and name.strip() for name in owners) or len(set(owners)) != 3:
         raise Refused("invalid_input")
     fields = {"assumption": {"type": "string"}}
-    if data["stage"] == "propose":
+    if data["stage"] == "decision":
+        fields["choice"] = {"type": "string", "enum": ["A", "B", "inspect"]}
+    elif data["stage"] == "propose":
         fields["owner"] = {"type": "string", "enum": owners}
         fields["plan"] = {"type": "string"}
     elif data["stage"] == "review":

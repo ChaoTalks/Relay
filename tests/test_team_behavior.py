@@ -51,7 +51,7 @@ def test_discover_verify_and_adapt_once_when_only_behavior_changes(cli, sites):
     assert linked["compatibility"] == {"orders": "compatible"}
     sync(cli, client, api)
 
-    def wake():
+    def wake(*args):
         agent = """
 import json, sys
 from pathlib import Path
@@ -77,6 +77,7 @@ assert json.loads(Path("contracts/private0.json").read_text())["behavior"] == 2
             json.dumps([sys.executable, "-IB", "-c", agent]),
             "--check",
             json.dumps([sys.executable, "-IB", "-c", check]),
+            *args,
         )
 
     assert wake()["action"] == "skip"
@@ -90,7 +91,9 @@ assert json.loads(Path("contracts/private0.json").read_text())["behavior"] == 2
     sync(cli, api, client)
     plan = cli(client, "team", "plan", "dev")["items"][0]
     assert plan["action"] == "adapt" and plan["inputs"]["orders"] != pin
-    fixed = wake()
+    preview = wake()
+    assert preview["action"] == "awaiting_confirmation" and not preview["launched"]
+    fixed = wake("--confirm", preview["expect"])
     assert fixed["launched"] and fixed["phase"] == "reported_done"
     sync(cli, client, api)
     result = cli(api, "team", "read", "dev", "web", "--expect", fixed["revision"])

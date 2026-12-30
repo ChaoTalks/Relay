@@ -138,7 +138,7 @@ edit = {json.dumps(FILES[:2])}
     return base, remote, receiver
 
 
-def wake(cli, root, task):
+def wake(cli, root, task, *args):
     return cli(
         root,
         "team",
@@ -157,6 +157,7 @@ def wake(cli, root, task):
         json.dumps([sys.executable, "-IB", "-c", AGENT]),
         "--check",
         json.dumps([*COMMAND, FILES[-1]]),
+        *args,
     )
 
 
@@ -201,16 +202,18 @@ argv = {json.dumps([*COMMAND, f"tests/test_wire.py::{case}"])}
     declare(api, "orders", interface() | {"behavior": 2})
     verify(cli, api, "orders")
     cli(api, "team", "sync", "dev")
-    first = wake(cli, web, "web")
+    web_pin = wake(cli, web, "web")["expect"]
+    export_pin = wake(cli, export, "export")["expect"]
+    first = wake(cli, web, "web", "--confirm", web_pin)
     assert first["check"] == "passed" and integrate()["result"] == "waiting"
-    other = wake(cli, export, "export")
+    other = wake(cli, export, "export", "--confirm", export_pin)
     assert other["check"] == "passed"
     if joint:
         ambiguous = integrate()
         assert ambiguous["result"] == "inspect" and ambiguous["reason"] == "interaction_only"
         assert ambiguous["target"] is None
         assert [check["exit"] for check in ambiguous["checks"]] == [1, 0, 0, 0, 1]
-        assert not wake(cli, web, "web")["launched"]
+        assert wake(cli, web, "web")["action"] == "skip"
         with cfg.open("a") as out:
             out.write("[checks.consult]\n")
             for task in clients:
@@ -237,8 +240,13 @@ argv = {json.dumps([*COMMAND, f"tests/test_wire.py::{case}"])}
         (["web"], 0 if joint else 1),
         (["export", "web"], 1),
     ]
-    assert not wake(cli, export, "export")["launched"]
-    fixed = wake(cli, web, "web")
+    assert wake(cli, export, "export")["action"] == "skip"
+    # Even two concurring reviewers cannot approve a second change.
+    pending = wake(cli, web, "web")
+    assert pending["action"] == "awaiting_confirmation" and not pending["launched"]
+    assert pending["expect"] != web_pin
+    assert len(git(repos["web"][1], "branch", "--list", "codex/*").splitlines()) == 1
+    fixed = wake(cli, web, "web", "--confirm", pending["expect"])
     assert fixed["action"] == "repair" and fixed["revision"] != first["revision"]
     passed = integrate()
     assert passed["result"] == "passed"
@@ -247,7 +255,7 @@ argv = {json.dumps([*COMMAND, f"tests/test_wire.py::{case}"])}
     assert "tests/test_wire.py" not in json.dumps(report)
     assert all("tests/test_wire.py" not in p.read_text() for p in room.glob("*.json"))
     assert integrate()["result"] == "unchanged"
-    assert not wake(cli, web, "web")["launched"]
+    assert wake(cli, web, "web")["action"] == "skip"
     if joint:
         assert calls == ["web", "export"]
     for task, (start, remote, receiver) in repos.items():

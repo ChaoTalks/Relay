@@ -476,6 +476,10 @@ def run(root, opts):
         from local_mcp import team_discover
 
         return team_discover.run(root, opts)
+    if opts.action == "decide":
+        from local_mcp import team_decide
+
+        return team_decide.run(opts)
     if opts.action == "integrate":
         from local_mcp import team_integrate
 
