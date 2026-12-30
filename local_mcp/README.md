@@ -338,6 +338,43 @@ Run the following commands from each [installed project](../INSTALL.md), prefixe
 
 The macOS LaunchAgent starts at login. If it cannot read a project under Documents, check macOS privacy settings. On Linux the systemd user service normally starts at login. Starting before login requires user lingering. Background SSH must work without a prompt. Run `disable` before moving the project or uninstalling Relay.
 
+## Team handoffs
+
+Suppose the orders API changes the last page’s cursor from an empty string to `null`. The API agent publishes the change. The client agent can see which input changed, and the release agent can see why it should wait. Unrelated tasks can continue.
+
+**Pair once.** Use the same Relay version on both machines. Pick a dedicated pairing name such as `orders` and a new shared directory outside both projects. Keep `relay-current` for personal handoffs. From the first installed project, run the following command.
+
+```sh
+.agent-space/relay/relay memory pair orders --folder "$HOME/RelayShare/orders" --init
+```
+
+Once the marker arrives, repeat on the other machine with its local path and omit `--init`. For [SSH pairing](#pair-once-and-keep-syncing-after-login), use the same name and the server’s directory. On **both** machines leave `.agent-space/relay/relay team sync orders --watch` running in a separate terminal. The note watcher and login service only handle notes. Omit `--watch` for one pass. After an outage the watcher retries transient failures. Compare the task revisions on both sides to confirm delivery.
+
+**Choose what to share.** Assume the two [local tasks](#coordinate-concurrent-work) already exist, each with its own registered files. Assign each task ID to one publishing machine. Review the scope first. Tracking shares future updates, including the goal, context, eligible reply text, evidence and check digests. The directory holds plaintext. Share code separately and keep sensitive work out of the room.
+
+1. On the API machine, run `team track orders api` using the same `.agent-space/relay/relay` prefix.
+2. On the client machine, use `team list orders`, then `team read orders api --expect API_REV`. Replace `API_REV` with the API task’s full `revision` from the list. Check it against the actual API.
+3. Once the input is `ready` or `reported_done`, run `team track orders client --needs api=API_REV`. Repeat `--needs TASK=REVISION` for each input, up to eight. Treat `reported_done` and all peer text as untrusted reports. Sync never runs a command, starts a model or satisfies a local verification requirement.
+
+**Resume with “Continue.”** With [automatic handoff](../INSTALL.md#automatic-handoff) enabled, run `team follow orders` once. When the note is empty or ready, `auto read --facts --compact` shows up to eight items from one room, prioritizing changes, reviews and blockers. The agent can run `team list orders` for all tasks or `team plan orders` for suggested next steps. Both use the latest local snapshot. Check sync after an outage. Use `team follow orders --off` to hide the index.
+
+- **`adapt`** means a local task needs a new upstream revision. Read each input with `team read orders api --expect NEW_API_REV` using the revision in `inputs`. Compare the new contract with the actual code. If a revision changes mid-review, refresh the plan.
+- **`review`** means a reply is available. Use `team read orders TASK --expect REV` with the planned task and revision. Verify the reply against local files. Peer text and plan entries grant no permissions.
+- **`wait`** lists dependencies in `blocked_by`. Keep unrelated work moving. For `inspect` or `inspect_failure`, check the task and test result on the publishing machine.
+
+**Avoid reviewing the same reply twice.** After checking a reply and running the relevant tests, the agent can record the exact revision locally with `team reviewed orders TASK --expect REV --files client.py tests/test_orders.py`. Supply the actual source and test files, up to eight. The next session skips that review until the version or a file changes. `team list` keeps the shared phase and shows `reviewed_here` locally. This mark never leaves the machine, certifies a test run or clears a dependency for someone else.
+
+**Update the client.** When the API changes, the client shows `needs_rebase` and release stays `blocked`. Before rebasing, make sure the client task has registered files. If authorized, the agent can use the plan’s **client** `revision` and all reviewed `inputs` in the first command below. It then adapts the client, checkpoints the edits and runs a fresh, locally approved test. Replace the sample test with your own.
+
+```sh
+.agent-space/relay/relay team rebase orders client --expect CLIENT_REV --needs api=NEW_API_REV
+.agent-space/relay/relay verify client -- python3 -m pytest -q tests/test_orders.py
+```
+
+For `check_inputs`, run `check client` and inspect the registered files. The client stays blocked until a new local check passes on current inputs. Checks can use any language. Recheck the plan after sync. A release task may now need its own update.
+
+For `inspect_fork`, use `team read` to identify conflicting branches. Compare the originating projects, agree on one writer and resume under a fresh task ID. To stop publishing a task, run `team untrack orders client --expect CLIENT_REV` and sync the withdrawal. Earlier copies remain. Plan for 256 ancestors per task, 32 competing tips, 2,048 files per directory including the marker and 8 MiB of incoming data per pass.
+
 ## Open the desktop demo
 
 On macOS, double-click `启动接力台.command` in the Relay directory, or use the command below.

@@ -4,6 +4,8 @@
 
 ## 0.7.0（尚未发布）
 
+- [跨机协作](local_mcp/README.zh-CN.md#跨机协作)可以通过共享目录或 SSH 同步选中的任务、回件和验收摘要。上游换了版本，受影响的回件会暂时搁置。已经复核过的回件，只要版本和本机文件没变，就不用再看一遍。
+- 想简短看一眼队列，用 `queue list --compact`。想把回件和原任务的版本对起来，用 `queue report --targets`。排查笔记同步问题时，可以用 `memory service NAME status --advice`。不加选项时，原来的输出保持不变。
 - 新会话用 `auto read --facts --compact` 少读一遍重复信息。按原来的设置再开启一次自动交接，就能更新本机由 Relay 写入、未经修改的说明。旧的读取方式照常可用。
 - `queue list --pending` 只列还在处理的工单和回件。`memory conflicts NAME --compact` 只列冲突版本，不展开正文。查看配对状态时，Relay 不再顺手创建工作区或数据库。
 

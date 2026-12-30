@@ -4,6 +4,8 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Team handoffs](local_mcp/README.md#team-handoffs) sync selected tasks, replies and check summaries over a paired folder or SSH. A changed upstream revision holds back affected results. A local review stays out of the plan until its inputs change.
+- Use `queue list --compact` for a short public list, `queue report --targets` for versioned review IDs and `memory service NAME status --advice` to diagnose a note watcher. Existing output stays unchanged without these options.
 - Shorter project instructions use `auto read --facts --compact`. Repeating the original enable command refreshes an unchanged guide Relay owns locally. The previous read formats still work.
 - `queue list --pending` filters the refreshed queue. `memory conflicts NAME --compact` lists revisions without note text. Checking pairing status in a new project leaves the workspace and database untouched.
 

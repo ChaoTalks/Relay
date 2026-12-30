@@ -8,6 +8,8 @@ Suppose you're developing on a Mac and want a model on your Spark to double-chec
 
 **Find open work.** `queue list --pending` refreshes the local rows and keeps queued, running, uncertain and review entries in order. It never dispatches a job. Use `queue list` for all rows. A reply can remain in the review queue after its code was accepted. For completion, check `local_work` in `auto read --facts --compact`.
 
+For a smaller list, use `queue list --pending --compact`. It omits private jobs. Public rows keep the task, version and status, plus a review ID for a reply or one of two known reasons for an uncertain run. Use `queue report --targets < run.json` for a saved run. It rejects ambiguous task and review bindings. For a paired **note** watcher, `memory service NAME status --advice` suggests the next diagnostic step. Even a recent report needs a valid revision to compare with the other machine.
+
 **Look up replies by source task.** If `queue list` shows `task` as `report` and `review` as `relay-…`, run `queue receipt report`. Use the full `review` value with `--complete` after checking the result.
 
 ## Let two sessions finish a test
@@ -198,6 +200,34 @@ python3 -IB benchmarks/check_cross_machine.py .
 python3 -IB benchmarks/summarize_cross_machine.py
 python3 -IB benchmarks/summarize_cross_machine.py --exclude conflict
 ```
+
+## When the interface changes mid-task
+
+**Two replies can both look right if they answer different versions of a question.** Codex on a Mac was changing CLI entry points while Qwen4 on Spark implemented the consumers. Two requirements changed. Review targets now needed a version and a unique binding. A fresh sync report with a missing or invalid revision could no longer suggest comparing revisions. The third consumer, a compact queue listing, saw the same requirements in both rounds.
+
+With [linked tasks](../local_mcp/README.md#team-handoffs), Relay flagged both changed inputs and withheld the old replies. The third reply stayed available for review. Comparing revision IDs takes no model call. An agent still has to check the actual code to distinguish a breaking change from an updated description.
+
+### One trial with three handoff methods
+
+Markdown sent three files over SSH. Git pushed and pulled the same files over SSH and included a diff. Relay used a paired SSH channel for task status, replies and check summaries. A harness assembled the code separately for each group. After the initial assignments, fresh sessions received only “继续” (“Continue”) as user input. Project instructions, permission boundaries, adapters and test environments were prepared in advance.
+
+| Handoff | Changes identified by Qwen | Qwen calls | Qwen input / output | Est. Codex credits | Sync subtotal | Mac review with fixes | Stage sum |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Markdown | 1/2 after retry | 10 | 6,440 / 2,347 | 6.481 | 1.70 s | 37.18 s | 315.06 s |
+| Git | 2/2 after retry | 10 | 7,254 / 2,350 | 6.561 | 1.63 s | 37.57 s | 307.81 s |
+| Relay | 2/2 first response | 9 | 5,432 / 2,308 | 6.617 | 12.67 s | 41.38 s | 316.31 s |
+
+- **Selection.** The 48-token limit cut off the Markdown and Git responses. Relay returned the correct list inside a Markdown fence. The original strict parser rejected all three. After normalizing fences for everyone, only the truncated groups retried with 180 tokens. The harness scheduled actual repairs by comparing file contents or checking Relay dependency revisions. All three revisited only the two affected consumers. A deterministic check also works with Markdown and Git.
+- **Recovery.** Only the trial processes lost SSH access. Both machines stayed online. A driver retried Markdown and Git. Relay’s watcher recovered automatically, sending two updates and receiving three records in 5.23 seconds. All three task revisions matched on the Mac and Spark. The sync subtotal includes publication, a failed attempt, reconnect wait, collection and return. Polling and repeated SSH round trips were expensive here.
+- **Rework and acceptance.** All three tasks failed integration in every group. Three Qwen repair calls per group fixed the compact listing. Each group then passed 17/26 interface tests and 8/12 independent checks. A fresh Codex session per group fixed two functions and reached 38/38 with unchanged tests. No group needed a user to restate a requirement or supply an ID. Operators orchestrated the trial, inspected generated code and handled parsing failures. We saw no reduction in user intervention or code rework.
+- **Time and cost.** The whole run took 12 min 53 s from the first upstream assignment to the last independent check. Each row adds five shared upstream Codex sessions, one Mac review, Qwen calls, sync and checks on both machines. Concurrent sessions overlap, so the sums cannot give per-group wall time. Some registration, code transport, staged downtime, orchestration and manual checks lack individual timings. Shared loading of 79.85 s and warm-up of 3.92 s are separate. Serial Qwen calls took 96.82, 89.60 and 82.78 s respectively. Call order can affect those figures.
+- **Recalculate.** Codex CLI 0.177.3 ran GPT-6.2 Sol at low reasoning effort. We used [standard credit rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) of 50, 2.5 and 250 per million uncached input, cached input and output tokens respectively. Spark used vLLM 0.36.0 with Qwen4-35B-A3B-FP8, temperature 0, seed 42, thinking and prefix caching disabled. No per-call invoice or monetary Spark cost was available. Run `python3 -B benchmarks/summarize_team.py` in the repository to combine the [calls](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-models.csv) and [stage timings](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-stages.csv). Summing rows would count the same five upstream sessions three times.
+
+### Does a new session repeat the review?
+
+The comparison supplied each model with a snapshot of synced state. We then ran two separate checks with the installer. When an interface changed, the Spark plan requested adaptation and then a fresh check. The Mac received a matching input digest and independently passed all 38 checks.
+
+A Spark test driver then sent a reply about interrupted queue jobs. A fresh Codex session with local review permission found the reply through Relay, added two CLI tests and passed all 40. Saving progress alone left the reply pending. With local review tracking added, the next session recorded the exact revision, source and test files. Another session still ran the tests despite an empty plan. After we added a hint to skip unchanged reviews, the final “Continue” confirmed there was no outstanding work and stopped. These [four sessions](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-resume.csv) took 53.39, 43.13, 21.51 and 10.62 seconds. They involved different work and product revisions and are separate from the comparison.
 
 ## Try a task with a known answer
 

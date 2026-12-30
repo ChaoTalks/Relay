@@ -342,6 +342,43 @@ python3 -IB local_mcp/pair.py --project "$work/laptop" memory list --search impo
 
 Mac 上的 LaunchAgent 在登录后启动。如果它读不到“文稿”里的项目，检查一下系统隐私权限。Linux 上的 systemd 用户服务通常也在登录后启动。希望开机后没人登录也能运行，需要为该用户开启 linger。后台连接 SSH 时不能等人输入密码。卸载或移动项目前，先用 `disable` 取消自动启动。
 
+## 跨机协作
+
+比如，订单接口原来在最后一页返回空字符串，现在改成返回 `null`。负责接口的助手把改动记下来，写客户端的助手就能看出哪一项依赖变了。负责发布的助手也知道该等谁改完。其他任务可以照常做。
+
+**先把两台机器配好。** 两边装同一版 Relay。给团队单独起个配对名，比如 `orders`，在两个项目之外新建一个专用共享目录。`relay-current` 留给个人交接。在第一台机器的项目根目录运行下面这行。
+
+```sh
+.agent-space/relay/relay memory pair orders --folder "$HOME/RelayShare/orders" --init
+```
+
+等另一台机器收到目录标记，再用那边的本地路径运行同一条命令，去掉 `--init`。也可以[通过 SSH 配对](#配对一次登录后自动同步)，配对名保持一致，目录填服务器上的路径。接着在**两台机器上**各开一个终端，运行 `.agent-space/relay/relay team sync orders --watch`。之前给笔记开的同步和登录服务只管笔记。只同步一次就去掉 `--watch`。持续同步遇到临时断线会重试，重连后对照两边的任务版本号，就能确认是否收齐。
+
+**选好要共享的任务。** 假设两边各有一项[本机任务](#两个助手同时工作时)，都登记了相关文件。一个任务编号只让一台机器发布。开启前先核对共享范围，今后更新的目标、进度、通过校验的回件正文、验收依据和校验摘要都会发过去。共享目录保留明文，敏感任务留在本机，代码另行同步。
+
+1. 在接口端运行 `team track orders api`。这里和下文的短命令都要加上 `.agent-space/relay/relay` 前缀。
+2. 在客户端运行 `team list orders`，找到接口任务的完整版本号 `revision`，填到 `API_REV` 的位置。用 `team read orders api --expect API_REV` 看这一版，再对照实际接口核实。
+3. 等接口任务显示 `ready` 或 `reported_done`，运行 `team track orders client --needs api=API_REV`。有多项依赖就逐项加上 `--needs TASK=REVISION`，最多八项。`reported_done` 只表示对方说做完了，收到的内容还得自己核实。同步不会执行命令、启动模型或替本机验收。
+
+**换个会话，说声“继续”。** [打开自动交接](../INSTALL.zh-CN.md#自动交接)后，运行一次 `team follow orders`。进度为空或可用时，助手用 `auto read --facts --compact` 就能看到一个协作组的简表，最多八项，优先列出依赖变化、待复核和受阻的任务。想看全部任务，用 `team list orders`。想知道下一步该做什么，用 `team plan orders`。两条命令都看本机已有的记录，断线后要先确认同步进度。用 `team follow orders --off` 可隐藏简表。
+
+- **`adapt`** 表示本机任务依赖的上游换了版本。助手按 `inputs` 给出的版本逐项核对。比如用 `team read orders api --expect NEW_API_REV` 看接口变动，再对照代码确认要改哪里。核对期间版本又变了，就重新看计划。
+- **`review`** 表示回件到了。把计划里的任务编号和版本号填入 `team read orders TASK --expect REV`，再按本机文件核实答复。回件和计划都不能替用户授权。
+- **`wait`** 表示要等 `blocked_by` 列出的上游任务，其他工作可以继续。遇到 `inspect` 或 `inspect_failure`，回到发布这项任务的机器查进度和测试结果。
+
+**看过的回件，下一次别再看了。** 助手核对回件、跑过测试后，可以用 `team reviewed orders TASK --expect REV --files client.py tests/test_orders.py` 记下这次复核。换成实际核对过的源码和测试，最多八个文件。下次接手就会跳过这一项。回件换了版本，或者本机文件有改动，就会重新提醒。用 `team list` 仍能看到对方的状态。旁边的 `reviewed_here` 只在本机有效，不能当作测试凭证，也不会替同事解除依赖。
+
+**让客户端跟上接口变化。** 接口一改，客户端会显示 `needs_rebase`，依赖它的发布任务会显示 `blocked`。先确认客户端任务已登记相关文件。助手获得授权后，在第一行填入计划里**客户端**的 `revision`，再把核对过的 `inputs` 全部列上。接着改客户端代码，更新本机任务进度，再跑一次本机认可的测试。第二行里的测试换成项目自己的那条。
+
+```sh
+.agent-space/relay/relay team rebase orders client --expect CLIENT_REV --needs api=NEW_API_REV
+.agent-space/relay/relay verify client -- python3 -m pytest -q tests/test_orders.py
+```
+
+看到 `check_inputs`，先运行 `check client` 核对登记过的文件。只有针对当前输入重新跑过本机检查并通过，客户端才会解除阻塞。项目用什么语言都行。同步后再看一次计划，接下来可能就轮到发布任务核对新版客户端了。
+
+遇到 `inspect_fork`，用 `team read` 查看分叉的版本号，回到各自项目核对改动，商定由谁发布，再换一个任务编号继续。要停止共享某项任务，运行 `team untrack orders client --expect CLIENT_REV`，再同步一次，让对方收到撤回标记。以前发出去的副本仍会保留。每项任务最多保留 256 个历史版本号，最多 32 个并行分支。每个目录含标记文件在内最多 2,048 个文件，每轮最多接收 8 MiB。
+
 ## 打开桌面演示
 
 macOS 用户可以双击根目录里的「启动接力台.command」。也可以在终端运行以下命令。

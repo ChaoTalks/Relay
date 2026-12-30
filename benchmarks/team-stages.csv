@@ -1,0 +1,58 @@
+arm,phase,ms,outcome
+markdown,publish_v1,1,ok
+markdown,send_v1,862,ok
+markdown,receive_v1,0,ok
+markdown,publish_v2,0,ok
+markdown,send_v2,46,ssh_unavailable
+markdown,reconnect,432,driver_retry
+markdown,receive_v2,0,ok
+markdown,integration_compact,523,fail
+markdown,integration_targets,203,fail
+markdown,integration_advice,247,fail
+markdown,retest_compact,295,pass
+markdown,retest_targets,184,fail
+markdown,retest_advice,224,fail
+markdown,publish_return,0,ok
+markdown,receive_return,357,ok
+markdown,before_visible,720,9 failed + 17 passed
+markdown,before_hidden,539,4 failed + 8 passed
+markdown,after_visible,465,26 passed
+markdown,after_hidden,467,12 passed
+git,publish_v1,73,ok
+git,send_v1,462,ok
+git,receive_v1,24,ok
+git,publish_v2,54,ok
+git,send_v2,54,ssh_unavailable
+git,reconnect,471,driver_retry
+git,receive_v2,32,ok
+git,integration_compact,321,fail
+git,integration_targets,190,fail
+git,integration_advice,240,fail
+git,retest_compact,257,pass
+git,retest_targets,171,fail
+git,retest_advice,224,fail
+git,publish_return,18,ok
+git,receive_return,446,ok
+git,before_visible,715,9 failed + 17 passed
+git,before_hidden,539,4 failed + 8 passed
+git,after_visible,392,26 passed
+git,after_hidden,460,12 passed
+relay,publish_v1,613,ok
+relay,send_v1,2695,ok
+relay,receive_v1,382,ok
+relay,publish_v2,49,ok
+relay,send_v2,235,ssh_unavailable
+relay,reconnect,5227,watch
+relay,receive_v2,408,ok
+relay,integration_compact,380,fail
+relay,integration_targets,286,fail
+relay,integration_advice,344,fail
+relay,retest_compact,350,pass
+relay,retest_targets,295,fail
+relay,retest_advice,335,fail
+relay,publish_return,171,ok
+relay,receive_return,2892,ok
+relay,before_visible,574,9 failed + 17 passed
+relay,before_hidden,559,4 failed + 8 passed
+relay,after_visible,408,26 passed
+relay,after_hidden,450,12 passed

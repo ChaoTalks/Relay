@@ -1,0 +1,5 @@
+stage,input,cached,output,credits,elapsed_ms,commands,failed_commands,new_tests,pytest_passes,pending
+live,274317,263161,1521,1.5959525,53387,16,3,2,40,1
+mark,200264,189622,1114,1.284655,43125,13,3,0,40,0
+skip,88057,84798,401,0.475195,21505,6,2,0,40,0
+hint,36350,33968,200,0.25402,10620,3,1,0,0,0
