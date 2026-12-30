@@ -4,6 +4,9 @@
 
 ## 0.7.0（尚未发布）
 
+- 上游接口改了，用 [`team wake`](local_mcp/README.zh-CN.md#接口一变怎么让两台机器上的助手各自开工) 让受影响的助手接手。测试通过后可把代码送到 Git 评审分支。收件人用 `team receive` 核对改动和验收指纹，当前分支不动。
+- 直接通过 SSH 或共享目录发简报，可以用 `--brief-bytes` 带上原文字节数。先升级接收端，默认发件格式不变。
+
 - 改了共用函数，可以用 `discover --all-matches` 找出所有同名或直接导入的测试文件。SSH 接收端现在还能核对回件中的任务版本，示例程序加 `--echo-version` 就会带上这个字段。
 - 给 `team track` 加上 `--provides` 或 `--accepts`，让 Relay [先检查接口是否兼容](local_mcp/README.zh-CN.md#先看看客户端要不要改)。两端都升级后再共享声明。上游新版通过检查且保持兼容时，下游可以照旧用。
 - 用 `team serve NAME TASK` [把一项下游任务交给编程助手](local_mcp/README.zh-CN.md#只把客户端这一项交给编程助手)。兼容的改动可以跳过，拿不准的先核对。加上 `--allow-adapt` 后，助手还能认领任务、接续符合条件的中断工作，重新验证后登记结果。

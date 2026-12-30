@@ -89,6 +89,24 @@ class Assignment:
             ]
 
     def __call__(self, name, args):
+        return self._execute(name, args)
+
+    def preview(self, summary, proof):
+        """Validate the same finish transaction without releasing a result to sync."""
+        return self._execute("team_finish", {"summary": summary}, preview=proof)
+
+    def confirm(self, summary, revision):
+        return self._execute("team_finish", {"summary": summary}, expect=revision)
+
+    def release(self):
+        if self.claim:
+            # Closing a session never publishes unfinished edits.
+            with closing(Board(self.root, "relay-team")) as board, suppress(Problem):
+                board.session = self.session
+                board.call("work_release", {"task": self.task, "version": self.claim[0]})
+            self.claim = self.plan = None
+
+    def _execute(self, name, args, *, preview=None, expect=None):
         spec = next((t for t in self.tools if t["name"] == name), None)
         if not spec or not isinstance(args, dict):
             raise Problem("unknown_tool")
@@ -113,7 +131,17 @@ class Assignment:
                 return self._plan(board, track, heads, status)
             if name == "team_rebase":
                 return self._claim(board, key, track, heads, status)
-            return self._finish(board, key, track, heads, status, args["summary"])
+            finished = self._finish(board, key, track, heads, status, args["summary"])
+            if preview is not None:
+                check = heads[self.task][0]["check"]
+                if not check or any(preview[k] != check[k] for k in check):
+                    raise Problem("team_check_changed")
+                db.rollback()
+            elif expect is not None and finished["revision"] != expect:
+                raise Problem("team_revision_changed")
+            else:
+                self.claim = self.plan = None
+            return finished
 
     def _plan(self, board, track, heads, status):
         self.plan = None
@@ -244,7 +272,6 @@ class Assignment:
         final = team_graph.describe(heads)[self.task]
         if final["phase"] != "reported_done" or updated["input_digest"] != proof["input_digest"]:
             raise Problem("team_result_not_ready")
-        self.claim = self.plan = None
         return final | {"check": "passed", "input_digest": proof["input_digest"]}
 
 
@@ -253,8 +280,4 @@ def serve(root, opts):
     try:
         server.serve_tools("relay_team", GUIDE, assignment.tools, assignment)
     finally:
-        if assignment.claim:
-            # Closing a session never publishes unfinished edits.
-            with closing(Board(root, "relay-team")) as board, suppress(Problem):
-                board.session = assignment.session
-                board.call("work_release", {"task": opts.task, "version": assignment.claim[0]})
+        assignment.release()

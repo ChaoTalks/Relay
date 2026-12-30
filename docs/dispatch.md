@@ -267,6 +267,23 @@ We alternated two Relay versions over five paired rounds on the Mac and Spark. E
 
 The [measurement tool](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/measure_team_sync.py) times one CLI invocation including startup and SSH. Pairing, preparing updates, waiting for the next poll and checking convergence are outside the timer. The CSV identifies the transport build tested before final agent integration. These local-network measurements cannot predict internet latency or total development time.
 
+### One change, two agents in parallel
+
+Relay sends briefs to a shared mailbox and a model worker. We added an optional `brief_bytes` field to count UTF-8 bytes before JSON escaping. Both readers rejected the extra field. The mailbox also needed a sender option and consistent handling when collecting replies.
+
+Each service had a separate checkout, a registered contract and a [locally authorized listener](../local_mcp/README.md#wake-downstream-agents-and-send-code-for-review). The listeners were ready **before** the producer passed its checks and synced one new revision. Relay flagged two incompatible consumers and skipped a permissive declaration used as a control. No one prompted either agent after publication.
+
+| Downstream | Failures before | First check after editing | Agent time | Detection through Git and sync |
+| --- | ---: | ---: | ---: | ---: |
+| Mac · Codex CLI · mailbox | 2 | 16/16 | 28.44 s | 32.52 s |
+| Spark · Qwen4-35B-A3B-FP8 · worker | 1 | 15/15 | 58.40 s | 58.89 s |
+
+Both agents edited their reader and declaration. Codex also updated the sender and collection loop. Start times differed by 0.58 s across the two machine clocks. Both branches arrived on the same private Git remote. Rechecking the same revision launched neither agent.
+
+The reviewer used `team receive` to verify both parent commits, file lists and input digests. We reviewed the diffs, merged the branches in an isolated checkout and started integration verification. Seven test files covered real offer serialization, mailbox round trips, worker parsing and related paths. The combined check took 10.66 s. Its receipt reached the producer with both result revisions pinned. A separate count confirmed 344 passing tests. The receipt covered eight registered files, including the changed source and key tests. The tests exercised the protocol without generating a model answer for each fixture.
+
+**What still needed setup.** We registered dependencies and test commands, provided a common base containing the sender change, started the model and armed one listener per consumer. Spark’s default configuration hit a CUDA toolchain error. We reused the working text-only setup and compatible tokenizer. The table excludes setup, waiting for publication, human review, integration and merging. This was a single rollout with no sequential control. See the [paired records](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-fanout.json).
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.

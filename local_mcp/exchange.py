@@ -60,6 +60,14 @@ def _packet(row, view):
     }
 
 
+def wire(offer, *, brief_bytes=False):
+    """Expose only the approved fields. Count the brief before JSON escaping."""
+    packet = {key: offer[key] for key in ("id", "version", "brief")}
+    if brief_bytes:
+        packet["brief_bytes"] = len(packet["brief"].encode("utf-8"))
+    return packet
+
+
 def issue(root, task):
     """An explicit local action only. Reopening the same offer preserves its receipt."""
     with _transaction(root, task, write=True) as board:

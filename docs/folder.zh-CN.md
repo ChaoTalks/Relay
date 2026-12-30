@@ -192,8 +192,10 @@ Relay 通过普通 POSIX 文件操作读写目录，没有接入 iCloud 原生�
 | 文件 | 内容 |
 | --- | --- |
 | `relay-mailbox-v1.txt` | 固定文本 `Relay mailbox v1`，末尾有一个换行符 |
-| `<id>.brief.json` | `id`、整数 `version` 和选定的 `brief`。整个文件最多 65,536 字节 |
+| `<id>.brief.json` | `id`、整数 `version`、选定的 `brief` 和可选整数 `brief_bytes`。整个文件最多 65,536 字节 |
 | `<id>.reply.json` | `id`、`answer` 和根据简报文件原始字节计算的 `brief_sha256`。整个文件最多 16,384 字节 |
+
+两端都升级后，可在 `folder --task` 后加 `--brief-bytes`，把简报原文在 JSON 转义前的 UTF-8 字节数一起传过去。同一份简报在发出、轮询和收回时都要保持相同设置，中途换格式会引起文件冲突。字节数不能证明发件人身份。
 
 JSON 用 UTF-8 紧凑编码，键名排序，非 ASCII 字符原样写入，结尾只有一个 LF。回复最多 1,800 个字符。如果编码格式不符、多了字段、编号对不上或内容已过期，接收方会拒收。符号链接、硬链接和非常规文件也会被拒绝。
 

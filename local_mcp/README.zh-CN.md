@@ -11,6 +11,7 @@
 | 让本机的另一个助手接着看 | 用下文的 `connect` 指定任务编号 |
 | 换电脑后接着做，保留之前的决定和依据 | 用 `memory` [保存任务进度](#把任务进度带到另一台电脑) |
 | 接口改了，让另一台机器上的助手跟进 | [跨机协作](#跨机协作)，可选接口兼容性检查和单项任务 MCP 连接 |
+| 接口变化后自动改代码，交到 Git 分支上 | [在各自的机器上唤醒助手](#接口一变怎么让两台机器上的助手各自开工) |
 | 两台电脑之间收发简报和回复 | [共享文件夹](../docs/folder.zh-CN.md)，接收端运行 `peer` |
 | 让另一台机器上已经部署好的模型复核 | [SSH](../docs/ssh.zh-CN.md)，先确认主机和账号 |
 | 测试只支持 HTTP、能访问本机的 MCP 客户端 | [本机 HTTP 桥接](../docs/connector.zh-CN.md)，限定一个版本，默认只读，可单独允许回复一次 |
@@ -431,6 +432,47 @@ Relay 顺着数据传递的方向检查。客户端可能发出的请求，接�
 **改到一半退出了怎么办？** 正常退出会释放未完成的任务，已改的文件留在本机。重新连接同一项任务，让助手再调一次 `team_plan`。只有看到 `adapt` 和 `resume: true` 才能自动接着做。上游版本要对得上，登记过的文件都得还在，任务最近两次操作也必须是上个会话的认领和释放。助手要重新调用 `team_rebase`，先看清上次改到哪里，再接着做，最后重新验证。如果进程崩溃或有人同时改了任务，先查谁还在处理、文件改了什么、依赖有没有变。
 
 编程助手、本机工具和同步进程需要分别配置。这个 MCP 连接不会启动模型、开启同步、执行命令或合并代码。验收结果可以通过 Relay 传回去，代码照团队原有的流程送审。
+
+### 接口一变，怎么让两台机器上的助手各自开工？
+
+假设订单接口有两个调用方，Mac 上的客户端和 Spark 上的导出服务。把各自的项目副本配到同一个 `orders` 频道，先在本机任务里登记代码、接口声明和验收测试。客户端按上文关联，导出服务用 `team track orders exporter --needs api=API_REV --accepts api=exporter.json` 关联。上游保持同步。下面两条命令**分别在两台下游机器的项目根目录运行**。每条命令都会同步本机项目。等上游通过检查，哪一项确实不兼容，就唤醒哪一项的助手。兼容、含义不明或上次工作中断，都不会自动启动助手。
+
+**先准备好环境。** 各用一份干净的 Git 副本，相关文件都要已纳入版本管理。配好可信的远端 `review`，只设一个推送地址。当前提交得是该远端某个分支的最新提交。助手和测试命令由本机指定，按 JSON 数组逐个填参数。Relay 从标准输入把任务交给助手。别照搬对端发来的命令，也别把密钥写进参数里。助手和测试都会在本机运行代码，测试还会加载刚生成的改动，请把它们放在接触不到凭据和生产系统的隔离环境里。每个 `--edit` 列出一个允许改动的登记文件。这是交付前的检查，不能限制进程在本机做什么。
+
+**在 Mac 上**，先登录 Codex CLI，确认项目允许把任务和相关代码发给模型。
+
+```sh
+.agent-space/relay/relay team wake orders client \
+  --agent '["codex","exec","--ephemeral","--sandbox","workspace-write","-"]' \
+  --check '["python3","-m","pytest","-q","tests/test_orders.py"]' \
+  --edit client.py --edit client.json \
+  --git-remote review --watch 600 --timeout 300 --attempts 2
+```
+
+**在 Spark 上**，先启动可信的本机 vLLM 服务。把[编辑器](../examples/local_edit.py)路径、回环端口、模型服务名和仅本人可读的密钥文件路径换成本机的值。无需鉴权时，删掉 `--key-file` 和它后面的路径。编辑器会把 `--file` 指定的文件交给本机模型，请与 `--edit` 逐一对照。第一份补丁应用不了，编辑器可以再请模型生成一次。
+
+```sh
+.agent-space/relay/relay team wake orders exporter \
+  --agent '["python3","-IB","/trusted/Relay/examples/local_edit.py","--port","8000","--model","qwen4","--key-file","/private/model.token","--file","exporter.py","--file","exporter.json"]' \
+  --check '["python3","-m","pytest","-q","tests/test_exporter.py"]' \
+  --edit exporter.py --edit exporter.json \
+  --git-remote review --watch 600 --timeout 300 --attempts 2
+```
+
+- **一次只接一项。** 省略 `--watch` 就只查一次。上例最多等 600 秒，最长可以设为 86,400 秒。每次启动助手或跑测试都单独计时，`--timeout` 可设 1 到 300 秒，默认 300 秒。默认只试一次。加上 `--attempts 2`，测试失败后助手可以再修一次。任务中断后先检查现场。
+- **到哪里看代码？** 测试通过、版本核对无误后，Relay 把改动推到 `codex/relay-<result revision>`，再通过频道回传结果。分支名末尾是下游回件完整的 `revision`。可以核对返回的 `git.branch`、`git.base` 和 `git.commit`。本机仍在原来的分支，改动留在工作区，未暂存。看过差异、跑过集成测试再合并。只想把代码留在本机，就去掉 `--git-remote`。
+- **没收到回件怎么办？** 先查远端分支和最新任务版本。可能代码已经推上去，上游又改了需求，或者最后一次同步没成功。看到 `sync: pending` 时，先用 `team sync orders` 补一次同步，比对两端版本，别急着再叫助手改一遍。
+
+**收件人怎么取代码？** 另开一份代码副本，停在双方共用的基础提交上，配好同一个频道和可信的 Git 远端。把 `RESULT_REV` 换成下游回件的完整版本号。`--files` 要列出那项任务登记的全部文件，包括登记过的测试。假如当时登记了下面三个文件，就这样收。
+
+```sh
+.agent-space/relay/relay team receive orders client --expect RESULT_REV \
+  --git-remote review --files client.py client.json tests/test_orders.py
+```
+
+Relay 会同步频道，取回评审提交，核对它是否只基于约定的父提交、有没有夹带改动、文件模式和验收指纹是否一致。核对后才在本机建评审分支。当前分支不会变，取回的代码也不会自动运行。看过差异，再到隔离环境里跑集成测试。指纹能帮你确认代码和回件对得上，至于谁跑了测试、测得够不够，仍要另行核实。
+
+这种交付方式请用团队任务之间的依赖。本机任务板上的额外依赖会影响指纹，另一台机器无法还原。如果项目有需要执行的提交或推送钩子，或要求签名，Relay 会停下自动推送，请走团队原有流程。
 
 ## 打开桌面演示
 

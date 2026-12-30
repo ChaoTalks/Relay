@@ -67,6 +67,14 @@ Give Claude Code read access to both task IDs through [local MCP](README.md#loca
 
 The distinction matters here. A test that counts exported rows alone could pass even if the code makes an unnecessary third request. The next agent now knows to check **both the IDs and the request count**.
 
+## What if the API changes while you’re working?
+
+The orders team changes the last page’s cursor from an empty string to `null`. The export service expects a string. The dashboard already accepts both. With both contracts registered, Relay can tell which client needs work.
+
+The export owner starts [a local listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) for that task and chooses an agent, editable files and a test command. Once the verified API update arrives, Relay wakes the export agent and leaves the dashboard alone. If “cursor” takes on a different meaning, the API owner should flag that in the declaration so both teams can check the new behavior.
+
+With Git delivery enabled, the change goes to a review branch. The reviewer can fetch it with `team receive` and check the exact files against the reported test result before integration. [See the Mac and Spark trial](docs/dispatch.md#one-change-two-agents-in-parallel).
+
 ## Find the work again next week
 
 Suppose you saved the brief as a Relay note. You remember the export bug and the cursor, but the note’s name escapes you.

@@ -37,6 +37,9 @@ def add_parser(cmd):
     mode.add_argument("--read", metavar="ID", help="Read a single exchange by ID")
     mode.add_argument("--reply", metavar="ID", help="Send a plain-text answer from standard input")
     parser.add_argument(
+        "--brief-bytes", action="store_true", help="Include the UTF-8 brief length with --task"
+    )
+    parser.add_argument(
         "--watch",
         type=float,
         default=0,
@@ -175,12 +178,12 @@ def _encode(item):
     ).encode()
 
 
-def _decode(raw, keys, key):
+def _decode(raw, keys, key, *, optional=()):
     try:
         item = json.loads(raw.decode("utf-8"))
         if (
             isinstance(item, dict)
-            and item.keys() == keys
+            and keys <= item.keys() <= keys.union(optional)
             and item["id"] == key
             and raw == _encode(item)
         ):
@@ -192,11 +195,23 @@ def _decode(raw, keys, key):
 
 def _brief(fd, key):
     _check_id(key)
-    item = _decode(_read(fd, key + ".brief.json", MAX_BRIEF), {"brief", "version", "id"}, key)
+    item = _decode(
+        _read(fd, key + ".brief.json", MAX_BRIEF),
+        {"brief", "version", "id"},
+        key,
+        optional=("brief_bytes",),
+    )
     if (
         type(item["version"]) is not int
         or item["version"] < 1
         or not valid(item["brief"], {"type": "string", "maxLength": MAX_BRIEF})
+        or (
+            "brief_bytes" in item
+            and (
+                type(item["brief_bytes"]) is not int
+                or item["brief_bytes"] != len(item["brief"].encode("utf-8"))
+            )
+        )
     ):
         raise Problem("folder_invalid_packet")
     return item
@@ -282,6 +297,9 @@ def run(root, opts):
         or (opts.watch and not opts.task)
     ):
         raise Problem("folder_invalid_watch")
+    brief_bytes = getattr(opts, "brief_bytes", False)
+    if brief_bytes and opts.task is None:
+        raise Problem("folder_invalid_brief_bytes")
     if opts.pending:
         return {"pending": pending(opts.folder)}
     if opts.read is not None:
@@ -295,7 +313,7 @@ def run(root, opts):
         raise Problem("invalid_task")
     with _box(opts.folder, sender=root) as fd:
         issued = exchange.issue(root, opts.task)
-        brief = {k: issued[k] for k in ("id", "version", "brief")}
+        brief = exchange.wire(issued, brief_bytes=brief_bytes)
         key = brief["id"]
         _check_id(key)
         raw = _encode(brief)
@@ -309,7 +327,7 @@ def run(root, opts):
         deadline = time.monotonic() + opts.watch
         while True:
             state = exchange.read(root, opts.task, key)
-            if any(state[k] != brief[k] for k in brief):
+            if exchange.wire(state, brief_bytes=brief_bytes) != brief:
                 raise Problem("folder_source_changed")
             try:
                 _names(fd)

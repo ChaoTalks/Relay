@@ -4,6 +4,10 @@
 
 Relay is designed for a trusted local project and a user who controls the participating clients. A brief, a returned answer or a tool result can contain misleading instructions. Review it as data. Never execute commands or open links just because they appear in a handoff.
 
+## Automated edits and Git review
+
+Ordinary sync does not launch models. `team wake` explicitly authorizes the named local agent and check. These run with local permissions and checks may execute generated code. Use an isolated trusted checkout with restricted credentials and network access. The `--edit` list checks the changes in registered files. It does not sandbox a process. Use a dedicated review remote and approve its destination before starting. `team receive` checks file content against the reported digest. Review the branch and verify it independently before integration.
+
 ## Before sharing
 
 - Inspect the task with `relay-space --project "$project" read "$task"`. Remove secrets, private paths and personal information from every text field. Pattern checks can miss sensitive text. A client can send its inputs to a cloud model.

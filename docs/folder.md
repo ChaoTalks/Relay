@@ -29,6 +29,8 @@ JSON
 python3 -IB local_mcp/pair.py --project "$project" folder --task release-notes --folder "$mail"
 ```
 
+After upgrading both ends, you can add `--brief-bytes` to `folder --task` to include the unescaped brief’s UTF-8 byte count. Use the same setting for sending, polling and collecting that offer. Changing it mid-review changes the file and causes a conflict. It does not authenticate the sender.
+
 The last command prints the exchange ID and version. Save the ID if you want to limit a client's access to this offer. The next block starts a watcher, reads the only pending offer in this **new test folder** and sends a scripted reply. In a real mailbox, choose the approved ID explicitly.
 
 ```sh
@@ -180,7 +182,7 @@ Each offer has a random 32-character lowercase hexadecimal ID. The sender and re
 | File | Contents |
 |---|---|
 | `relay-mailbox-v1.txt` | The literal text `Relay mailbox v1` and a newline |
-| `<id>.brief.json` | `id`, integer `version`, and the selected `brief` in at most 65,536 bytes |
+| `<id>.brief.json` | `id`, integer `version`, selected `brief` and optional integer `brief_bytes` in at most 65,536 bytes |
 | `<id>.reply.json` | `id`, `answer`, and `brief_sha256` over the exact brief file bytes, in at most 16,384 bytes |
 
 JSON is compact UTF-8 with sorted keys, unescaped non-ASCII characters and one trailing LF. Answers are limited to 1,800 characters. The reader rejects noncanonical messages, extra fields, mismatched IDs, stale content, symlinks, hard links and nonregular files. An incomplete frame never creates a task. A watcher retries unfinished deliveries within its polling window. A failed writer may leave an incomplete file that requires manual inspection. A second, different answer is a conflict. A delayed cloud conflict can still arrive after a successful import.

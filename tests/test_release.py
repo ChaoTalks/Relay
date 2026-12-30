@@ -130,6 +130,7 @@ def test_private_data_stays_out_of_zip(tmp_path, tree, source):
             for suffix in (".md", ".zh-CN.md")
         }
         assert [p for p in bundle.namelist() if p.startswith("Relay/examples/")] == [
+            "Relay/examples/local_edit.py",
             "Relay/examples/qwen_worker.py",
             "Relay/examples/warm_worker.py",
         ]

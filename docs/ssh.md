@@ -141,11 +141,13 @@ Register the returned `command` and `args` as a stdio MCP server in your client.
 
 ## Wire format
 
-The worker reads one UTF-8 JSON object from standard input until EOF, up to 65,536 bytes. It contains just a random offer ID, task version and brief. The brief includes the goal, constraints, context, evidence and next step. Relay does not automatically include task names, files, history or the database. Anything you type into the brief will travel with it.
+The worker reads one UTF-8 JSON object from standard input until EOF, up to 65,536 bytes. By default it contains a random offer ID, task version and brief. The brief includes the goal, constraints, context, evidence and next step. Relay does not automatically include task names, files, history or the database. Anything you type into the brief will travel with it.
 
 ```json
 {"id":"0123456789abcdef0123456789abcdef","version":1,"brief":"Review the release claim"}
 ```
+
+Upgrade the worker first. Direct `ssh --brief-bytes` adds an optional integer `brief_bytes`. Both example workers check it against the UTF-8 byte length of the unescaped brief. The total limit stays the same. The Codex and MCP modes keep the original request.
 
 Write exactly one UTF-8 JSON object to standard output, up to 32,768 bytes. Send logs to standard error. Echo the original `id` and supply a nonempty `answer` of at most 1,800 characters.
 

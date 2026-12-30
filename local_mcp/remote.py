@@ -36,6 +36,9 @@ def add_parser(cmd):
     sub.add_argument("--task", required=True)
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument(
+        "--brief-bytes", action="store_true", help="Send the UTF-8 byte count to an upgraded worker"
+    )
+    mode.add_argument(
         "--mcp-config", action="store_true", help="Pin this offer and print stdio config only"
     )
     mode.add_argument(
@@ -211,7 +214,7 @@ def _dispatch(root, opts, offer_id):
                 if state.get("id") != offer_id or state["status"] != "answered":
                     raise Problem("workspace_changed")
                 return {"dispatched": False, "status": "answered", "task": state["review"]}
-        wire = {key: offer[key] for key in ("id", "version", "brief")}
+        wire = exchange.wire(offer, brief_bytes=getattr(opts, "brief_bytes", False))
         payload = (json.dumps(wire, ensure_ascii=False) + "\n").encode()
         if len(payload) > 65536:
             raise Problem("brief_too_large")

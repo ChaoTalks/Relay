@@ -149,7 +149,26 @@ def receipt(board, task, fingerprint):
     return result
 
 
-def run_check(board, task, argv):
+def bounded_process(root, argv, timeout, *, prompt=None):
+    """Run an explicit local command without a shell. Bound the whole process group."""
+    with subprocess.Popen(
+        argv,
+        cwd=root,
+        start_new_session=True,
+        stdin=subprocess.PIPE if prompt is not None else subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    ) as proc:
+        try:
+            proc.communicate(input=prompt, timeout=timeout)
+        except BaseException:
+            with suppress(ProcessLookupError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            raise
+        return proc.returncode
+
+
+def run_check(board, task, argv, *, timeout=None):
     """Publish a running marker before execution. Only the latest run can finish it."""
     from local_mcp.store import Problem
 
@@ -192,15 +211,18 @@ def run_check(board, task, argv):
         )
 
     try:
-        result["exit_code"] = subprocess.run(
-            argv,
-            cwd=board.root,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            shell=False,
-            check=False,
-        ).returncode
+        if timeout is not None:
+            result["exit_code"] = bounded_process(board.root, argv, timeout)
+        else:
+            result["exit_code"] = subprocess.run(
+                argv,
+                cwd=board.root,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                shell=False,
+                check=False,
+            ).returncode
     except OSError:
         pass  # Failed to launch. No exit code, and no exception text containing argv.
     finally:

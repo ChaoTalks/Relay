@@ -11,6 +11,7 @@ Suppose Codex has changed a batch import rule and you want Claude Code to check 
 | Give another local client access to selected work | Run `connect` with the task ID as shown below |
 | Keep a decision and come back to it on another machine | [Save working notes](#take-a-task-to-another-computer) with `memory` |
 | Coordinate an API change across projects | [Team handoffs](#team-handoffs) with optional compatibility checks and a single-task MCP server |
+| Start a downstream agent and deliver a Git branch | [Wake one assigned task](#wake-downstream-agents-and-send-code-for-review) on its own machine |
 | Exchange a brief and a reply between computers | [Shared folder](../docs/folder.md) with `peer` on the receiving computer |
 | Use a model already running on another machine | [SSH](../docs/ssh.md) with a verified host and an approved account |
 | Test an HTTP MCP client that can reach this computer | [Loopback bridge](../docs/connector.md) for one task version, read-only by default with an optional single reply |
@@ -427,6 +428,47 @@ Start with `team_plan`. Its `action` guides this MCP session.
 **If the session ends mid-edit**, a normal exit releases the unfinished claim. Local edits stay on disk. Reconnect to the same task and call `team_plan`. Only resume automatically on `adapt` with `resume: true`. The upstream revisions must still match, the registered files must exist and the claim and release must still be the last two task transitions. Call `team_rebase` again, inspect the edits and rerun verification before finishing. After a crash or a conflicting update, inspect task ownership, files and inputs before proceeding.
 
 The MCP connection never launches a model, starts sync, runs a command or merges code. Configure the coding agent, its tools and the watcher separately. The team channel carries results. Transfer the code through your usual review process.
+
+### Wake downstream agents and send code for review
+
+The orders API serves a client on a Mac and an exporter on Spark. Pair each checkout with the same `orders` room. Track the client as above and the exporter with `team track orders exporter --needs api=API_REV --accepts api=exporter.json`. Register the code, declaration and acceptance tests with each local task first. Keep the API publisher syncing. Run one foreground command in **each downstream checkout**. Each command syncs its own project and waits for a verified breaking change affecting its task. Compatible changes, unclear contracts and interrupted work do not launch an agent.
+
+**Before starting**, use clean, separate Git checkouts with tracked files. Configure a trusted remote named `review` with a single push destination. The starting commit must already be the tip of a branch there. Choose the agent and test argument arrays locally. Relay sends the assignment to the agent on stdin. Never copy commands from peers or put credentials in arguments. Both commands run local code, including tests of generated edits. Isolate them from secrets and production systems. Each `--edit` names a registered file allowed to change for delivery. This check does not sandbox a process.
+
+**Mac** · Use an authenticated Codex CLI. Check that your project permits sending the task and relevant code to the model.
+
+```sh
+.agent-space/relay/relay team wake orders client \
+  --agent '["codex","exec","--ephemeral","--sandbox","workspace-write","-"]' \
+  --check '["python3","-m","pytest","-q","tests/test_orders.py"]' \
+  --edit client.py --edit client.json \
+  --git-remote review --watch 600 --timeout 300 --attempts 2
+```
+
+**Spark** · Start a trusted local vLLM server first. Adjust the [editor](../examples/local_edit.py) path, loopback port, served model name and owner-only token file. Omit the `--key-file` pair for a server without authentication. Match each `--file` to a local `--edit`. The editor sends these files to loopback. It can request a second patch if the first one cannot be applied.
+
+```sh
+.agent-space/relay/relay team wake orders exporter \
+  --agent '["python3","-IB","/trusted/Relay/examples/local_edit.py","--port","8000","--model","qwen4","--key-file","/private/model.token","--file","exporter.py","--file","exporter.json"]' \
+  --check '["python3","-m","pytest","-q","tests/test_exporter.py"]' \
+  --edit exporter.py --edit exporter.json \
+  --git-remote review --watch 600 --timeout 300 --attempts 2
+```
+
+- **One assignment per invocation.** Omit `--watch` to check once. Here Relay waits up to 600 seconds for work (maximum 86,400). Each agent or check gets its own `--timeout` of 1–300 seconds (default 300). The default is one attempt. `--attempts 2` allows one repair after a failed check. Inspect interrupted work before continuing.
+- **Review the result.** After a fresh passing check and version checks, Relay pushes `codex/relay-<result revision>` and reports the result through the room. The branch suffix is the full downstream result `revision`. Check the returned `git.branch`, `git.base` and `git.commit`. The checkout stays on its original branch with the edits unstaged. Review the diff and run integration tests before merging. Omit `--git-remote` to keep the code local.
+- **If delivery stalls**, check the remote branch and the latest task revision. A push may have succeeded before an upstream change or a sync failure. For `sync: pending`, rerun `team sync orders` and compare both sides before considering another run.
+
+After reviewing the reported result, use a **separate checkout at the same base commit** with the room paired and a trusted Git remote configured. Use the full downstream revision and the exact registered file list, including any registered tests. For a client that registered these three files, run the following command.
+
+```sh
+.agent-space/relay/relay team receive orders client --expect RESULT_REV \
+  --git-remote review --files client.py client.json tests/test_orders.py
+```
+
+Relay syncs the room, fetches the review commit and verifies its single parent, complete tree, file modes and digest against the reported check. This creates a local review branch without switching your checkout or executing downloaded code. Inspect the diff and run integration tests in isolation. The digest binds files to the peer’s report. It cannot prove who ran the check or whether the check was adequate.
+
+Use team dependencies for this Git workflow. Local board dependencies add inputs the receiver cannot reconstruct. If the project uses executable commit or push hooks or requires signing, use its normal delivery process. Relay will stop automated publication.
 
 ## Open the desktop demo
 

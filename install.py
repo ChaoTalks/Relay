@@ -48,10 +48,12 @@ MODULES = (
     "store",
     "team",
     "team_contract",
+    "team_git",
     "team_graph",
     "team_mcp",
     "team_packet",
     "team_source",
+    "team_wake",
     "verification",
 )
 # Earlier 0.7.0 manifests can predate the product guide or the translations.
@@ -148,10 +150,12 @@ def layout(client, installed=None):
         "local_mcp/memory_sync.py",
         "local_mcp/team.py",
         "local_mcp/team_contract.py",
+        "local_mcp/team_git.py",
         "local_mcp/team_graph.py",
         "local_mcp/team_mcp.py",
         "local_mcp/team_packet.py",
         "local_mcp/team_source.py",
+        "local_mcp/team_wake.py",
     )
     runtime = (
         name

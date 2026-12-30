@@ -1,0 +1,79 @@
+{
+  "source": "111f7bd",
+  "scope": "Single paired session, two strict consumers and one permissive declaration fixture. Times in milliseconds. Starts are Unix wall clocks on separate hosts. The Git IDs are for an isolated trial remote.",
+  "provider_revision": "07c765cf288c714470b0ca48923077fc9dbf9eef52186be55a7018e8afaca4b9",
+  "control": {
+    "task": "audit",
+    "action": "skip",
+    "launched": false,
+    "wait_ms": 400
+  },
+  "consumers": [
+    {
+      "task": "folder",
+      "host": "Mac",
+      "agent": "Codex CLI",
+      "initial_failures": 2,
+      "selected_tests": 16,
+      "wait_ms": 19851,
+      "total_ms": 52366,
+      "after_detection_ms": 32515,
+      "attempts": [
+        {
+          "started_ms": 1798605488171,
+          "agent_ms": 28443,
+          "check_ms": 349,
+          "status": "passed"
+        }
+      ],
+      "replay": "skip",
+      "review": {
+        "task": "folder",
+        "revision": "0a6a5bdcf35d90dda1f7b5d94aff5cb4af7b8720c84add81695d6f9088cdf2f6",
+        "git": {
+          "branch": "codex/relay-0a6a5bdcf35d90dda1f7b5d94aff5cb4af7b8720c84add81695d6f9088cdf2f6",
+          "commit": "79ae94c445ebfbb7accb912e90834248f1401bc6",
+          "base": "1e3c8421b51740f377fc0b791db15603cac47218"
+        },
+        "input_digest": "33ce570fc89202da8b40a53e1aeacba22e6ab17e2f7614c97a253a4c838ac49e"
+      }
+    },
+    {
+      "task": "worker",
+      "host": "DGX Spark",
+      "agent": "Qwen4-35B-A3B-FP8",
+      "initial_failures": 1,
+      "selected_tests": 15,
+      "wait_ms": 27689,
+      "total_ms": 86577,
+      "after_detection_ms": 58888,
+      "attempts": [
+        {
+          "started_ms": 1798605487591,
+          "agent_ms": 58395,
+          "check_ms": 387,
+          "status": "passed"
+        }
+      ],
+      "replay": "skip",
+      "review": {
+        "task": "worker",
+        "revision": "d1c3a9931c1273f0473225395cd9131b373f2d8977b2519c2ac220026f2f4f2a",
+        "git": {
+          "branch": "codex/relay-d1c3a9931c1273f0473225395cd9131b373f2d8977b2519c2ac220026f2f4f2a",
+          "commit": "32b44f7c76debd3879eae6b40fd7c70fc3a2b851",
+          "base": "1e3c8421b51740f377fc0b791db15603cac47218"
+        },
+        "input_digest": "9dc7a995b8b6a7e3fb4328f267060fa419c9f5ae8325ea492285070b87323646"
+      }
+    }
+  ],
+  "integration": {
+    "registered_inputs": 8,
+    "test_files": 7,
+    "tests_passed_on_recount": 344,
+    "status": "passed",
+    "receipt_duration_ms": 10655,
+    "matched_input_digest": "4536e5606815865dc67c833458b26ec8f627be2db62ccf6445faeb4f994a6894"
+  }
+}

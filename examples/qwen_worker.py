@@ -42,13 +42,18 @@ def read_offer(stream):
     item = json.loads(raw.decode("utf-8"))
     if (
         not isinstance(item, dict)
-        or set(item) != {"id", "version", "brief"}
+        or not {"id", "version", "brief"} <= set(item) <= {"id", "version", "brief", "brief_bytes"}
         or not isinstance(item["id"], str)
         or not re.fullmatch("[a-f0-9]{32}", item["id"])
         or type(item["version"]) is not int
         or item["version"] < 1
         or not isinstance(item["brief"], str)
         or not item["brief"].strip()
+    ):
+        raise ValueError("Invalid offer")
+    if "brief_bytes" in item and (
+        type(item["brief_bytes"]) is not int
+        or item["brief_bytes"] != len(item["brief"].encode("utf-8"))
     ):
         raise ValueError("Invalid offer")
     return item

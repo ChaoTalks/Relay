@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Wake one authorized agent](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) on a verified breaking change with `team wake`. Run a local check and optionally push a review branch. Use `team receive` to verify the incoming files and commit without switching branches.
+- Direct SSH and folder senders can opt into `--brief-bytes`. Upgrade readers first. The original format is still the default.
+
 - Use `discover --all-matches` to include tests matched by name or direct import. SSH receivers also check an optional offer version. The example workers send it with `--echo-version`.
 - [Check API changes](local_mcp/README.md#check-compatibility-before-asking-an-agent-to-edit) with `team track --provides` and `--accepts`. A verified, compatible revision can leave downstream work untouched. Upgrade both sides before sharing declarations.
 - [Assign one downstream task](local_mcp/README.md#give-a-coding-agent-one-downstream-task) with `team serve NAME TASK`. The agent can skip compatible work or inspect an uncertain contract. With `--allow-adapt`, it can claim a change, recover an eligible interrupted claim and report a freshly verified result.

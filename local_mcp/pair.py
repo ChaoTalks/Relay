@@ -254,13 +254,73 @@ def add_team_parser(cmd):
         "read",
         "reviewed",
         "serve",
+        "wake",
+        "receive",
         "sync",
         "follow",
     ):
         p = verbs.add_parser(action, allow_abbrev=False)
         p.add_argument("name", help="Dedicated memory pairing name")
-        if action in ("track", "rebase", "read", "reviewed", "untrack", "serve"):
+        if action in ("track", "rebase", "read", "reviewed", "untrack", "serve", "wake", "receive"):
             p.add_argument("task")
+        if action == "receive":
+            p.add_argument("--expect", required=True, help="Exact reported team revision")
+            p.add_argument("--git-remote", required=True, metavar="REMOTE")
+            p.add_argument(
+                "--files",
+                nargs="+",
+                required=True,
+                metavar="FILE",
+                help="All registered inputs in the review, including tests",
+            )
+            p.set_defaults(init=False)
+        if action == "wake":
+            p.add_argument(
+                "--agent",
+                required=True,
+                metavar="ARGV",
+                help="Local JSON argument array. Receives the assignment on stdin",
+            )
+            p.add_argument(
+                "--check",
+                required=True,
+                metavar="ARGV",
+                help="Locally approved test argv as a JSON array",
+            )
+            p.add_argument(
+                "--edit",
+                action="append",
+                required=True,
+                metavar="FILE",
+                help="Registered editable file (repeatable)",
+            )
+            p.add_argument(
+                "--git-remote",
+                metavar="REMOTE",
+                help="Push a verified review branch to this local Git remote",
+            )
+            p.add_argument(
+                "--watch",
+                type=int,
+                default=0,
+                metavar="SECONDS",
+                help="Poll until the first actionable change, at most one assignment",
+            )
+            p.add_argument(
+                "--timeout",
+                type=int,
+                default=300,
+                metavar="SECONDS",
+                help="Time limit for each agent or check run",
+            )
+            p.add_argument(
+                "--attempts",
+                type=int,
+                choices=(1, 2),
+                default=1,
+                help="Allow a bounded repair after a failed check",
+            )
+            p.set_defaults(init=False)
         if action == "serve":
             p.add_argument(
                 "--allow-adapt",
