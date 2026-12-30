@@ -25,6 +25,11 @@ With pytest and Ruff already available, you can skip installation and use `pytho
 4. Update both languages of the guide and [changelog](CHANGELOG.md). Use `.md` for English and `.zh-CN.md` for Simplified Chinese. Link to the same language except at the language switch. Register new files in `scripts/package_relay.py` and installed files in `install.py`. Keep existing installations verifiable.
 5. Include test commands, results and limitations in your pull request. Use only material you have the right to contribute under the [MIT license](LICENSE).
 
+## Before making a private repository public
+
+- Scan the full history of every branch and tag, plus the contents of each release package, for secrets and personal data. Redact matches in reports and logs. Check that authors and committers agree to publish the email addresses recorded in past commits.
+- Review who can approve changes and which CI checks must pass before merge. Check the permissions and secrets available to workflows that run on outside contributions.
+
 ## Inspect the distributions
 
 ```sh

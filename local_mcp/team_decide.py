@@ -1,11 +1,12 @@
 """One local business decision for two pinned downstream changes."""
 
 import json
+import re
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from local_mcp import memory, server, team_agree, team_cases, team_wake
+from local_mcp import memory, server, team_agree, team_cases, team_git, team_wake
 from local_mcp.remote import _request
 from local_mcp.store import Problem, content_id
 
@@ -54,7 +55,8 @@ def _config(path):
 
 
 def _call(command, data, *, advice=False, applying=False):
-    text = (GUIDE if advice else "") + json.dumps(data, ensure_ascii=False) + "\n"
+    guide = team_cases.DRAFT if data.get("stage") == "cases" else GUIDE
+    text = (guide if advice else "") + json.dumps(data, ensure_ascii=False) + "\n"
     try:
         raw = _request(
             command, text.encode(), 1500 if applying else 150, limit=4096 if advice else 16384
@@ -70,12 +72,12 @@ def _call(command, data, *, advice=False, applying=False):
     return {"action": "inspect", "reason": "invalid_reply"}
 
 
-def _advice(task, peer, cfg):
+def _advice(task, peer, cfg, *, draft=False):
     spec = cfg["services"][task]
     vote = _call(
         spec["consult"],
         {
-            "stage": "decision",
+            "stage": "cases" if draft else "decision",
             "task": task,
             "peer": peer,
             "concern": spec["concern"],
@@ -84,6 +86,8 @@ def _advice(task, peer, cfg):
         },
         advice=True,
     )
+    if draft:
+        return vote
     if (
         vote.keys() == {"choice", "assumption"}
         and vote["choice"] in ("A", "B", "inspect")
@@ -112,7 +116,7 @@ def card(result):
         lines.append(f"  {task} → {vote['choice']}  {vote['assumption']}")
     lines += ["", "If approved · edit and test in parallel"]
     for task, scope in result["services"].items():
-        files = json.dumps(scope["edit"], ensure_ascii=False)
+        files = team_cases.display(scope["edit"])
         remote = json.dumps(scope["remote"]) if scope["remote"] else "local only"
         lines.append(f"  {task} @ {scope['revision'][:12]}  {files} → {remote}")
         inputs = ", ".join(f"{k} @ {v[:12]}" for k, v in scope["inputs"].items())
@@ -126,6 +130,41 @@ def card(result):
     return "\n".join(lines)
 
 
+def _git_id(value):
+    return isinstance(value, str) and bool(re.fullmatch(r"[a-f0-9]{40}|[a-f0-9]{64}", value))
+
+
+def _delivered(scope, result, selected):
+    """Require a completion receipt consistent with the approved delivery target."""
+    revision = result.get("revision")
+    if (
+        result.get("task") != scope["task"]
+        or result.get("action") != "adapt"
+        or result.get("phase") != "reported_done"
+        or result.get("launched") is not True
+        or result.get("check") != "passed"
+        or result.get("sync") != "current"
+        or not isinstance(revision, str)
+        or not memory.HASH.fullmatch(revision)
+        or (selected and result.get("acceptance") != content_id(selected))
+    ):
+        return False
+    if scope["remote"] is None:
+        return "git" not in result
+    receipt = result.get("git")
+    if not isinstance(receipt, dict):
+        return False
+    base, commit = receipt.get("base"), receipt.get("commit")
+    return (
+        receipt.get("branch") == team_git.branch(revision)
+        and isinstance(base, str)
+        and base == scope.get("base")
+        and _git_id(commit)
+        and len(commit) == len(base)
+        and commit != base
+    )
+
+
 def run(opts):
     if (opts.confirm is None) != (opts.choose is None):
         raise Problem("team_choice_and_confirmation_required")
@@ -135,6 +174,13 @@ def run(opts):
     def both(call):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return dict(zip(services, pool.map(call, services)))
+
+    if opts.draft_cases:
+        if opts.confirm is not None or "cases" in cfg:
+            raise Problem("invalid_case_draft")
+        return team_cases.combine(
+            both(lambda t: _advice(t, next(k for k in services if k != t), cfg, draft=True))
+        )
 
     manifest = {"cases": cfg["cases"]} if "cases" in cfg else {}
     preview = {"cases_digest": content_id(cfg["cases"])} if manifest else {}
@@ -156,6 +202,7 @@ def run(opts):
             or not isinstance(row.get("edit"), list)
             or not row["edit"]
             or "remote" not in row
+            or (row["remote"] is not None and not _git_id(row.get("base")))
             or row.get("attempts") not in (1, 2)
             or not all(
                 server.valid(name, server.KEY["task"])
@@ -209,14 +256,7 @@ def run(opts):
         )
 
     results = both(apply)
-    delivered = all(
-        r.get("task") == t
-        and r.get("launched") is True
-        and r.get("check") == "passed"
-        and r.get("sync") == "current"
-        and (not selected or r.get("acceptance") == content_id(selected))
-        for t, r in results.items()
-    )
+    delivered = all(_delivered(scopes[t], r, selected) for t, r in results.items())
     return {
         "action": "delivered" if delivered else "inspect",
         "choice": opts.choose,

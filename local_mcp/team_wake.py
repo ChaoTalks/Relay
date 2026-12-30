@@ -123,6 +123,11 @@ def _prompt(opts, view, plan, retry, site=None):
             data["acceptance"] = opts.probe.selected
             if opts.probe.failed:
                 data["failed_cases"] = opts.probe.failed
+            elif retry:
+                instructions += (
+                    "The project's own tests failed before the shared cases ran. "
+                    "Check for lost baseline behavior as well as the examples. "
+                )
     if "integration_failure" in plan:
         if plan["integration_failure"].get("method") == "agreement":
             instructions += (
@@ -233,8 +238,10 @@ def _work(board, assignment, opts, plan, agent, check, channel):
         )
         if snapshot(board.root, files) != after or proof["status"] == "stale":
             raise Problem("team_inputs_changed")
-        if opts.probe and opts.probe.failed:
-            timing["failed_cases"] = opts.probe.failed
+        if opts.probe and proof["status"] == "failed":
+            timing["failed_stage"] = "shared_cases" if opts.probe.failed else "local_check"
+            if opts.probe.failed:
+                timing["failed_cases"] = opts.probe.failed
         attempts.append(timing | {"check_ms": _elapsed(started), "status": proof["status"]})
         if proof["status"] == "passed":
             return after, proof, attempts

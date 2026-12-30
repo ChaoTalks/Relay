@@ -71,7 +71,7 @@ def test_install_check_and_uninstall_from_other_directory(project, options, inst
         else:
             assert not (project / path.parent).exists()
     installer(project, "doctor")
-    task = {"task": "local", "goal": "核对", "context": "项目内", "next_step": "复核"}
+    task = {"task": "local", "goal": "Check", "context": "In project", "next_step": "Review"}
     run(launcher, "create", stdin=json.dumps(task))
     assert run(launcher, "read", "local")["context"] == task["context"]
     run(launcher, "connect", "--agent", "claude", "--task", "local", "--smoke")
@@ -86,7 +86,7 @@ def test_install_check_and_uninstall_from_other_directory(project, options, inst
 
 def test_reinstall_and_remove_preserve_existing_tasks_and_other_skills(project):
     cli = [sys.executable, "-IB", ROOT / "local_mcp/pair.py", "--project", project]
-    old = {"task": "kept", "goal": "existing", "context": "私人记录", "next_step": "检查"}
+    old = {"task": "kept", "goal": "existing", "context": "Private note", "next_step": "Check"}
     run(*cli, "create", stdin=json.dumps(old))
     before = run(*cli, "read", "kept")
     others = [

@@ -1,0 +1,182 @@
+{
+  "date": "2026-12-30",
+  "baseline": "89a8a34f2847b8bd3b683b7a6a49ebbea80e7477",
+  "build": "Working changes on top of the baseline added draft support. Later cleanup included equivalent worker prefix handling, a clearer failure stage and integration import checks.",
+  "workload": "One real --mark-review change in two isolated Git repositories. The host supplied the options, concerns, task, policy version, probes and tests.",
+  "models": {
+    "mailbox": "Codex CLI gpt-6.2-sol on Mac",
+    "worker": "Qwen4-35B-A3B-FP8 via local vLLM on Spark"
+  },
+  "drafts": {
+    "attempts": [
+      "invalid mailbox draft",
+      "structurally valid, a worker input named for a BOM lacked that character",
+      "revised prompt, reviewed by host before approval"
+    ],
+    "duration_ms_final_only": {
+      "mailbox": 8116,
+      "worker": 6576
+    },
+    "options": {
+      "A": "Strip one initial BOM before collapsing exact leading [AI review] labels with a space. Reject empty and label-only bodies ignoring invisible marks. Preserve internal characters, original limits, safety and defaults.",
+      "B": "Reject any initial BOM. Collapse exact leading [AI review] labels with a space. Reject empty and label-only bodies ignoring invisible marks. Preserve internal characters, original limits, safety and defaults."
+    },
+    "sources": [
+      "mailbox",
+      "worker"
+    ],
+    "cases": [
+      {
+        "id": "s1-ordinary-reply",
+        "input": "Thanks for the update.",
+        "A": "[AI review] Thanks for the update.",
+        "B": "[AI review] Thanks for the update."
+      },
+      {
+        "id": "s1-indentation",
+        "input": "  Looks good.",
+        "A": "[AI review]   Looks good.",
+        "B": "[AI review]   Looks good."
+      },
+      {
+        "id": "s1-copied-labels",
+        "input": "[AI review] [AI review] Please check.",
+        "A": "[AI review] Please check.",
+        "B": "[AI review] Please check."
+      },
+      {
+        "id": "s1-bom-before-label",
+        "input": "\ufeff[AI review] Ready.",
+        "A": "[AI review] Ready.",
+        "B": false
+      },
+      {
+        "id": "s1-blank-marked-body",
+        "input": "[AI review] \t\u200b\u200c\u200d\u2060\ufeff",
+        "A": false,
+        "B": false
+      },
+      {
+        "id": "s2-plain-text",
+        "input": "Hello world",
+        "A": "[AI review] Hello world",
+        "B": "[AI review] Hello world"
+      },
+      {
+        "id": "s2-leading-bom",
+        "input": "\ufeffNote",
+        "A": "[AI review] Note",
+        "B": false
+      },
+      {
+        "id": "s2-zwsp-only",
+        "input": "\u200b",
+        "A": false,
+        "B": false
+      },
+      {
+        "id": "s2-emoji-joiner",
+        "input": "A\u200dB",
+        "A": "[AI review] A\u200dB",
+        "B": "[AI review] A\u200dB"
+      },
+      {
+        "id": "s2-double-label",
+        "input": "[AI review] [AI review] real",
+        "A": "[AI review] real",
+        "B": "[AI review] real"
+      }
+    ],
+    "advice": {
+      "mailbox": "A",
+      "worker": "B"
+    }
+  },
+  "operator": {
+    "business_choice": "A",
+    "extra_authorization": "Codex repair of failed Spark blank-body validation only"
+  },
+  "before": {
+    "measure": "Mac replay of both original implementations",
+    "failed_cases": {
+      "mac": [
+        "s1-bom-before-label",
+        "s1-blank-marked-body",
+        "s2-leading-bom",
+        "s2-zwsp-only"
+      ],
+      "worker": [
+        "s1-bom-before-label",
+        "s1-blank-marked-body",
+        "s2-leading-bom",
+        "s2-zwsp-only"
+      ]
+    }
+  },
+  "parallel": {
+    "wall_seconds_rounded": 25,
+    "attempt_start_difference_ms_absolute": 335,
+    "clock_caveat": "Start times from different hosts, no clock synchronization study.",
+    "coordinator_result": "inspect",
+    "mailbox": [
+      {
+        "agent_ms": 20166,
+        "check_ms": 640,
+        "status": "passed"
+      }
+    ],
+    "worker": [
+      {
+        "agent_ms": 17539,
+        "check_ms": 203,
+        "status": "failed"
+      },
+      {
+        "agent_ms": 2981,
+        "changed_on_retry": true,
+        "check_ms": 189,
+        "status": "failed"
+      }
+    ],
+    "worker_reason": "team_check_failed",
+    "worker_replay": {
+      "unit_passed": 11,
+      "unit_total": 12,
+      "shared_failed": [
+        "s1-blank-marked-body"
+      ],
+      "shared_total": 10,
+      "branch_published": false
+    }
+  },
+  "after_repair": {
+    "worker": "Codex on the approved resumed assignment, operator-assisted. Same upstream revision, worker unit check and shared probe.",
+    "branch_delivery": "Both to isolated review remotes",
+    "worker_unit_passed": 12,
+    "mailbox_unit_passed": 15,
+    "shared_passed_each": 10,
+    "acceptance_digest": "3d059974372a7db01c90d18c73373c5c545c5ba8c9bcc3dc5d9ea821e6bea5b1"
+  },
+  "integration": {
+    "private_review_commits": {
+      "mailbox": "b2cab1aea22deed1d96e5172dde97c14d5fe4f54",
+      "worker": "7c912449abab8a7f5c2571fdb38f6a8b9f1ab5c1"
+    },
+    "first": {
+      "result": "inspect",
+      "replay_failed": 28,
+      "replay_passed": 45,
+      "reason": "Tests imported the mailbox copy of the old worker."
+    },
+    "recheck": {
+      "result": "passed",
+      "same_service_commits": true,
+      "test_ms": 2443,
+      "integration_ms": 5282,
+      "replay_passed": 73,
+      "replay_failed": 0,
+      "excluded": "One upstream-only test. Integration used the existing 37 service tests plus 36 held-out checks."
+    }
+  },
+  "limits": "One development run. Timing excludes setup, failed drafts, loading, human wait, assisted recovery and packaging unless separately stated. No general cost or reliability estimate."
+}

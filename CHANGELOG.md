@@ -4,6 +4,8 @@
 
 ## 0.7.0 (Unreleased)
 
+- Ask both read-only advisors to draft shared checks with `team decide --draft-cases`. Identify failures in local tests separately from shared checks. Verify Git delivery receipts against the approved destination and base.
+- With `--mark-review`, remove one leading BOM and reject reviews containing only whitespace or the documented invisible characters. Keep internal text intact.
 - Add optional `[[cases]]` to a two-service decision. With `--probe` on both hosts, Relay checks the selected examples before branch delivery. A mismatch can guide one local retry when approved.
 - [Choose one rule for two services](local_mcp/README.md#one-decision-for-two-services) with `team decide`. See each agent’s recommendation before approving a parallel run. Agreement alone cannot start an edit.
 - **Upgrade both hosts and restart old listeners.** `team wake` now stops for confirmation before an edit or correction, including under `--listen`. Confirm the exact preview with `--confirm DIGEST`.

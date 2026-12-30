@@ -380,6 +380,23 @@ The operator chose **A** on the first preview. Collapse consecutive copies of th
 
 One business decision, one maintainer intervention. Timings from the approval command include sync, review delivery and testing. The final elapsed time also includes diagnosis, operator work and replay. Model startup, the decision wait and final packaging are excluded. These are observations from one task with private test remotes. [Configure a decision](../local_mcp/README.md#one-decision-for-two-services) · [View the record](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-decision.json).
 
+### What did the agents miss?
+
+We tried [shared acceptance](../local_mcp/README.md#one-decision-for-two-services) on a real `--mark-review` change. A pasted review can start with a byte order mark (BOM), and a reply that looks empty can contain invisible characters. The host set the alternatives, supplied local adapters and used two separate Git repositories based on Relay `89a8a34`. Codex on Mac and Qwen4 on Spark proposed examples independently.
+
+**Before approval.** The first draft request stopped with an invalid mailbox response. The next set looked valid, but a worker example named for a BOM was missing the character. We clarified how to represent invisible inputs. Both agents then returned five cases each. Four of the ten failed against each old implementation. Codex preferred removing one leading BOM. Qwen4 preferred rejecting the reply to avoid changing generated text. The operator chose removal and allowed one retry per service.
+
+| Step | Result |
+| --- | --- |
+| Mac mailbox | First attempt passed 15 local tests and 10 shared cases. |
+| Spark worker | The initial attempt and retry failed local tests. No branch was sent. A diagnostic replay of the retry passed 11 of 12 local tests and 9 of 10 shared cases. |
+| Additional authorization | The operator approved a narrow Codex repair on Spark. All 12 local tests and 10 shared cases passed. Both sides reported the same acceptance digest. |
+| Integration | The initial suite imported an old worker bundled with the mailbox. A replay failed 28 of 73 checks. After correcting the import and asserting both module origins, all 73 passed against the same two service commits. |
+
+**Why the retry fell short.** The worker used `strip(chars)` with an explicit list of invisible characters. That left ordinary spaces and tabs behind. Codex fixed the emptiness check on a temporary string and kept the original body for delivery. The host resumed the released assignment and reran the approved checks. The integration runner also needed a restart after the test repository changed. The first report remains `inspect`.
+
+One business decision and one additional repair authorization. The host also reviewed draft semantics, prepared the checks and diagnosed the test environment. This single trial does not establish a success rate. [Timings, inputs and outcomes](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-cases.json).
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.

@@ -15,7 +15,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 SERVICES = ROOT / "services"
 if SERVICES.is_dir():
-    sys.path[:0] = [str(SERVICES / name) for name in ("mailbox", "worker")]
+    # A mailbox checkout may also carry a stale copy of the worker example.
+    sys.path[:0] = [str(SERVICES / name) for name in ("worker", "mailbox")]
 elif str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
@@ -24,6 +25,11 @@ ANSWER = "检查缓存\nKeep indentation"
 INVALID_MARKED = [
     "",
     "   ",
+    "\u200b",
+    LABEL + "\t\u200b\u200c\u200d\u2060\ufeff",
+    "\ufeff" + LABEL * 2 + "\n\u200c ",
+    "\ufeff" + LABEL.rstrip(),
+    pytest.param("\ufeff" + (LABEL * 2).ljust(1800, "x"), id="oversize-before-bom"),
     LABEL.rstrip(),
     LABEL * 2 + " \t\n",
     LABEL * 2 + LABEL.rstrip(),
@@ -41,6 +47,7 @@ PRESERVED_BODIES = [
 def deliver(directory, text, *, mark=True):
     from local_mcp import folder
 
+    directory.mkdir(exist_ok=True)
     packet = {"id": "a" * 32, "version": 1, "brief": "Review"}
     (directory / folder.MARKER).write_bytes(folder.STAMP)
     (directory / f"{packet['id']}.brief.json").write_bytes(folder._encode(packet))
@@ -114,9 +121,29 @@ def test_no_duplicate_label(tmp_path):
 
 
 def test_marked_chain(tmp_path):
+    from examples import qwen_worker
+    from local_mcp import folder
+
+    if SERVICES.is_dir():
+        assert Path(folder.__file__).resolve() == SERVICES / "mailbox/local_mcp/folder.py"
+        assert Path(qwen_worker.__file__).resolve() == SERVICES / "worker/examples/qwen_worker.py"
+
+    assert deliver(tmp_path, qwen_worker.mark_review(ANSWER)) == LABEL + ANSWER
+
+
+@pytest.mark.parametrize("prefix", ["\ufeff", "\ufeff" + LABEL * 2])
+@pytest.mark.parametrize(
+    "body", ["  Ready", "A\ufeffB\u200b", "👩\u200d💻", "ok\n" + LABEL + "quoted"]
+)
+def test_copy_from_editor_preserves_body(tmp_path, prefix, body):
     from examples.qwen_worker import mark_review
 
-    assert deliver(tmp_path, mark_review(ANSWER)) == LABEL + ANSWER
+    raw = prefix + body
+    assert deliver(tmp_path / "default", raw, mark=False) == raw
+    expected = LABEL + body
+    assert mark_review(raw) == expected
+    assert deliver(tmp_path / "direct", raw) == expected
+    assert deliver(tmp_path / "chain", mark_review(raw)) == expected
 
 
 @pytest.mark.parametrize("original", [ANSWER, LABEL * 2 + ANSWER])

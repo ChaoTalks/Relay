@@ -24,6 +24,7 @@ MAX_BRIEF = 65536
 MAX_REPLY = 16384
 MAX_FILES = 2048
 _NO_EXPECTED_BRIEF = object()
+_REVIEW_INVISIBLE = str.maketrans("", "", "\u200b\u200c\u200d\u2060\ufeff")
 
 
 def add_parser(cmd):
@@ -341,11 +342,13 @@ def run(root, opts):
         answer = text.removesuffix("\n")
         if mark_review:
             _validate_answer(answer)
+            answer = answer.removeprefix("\ufeff")
             label = "[AI review]"
             prefix = label + " "
             while answer.startswith(prefix):
                 answer = answer[len(prefix) :]
-            if not answer.strip() or answer.rstrip() == label:
+            visible_body = answer.translate(_REVIEW_INVISIBLE).strip()
+            if not visible_body or visible_body == label:
                 raise Problem("folder_invalid_answer")
             answer = prefix + answer
         return send_reply(opts.folder, opts.reply, answer)

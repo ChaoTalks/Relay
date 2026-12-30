@@ -504,6 +504,16 @@ wake = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "
 
 **Check the rule, too.** Give each service local tests for constraints shared by both options. Before launch, make the independent integration test assert the selected result. In [the review-label trial](../docs/dispatch.md#what-happened-after-one-decision), testing agreement alone would have accepted two rejections even though the operator chose delivery.
 
+**Have both agents draft examples.** Start with the config above, before adding any `[[cases]]`. Give the two read-only advisors the exact input format, the meaning of a rejection and the boundaries that matter to each service.
+
+```sh
+.agent-space/relay/relay team decide orders --config "$HOME/decision.toml" --draft-cases --text
+```
+
+This calls both `consult` commands in parallel. It never calls `wake`, writes the config or grants approval. Advisors must support the `cases` stage. The [vLLM example](../examples/local_edit.py) supports it with `--consult`. Each proposes two to five examples. Matching input and results count once. Conflicting answers for an input, invalid proposals or a set that cannot distinguish A from B return `inspect`. Review the problem before continuing.
+
+A successful `--text` run prints only TOML case blocks. Omit `--text` for JSON with `action: drafted`, `sources` and `cases`. Have your assistant check the actual characters and expected outputs before adding the blocks to a trusted copy of the config. Keep launcher commands separate. In [one real run](../docs/dispatch.md#what-did-the-agents-miss), a proposed input named for a BOM had no BOM. Use the regular preview below to review the exact table and choose once.
+
 **Optional shared acceptance cases.** Before choosing, draft examples yourself or ask an agent to propose them. Append them to `decision.toml` and review both expected results in the preview. Here each line represents one page. Order 42 changes from pending to paid. An order with no ID must be rejected under either rule.
 
 ```toml
@@ -544,7 +554,7 @@ inputs = json.load(sys.stdin)
 json.dump({key: observe(text) for key, text in inputs.items()}, sys.stdout)
 ```
 
-Include at least one example with different results for A and B. A table of common rules alone cannot tell the outcomes apart. Both stages share the local check timeout. A matching `acceptance` digest on each successful delivery identifies the selected examples. On a mismatch, inspect `attempts[].failed_cases`. A retry’s `changed_on_retry` records whether the tracked files actually changed.
+Include at least one example with different results for A and B. A table of common rules alone cannot tell the outcomes apart. Both stages share the local check timeout. A matching `acceptance` digest on each successful delivery identifies the selected examples. Check `attempts[].failed_stage`. With `local_check`, project tests stopped the run before shared checks. With `shared_cases`, inspect `failed_cases` for the mismatched IDs. A retry’s `changed_on_retry` records whether the tracked files actually changed.
 
 Catch only the service’s explicit rejection. A crashed adapter or malformed response stops delivery. Relay compares actual results exactly against the selected column. With `--attempts 2`, a mismatch allows one local correction using the approved cases and failing IDs. Raw adapter output stays out of the prompt. A second failure blocks that branch. Integration failures still require separate review. To keep the original workflow, omit both `[[cases]]` and `--probe`.
 

@@ -113,7 +113,7 @@ def test_task_pairing_and_replay_do_not_expose_prior_answer(host):
     assert exchange.status(host, "other")["status"] == "open"
     review = invoke(host, "work_read", {"task": record["task"]})
     assert review["to"] == "codex" and review["state"] == "open"
-    assert review["context"].endswith(text) and "未经认证" in review["context"]
+    assert review["context"] == "Unauthenticated external reply\n\n" + text
     assert review["actor"] == "relay-import" and not review["files"] and not review["dependencies"]
     cmd = imported_review(host.root, record["task"])
     assert text not in str(cmd)

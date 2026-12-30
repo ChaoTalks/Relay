@@ -187,6 +187,15 @@ def test_invalid_edit_schema(bad):
         ("propose", {"assumption": "Stable", "owner": "peer", "plan": "Keep original input"}),
         ("review", {"assumption": "Unclear", "accept": False}),
         ("decision", {"assumption": "Preserve text", "choice": "B"}),
+        (
+            "cases",
+            {
+                "cases": [
+                    {"id": "keep", "input": "line", "A": "line", "B": "line"},
+                    {"id": "blank", "input": " ", "A": "", "B": False},
+                ]
+            },
+        ),
     ],
 )
 def test_consult_is_one_read_only_call(project, stage, result, transport, monkeypatch, capsys):

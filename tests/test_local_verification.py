@@ -1,6 +1,8 @@
 """CLI-only verification, including overlapping checks by separate local processes."""
 
 import json
+import os
+import signal
 import subprocess
 import sys
 from contextlib import closing
@@ -13,7 +15,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from local_mcp.store import Board, Problem
-from local_mcp.verification import receipt, run_check, run_pytest
+from local_mcp.verification import bounded_process, receipt, run_check, run_pytest
 
 CASE = {
     "task": "case",
@@ -36,6 +38,26 @@ def board(tmp_path):
 
 def current(board):
     return board.call("work_read", {"task": "case"})["input_digest"]
+
+
+@pytest.mark.parametrize("diagnostic", [False, True])
+def test_completed_launcher_still_cleans_up_its_own_group(tmp_path, monkeypatch, diagnostic):
+    cleanup, messages = [], []
+    monkeypatch.setattr(os, "killpg", lambda pid, sig: cleanup.append((pid, sig)))
+    script = """
+import os, sys
+from pathlib import Path
+assert os.getpgrp() == os.getpid()
+Path("group").write_text(str(os.getpgrp()))
+print("result")
+sys.exit(int(sys.argv[1]))
+"""
+    expected = int(diagnostic)
+    cmd = [sys.executable, "-IB", "-c", script, str(expected)]
+    code = bounded_process(tmp_path, cmd, 5, diagnostic=messages.append if diagnostic else None)
+    assert code == expected
+    assert messages == (["result\n"] if diagnostic else [])
+    assert cleanup == [(int((tmp_path / "group").read_text()), signal.SIGKILL)]
 
 
 def test_receipt_read_only_and_bound_to_task_and_files(board, capfd):

@@ -188,11 +188,11 @@ def bounded_process(root, argv, timeout, *, prompt=None, diagnostic=None):
                     diagnostic(output)
                 return code
             proc.communicate(input=prompt, timeout=timeout)
-        except BaseException:
+            return proc.returncode
+        finally:
+            # A successful launcher can also leave helpers running past verification.
             with suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)
-            raise
-        return proc.returncode
 
 
 def run_check(board, task, argv, *, timeout=None, diagnostic=None, probe=None):

@@ -20,7 +20,7 @@ from local_mcp import pair
 from local_mcp.server import invoke, serve_tools
 from local_mcp.store import Board, Problem
 
-NOTE = {"context": "进度", "next_step": "复核"}
+NOTE = {"context": "Progress", "next_step": "Review"}
 NEW = {**NOTE, "task": "case", "goal": "test", "files": ["api.txt"]}
 
 

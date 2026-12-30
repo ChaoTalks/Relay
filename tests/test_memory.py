@@ -14,10 +14,10 @@ from local_mcp.store import Board, Problem
 PROGRAM = Path(__file__).resolve().parents[1] / "local_mcp/pair.py"
 BRIEF = {
     "goal": "复核发布说明",
-    "context": "已在两台机器上重复验证",
-    "constraints": "只报告测量过的结果",
-    "evidence": "两次运行都通过",
-    "next_step": "核对计时范围",
+    "context": "Repeated on two machines",
+    "constraints": "Report measurements only",
+    "evidence": "Both runs passed",
+    "next_step": "Check timing boundaries",
 }
 
 
@@ -97,11 +97,11 @@ def test_round_trip_replay_freshness_and_local_forget(pair):
         invoke(
             board,
             "work_update",
-            {"task": "review", "version": 2, "context": "计时范围已核对", "next_step": "确认发布"},
+            {"task": "review", "version": 2, "context": "Timing checked", "next_step": "Approve"},
         )
     cli(peer, "memory", "save", "release", "--task", "review", "--expect", rev)
     updated = cli(peer, "memory", "export", "release")
-    assert updated["parents"] == [rev] and updated["brief"]["context"] == "计时范围已核对"
+    assert updated["parents"] == [rev] and updated["brief"]["context"] == "Timing checked"
     assert BRIEF["context"] not in str(updated)
     cli(home, "memory", "import", "release", packet=updated, fail=True)
     cli(home, "memory", "import", "release", "--expect", rev, packet=updated)

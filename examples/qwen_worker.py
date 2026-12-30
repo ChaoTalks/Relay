@@ -36,6 +36,9 @@ _QWEN4_REMINDER = (
 )
 
 
+_REVIEW_INVISIBLE = str.maketrans("", "", "\u200b\u200c\u200d\u2060\ufeff")
+
+
 def mark_review(answer):
     """Prepend [AI review] to plain text when the operator opts in."""
     if not answer or not answer.strip():
@@ -44,10 +47,11 @@ def mark_review(answer):
         raise ValueError("Original answer exceeds 1800 characters")
     label = "[AI review]"
     prefix = label + " "
-    body = answer
+    body = answer.removeprefix("\ufeff")
     while body.startswith(prefix):
         body = body[len(prefix) :]
-    if not body.strip() or body.rstrip() == label:
+    visible_body = body.translate(_REVIEW_INVISIBLE).strip()
+    if not visible_body or visible_body == label:
         raise ValueError("Cannot mark label-only text")
     prefixed = prefix + body
     if len(prefixed) > 1800:

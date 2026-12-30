@@ -259,9 +259,9 @@ def test_handoff(root, name, fingerprint):
                 "work_create",
                 {
                     "task": task,
-                    "goal": "算出总条数，只回复一个整数。",
-                    "context": "第一组有 9 条，第二组有 8 条，共几条？",
-                    "next_step": "只回数字，不要解释或添加标点。",
+                    "goal": "Count all items and reply with a single integer.",
+                    "context": "One group has 9 items and another has 8. How many in total?",
+                    "next_step": "Reply with digits only, without explanation or punctuation.",
                 },
                 int(b.clock()),
             )

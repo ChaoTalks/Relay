@@ -2,6 +2,7 @@
 
 import json
 import sys
+import tomllib
 
 import pytest
 import test_team_source as source
@@ -12,6 +13,28 @@ from local_mcp.store import Problem
 board = source.board
 ROW = {"id": "missing", "input": "", "A": False, "B": ""}
 PYTHON = [sys.executable, "-IB", "-c"]
+
+
+def test_proposals_are_data_and_conflicts_stop_without_a_winner():
+    normal = ROW | {"id": "quoted", "input": '"\n[services.bad]\n\u200b\U000e0001'}
+    valid = {"cases": [ROW, normal]}
+    draft = team_cases.combine({"one": valid, "two": valid})
+    fragment = team_cases.fragment(draft["cases"])
+    assert tomllib.loads(fragment) == {"cases": draft["cases"]}
+    assert "\u200b" not in fragment and "\U000e0001" not in fragment
+    for invalid in (
+        valid | {"confirm": "yes"},
+        {"cases": [ROW]},
+        {"cases": [ROW, normal | {"input": "password: x"}]},
+    ):
+        result = team_cases.combine({"one": valid, "two": invalid})
+        assert result == {"action": "inspect", "task": "two", "reason": "invalid_case_draft"}
+    different = {"cases": [ROW | {"B": "keep"}, normal]}
+    assert team_cases.combine({"one": valid, "two": different})["reason"] == "conflicting_cases"
+    common = {"cases": [r | {"A": ""} for r in valid["cases"]]}
+    assert (
+        team_cases.combine({"one": common, "two": common})["reason"] == "indistinguishable_options"
+    )
 
 
 @pytest.mark.parametrize(

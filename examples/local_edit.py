@@ -172,7 +172,22 @@ def consult_schema(task):
     if not all(isinstance(name, str) and name.strip() for name in owners) or len(set(owners)) != 3:
         raise Refused("invalid_input")
     fields = {"assumption": {"type": "string"}}
-    if data["stage"] == "decision":
+    if data["stage"] == "cases":
+        sample = {"type": "string", "maxLength": 96}
+        expected = {"anyOf": [sample, {"const": False}]}
+        item = {
+            "type": "object",
+            "properties": {
+                "id": {"type": "string", "pattern": "^[a-z][a-z-]{0,23}$"},
+                "input": sample,
+                "A": expected,
+                "B": expected,
+            },
+            "required": ["id", "input", "A", "B"],
+            "additionalProperties": False,
+        }
+        fields = {"cases": {"type": "array", "items": item, "minItems": 2, "maxItems": 5}}
+    elif data["stage"] == "decision":
         fields["choice"] = {"type": "string", "enum": ["A", "B", "inspect"]}
     elif data["stage"] == "propose":
         fields["owner"] = {"type": "string", "enum": owners}
@@ -254,7 +269,11 @@ def edit(opts, task):
             raise Refused("invalid_opinion")
         for name, field in fields.items():
             value = result[name]
-            if field["type"] == "boolean":
+            if field["type"] == "array":
+                # Relay validates each row and checks for conflicting outputs.
+                if not isinstance(value, list) or not 2 <= len(value) <= 5:
+                    raise Refused("invalid_opinion")
+            elif field["type"] == "boolean":
                 if type(value) is not bool:
                     raise Refused("invalid_opinion")
             elif (

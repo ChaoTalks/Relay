@@ -3,6 +3,7 @@
 import json
 import shutil
 import sys
+import tomllib
 
 import pytest
 import test_team as paired
@@ -10,7 +11,7 @@ from test_team_cross_repo import commit
 from test_team_git import git
 from test_team_wake import CHECK, EDIT
 
-from local_mcp import pair, team_decide
+from local_mcp import pair, team_cases, team_decide
 from local_mcp.store import Problem
 
 cli, sites, linked_orders = paired.cli, paired.sites, paired.linked_orders
@@ -150,6 +151,42 @@ wake = {json.dumps(wake)}
     return run, write, [web / "web.txt", export / "export.txt"]
 
 
+def test_draft_calls_only_advisors_and_never_authorizes_an_edit(rollout, monkeypatch):
+    run, write, files = rollout
+    before = [p.read_bytes() for p in files]
+    calls = []
+
+    def advise(command, data, *args, **kwargs):
+        request = json.loads(data.splitlines()[-1])
+        assert request["stage"] == "cases"
+        calls.append(request["task"])
+        shared = {"id": "common", "input": "normal", "A": "ok", "B": "ok"}
+        unique = {"id": "edge", "input": request["task"] + "\ufeff", "A": "yes", "B": False}
+        return json.dumps({"cases": [shared, unique]}).encode()
+
+    monkeypatch.setattr(team_decide, "_request", advise)
+    result = run("--draft-cases")
+    assert sorted(calls) == ["export", "web"] and result["action"] == "drafted"
+    assert "expect" not in result and len(result["cases"]) == 3
+    assert result["sources"] == ["web", "export"]
+    assert tomllib.loads(team_cases.fragment(result["cases"])) == {"cases": result["cases"]}
+    run("--draft-cases", "--choose", "A", "--confirm", "a" * 64, error="invalid_case_draft")
+    write(cases=True)
+    run("--draft-cases", error="invalid_case_draft")
+    assert len(calls) == 2 and [p.read_bytes() for p in files] == before
+
+
+def test_project_failure_stops_before_probe(rollout, monkeypatch):
+    run, write, _ = rollout
+    monkeypatch.setattr(sys.modules[__name__], "CHECK", "raise SystemExit(1)")
+    write(cases=True)
+    result = run("--choose", "A", "--confirm", run()["expect"])
+    assert result["action"] == "inspect"
+    for side in result["services"].values():
+        assert [a["failed_stage"] for a in side["attempts"]] == ["local_check"] * 2
+        assert all("failed_cases" not in a for a in side["attempts"])
+
+
 @pytest.mark.parametrize("choice", ["A", "B"])
 def test_shared_cases_verify_the_selected_rule_and_focus_the_retry(rollout, choice):
     run, write, files = rollout
@@ -166,10 +203,41 @@ def test_shared_cases_verify_the_selected_rule_and_focus_the_retry(rollout, choi
     if choice == "B":
         assert [a["status"] for a in export["attempts"]] == ["failed", "passed"]
         assert export["attempts"][0]["failed_cases"] == ["extra"]
+        assert export["attempts"][0]["failed_stage"] == "shared_cases"
         assert export["attempts"][1]["changed_on_retry"] is True
     else:
         assert len(export["attempts"]) == 1
     assert all(json.loads(f.read_text())["response"]["extra"] == (choice == "A") for f in files)
+
+
+@pytest.mark.parametrize("size", [40, 64])
+def test_delivery_requires_the_expected_git_receipt(size):
+    revision = "a" * 64
+    scope = {"task": "web", "remote": "review", "base": "b" * size}
+    receipt = {"branch": "codex/relay-" + revision, "base": scope["base"], "commit": "c" * size}
+    reply = {
+        "task": "web",
+        "action": "adapt",
+        "phase": "reported_done",
+        "launched": True,
+        "check": "passed",
+        "sync": "current",
+        "revision": revision,
+    }
+    complete = reply | {"git": receipt}
+    assert team_decide._delivered(scope, complete, {})
+    assert not team_decide._delivered(scope, reply, {})
+    assert not team_decide._delivered(scope | {"remote": None}, complete, {})
+    for change in [{"phase": "blocked"}, {"revision": "e" * 64}, {"action": "inspect"}]:
+        assert not team_decide._delivered(scope, complete | change, {})
+    for change in [
+        {"base": "d" * size},
+        {"commit": scope["base"]},
+        {"commit": "x" * size},
+        {"commit": "c" * (64 if size == 40 else 40)},
+        {"commit": None},
+    ]:
+        assert not team_decide._delivered(scope, reply | {"git": receipt | change}, {})
 
 
 def test_both_probes_and_unchanged_examples_required_before_launch(rollout, tmp_path):
@@ -198,6 +266,8 @@ def test_preview_does_not_send_examples_to_launchers_or_advisors(rollout, monkey
     monkeypatch.setattr(team_decide, "_request", record)
     card = run()
     assert "newfield" in team_decide.card(card)
+    card["services"]["web"]["edit"] = ["path\u2028with\u202econtrols"]
+    assert r"path\u2028with\u202econtrols" in team_decide.card(card)
     assert len(payloads) == 4
     assert sum(b"cases_digest" in p for p in payloads) == 2
     assert all(b"newfield" not in p for p in payloads)
