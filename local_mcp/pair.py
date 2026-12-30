@@ -296,6 +296,11 @@ def add_team_parser(cmd):
             p.add_argument("--choose", choices=("A", "B"), help="Apply one reviewed business rule")
         if action == "wake":
             p.add_argument(
+                "--probe",
+                metavar="ARGV",
+                help="Trusted local JSON adapter for shared decision cases",
+            )
+            p.add_argument(
                 "--decision-stdin",
                 action="store_true",
                 help="One private team decide request on stdin",
@@ -692,6 +697,8 @@ def main():
                         "action": "inspect",
                         "reason": exc.details["error"],
                     }
+                    if exc.details["error"] == "team_check_failed" and opts.probe:
+                        result["attempts"] = exc.details["attempts"]
             elif opts.cmd == "queue":
                 result = dispatch.run(root, opts)
             elif opts.cmd == "ssh":

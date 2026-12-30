@@ -229,7 +229,7 @@ def assembled_trees(checkout, names):
     return {name: checked_tree(root) for name, root in roots.items()}
 
 
-def captured_check(checkout, argv, timeout=300) -> tuple[int, str]:
+def captured_check(checkout, argv, timeout=300, *, stdin=None) -> tuple[int, str]:
     """Run locally approved argv without a shell or logs. This is not an OS sandbox."""
     if (
         not isinstance(argv, (list, tuple))
@@ -248,13 +248,13 @@ def captured_check(checkout, argv, timeout=300) -> tuple[int, str]:
                 cwd=checkout,
                 env=_environment(temp),
                 start_new_session=True,
-                stdin=subprocess.DEVNULL,
+                stdin=stdin if stdin is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
+                stderr=subprocess.DEVNULL if stdin is not None else subprocess.STDOUT,
             ) as proc,
         ):
             try:
-                return bounded_output(proc, timeout)
+                return bounded_output(proc, timeout, strict=stdin is not None)
             finally:
                 with suppress(ProcessLookupError):
                     os.killpg(proc.pid, signal.SIGKILL)

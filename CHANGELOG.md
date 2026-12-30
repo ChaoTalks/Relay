@@ -4,6 +4,7 @@
 
 ## 0.7.0 (Unreleased)
 
+- Add optional `[[cases]]` to a two-service decision. With `--probe` on both hosts, Relay checks the selected examples before branch delivery. A mismatch can guide one local retry when approved.
 - [Choose one rule for two services](local_mcp/README.md#one-decision-for-two-services) with `team decide`. See each agent’s recommendation before approving a parallel run. Agreement alone cannot start an edit.
 - **Upgrade both hosts and restart old listeners.** `team wake` now stops for confirmation before an edit or correction, including under `--listen`. Confirm the exact preview with `--confirm DIGEST`.
 - Opt into [one proposal and one review](local_mcp/README.md#when-only-the-pair-fails) when a regression appears only in a pair of upgraded services. The default remains manual inspection. The local vLLM example supports read-only `--consult`.

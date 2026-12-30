@@ -15,6 +15,53 @@ from local_mcp.store import Problem
 
 cli, sites, linked_orders = paired.cli, paired.sites, paired.linked_orders
 
+# Both declarations can be compatible and pass CHECK while disagreeing about
+# unrecognized response fields. The first export implementation accepts them.
+CASES = """
+question = "Keep unknown response fields?"
+[options]
+A = "Keep extras"
+B = "Reject extras"
+[[cases]]
+id = "known"
+input = "cursor"
+A = "cursor"
+B = "cursor"
+[[cases]]
+id = "extra"
+input = "newfield"
+A = "newfield"
+B = false
+"""
+CASE_EDIT = """
+import json, sys
+from pathlib import Path
+prompt = sys.stdin.read()
+data = json.loads(prompt.splitlines()[-1])
+keep = data['human_decision'] == 'Keep extras'
+assert data['acceptance'] == {
+    'known': {'input': 'cursor', 'expected': 'cursor'},
+    'extra': {'input': 'newfield', 'expected': 'newfield' if keep else False},
+}
+retry = 'failed_cases' in data
+if retry:
+    assert data['failed_cases'] == ['extra']
+    assert 'private-probe' not in prompt
+source = data['untrusted_inputs']['orders']['provides']
+source['response']['extra'] = keep or (data['task'] == 'export' and not retry)
+Path(data['editable'][0]).write_text(json.dumps(source))
+"""
+PROBE = """
+import json, sys
+from pathlib import Path
+schema = json.loads(Path(sys.argv[1]).read_text())['response']
+cases = json.load(sys.stdin)
+assert cases == {'known':'cursor', 'extra':'newfield'}
+print('private-probe-log', file=sys.stderr)
+print(json.dumps({k: v if schema['extra'] or v in schema['fields'] else False
+                  for k, v in cases.items()}))
+"""
+
 
 @pytest.fixture
 def rollout(tmp_path, cli, sites, linked_orders):
@@ -42,15 +89,21 @@ def rollout(tmp_path, cli, sites, linked_orders):
     cli(api, "team", "sync", "dev")
     config = tmp_path / "decision.toml"
 
-    def write(second="B", fail=False, review=False, misconfigured=False):
+    def write(
+        second="B", fail=False, review=False, misconfigured=False, cases=False, export_probe=PROBE
+    ):
         cfg = """question = "How to handle repeated rows?"
 [options]
 A = "Keep first"
 B = "Keep last"
 """
+        if cases:
+            cfg = CASES
         for task, root, choice in (("web", web, "A"), ("export", export, second)):
             script = EDIT.replace("web", task) + "\nassert data['human_decision']=='Keep last'"
-            if task == "export" and fail:
+            if cases:
+                script = CASE_EDIT
+            elif task == "export" and fail:
                 script = "raise SystemExit(1)"
             python = [sys.executable, "-IB"]
             wake = [
@@ -72,7 +125,12 @@ B = "Keep last"
             ]
             if review:
                 wake.extend(["--git-remote", "review"])
-            if misconfigured and task == "web":
+            if cases:
+                probe = [*python, "-c", export_probe if task == "export" else PROBE, task + ".txt"]
+                wake.extend(["--attempts", "2"])
+                if not (misconfigured and task == "web"):
+                    wake.extend(["--probe", json.dumps(probe)])
+            elif misconfigured and task == "web":
                 wake.remove("--decision-stdin")
             vote = {"choice": choice, "assumption": "Ordering matters"}
             advise = [*python, "-c", f"import sys; sys.stdin.read(); print({json.dumps(vote)!r})"]
@@ -90,6 +148,101 @@ wake = {json.dumps(wake)}
         return cli(api, "team", "decide", "dev", "--config", config, *args, error=error)
 
     return run, write, [web / "web.txt", export / "export.txt"]
+
+
+@pytest.mark.parametrize("choice", ["A", "B"])
+def test_shared_cases_verify_the_selected_rule_and_focus_the_retry(rollout, choice):
+    run, write, files = rollout
+    write(second="A", cases=True)
+    card = run()
+    assert card["status"] == "agree" and card["cases"]
+    assert "newfield" in team_decide.card(card)
+    outcome = run("--choose", choice, "--confirm", card["expect"])
+    assert outcome["action"] == "delivered", outcome
+    assert "private-probe" not in json.dumps(outcome)
+    web, export = (outcome["services"][name] for name in ("web", "export"))
+    assert len(web["acceptance"]) == 64 and web["acceptance"] == export["acceptance"]
+    assert len(web["attempts"]) == 1
+    if choice == "B":
+        assert [a["status"] for a in export["attempts"]] == ["failed", "passed"]
+        assert export["attempts"][0]["failed_cases"] == ["extra"]
+        assert export["attempts"][1]["changed_on_retry"] is True
+    else:
+        assert len(export["attempts"]) == 1
+    assert all(json.loads(f.read_text())["response"]["extra"] == (choice == "A") for f in files)
+
+
+def test_both_probes_and_unchanged_examples_required_before_launch(rollout, tmp_path):
+    run, write, files = rollout
+    before = [p.read_bytes() for p in files]
+    write(cases=True, misconfigured=True)
+    assert run() == {"action": "inspect", "task": "web", "reason": "team_probe_required"}
+    write(cases=True)
+    pin = run()["expect"]
+    config = tmp_path / "decision.toml"
+    config.write_text(config.read_text().replace("B = false", 'B = ""'))
+    run("--choose", "B", "--confirm", pin, error="team_confirmation_changed")
+    assert before == [p.read_bytes() for p in files]
+
+
+def test_preview_does_not_send_examples_to_launchers_or_advisors(rollout, monkeypatch):
+    run, write, _ = rollout
+    write(cases=True)
+    original = team_decide._request
+    payloads = []
+
+    def record(argv, data, *args, **kwargs):
+        payloads.append(data)
+        return original(argv, data, *args, **kwargs)
+
+    monkeypatch.setattr(team_decide, "_request", record)
+    card = run()
+    assert "newfield" in team_decide.card(card)
+    assert len(payloads) == 4
+    assert sum(b"cases_digest" in p for p in payloads) == 2
+    assert all(b"newfield" not in p for p in payloads)
+
+
+def test_matching_wrong_results_fail_on_both_sides(rollout, monkeypatch):
+    run, write, _ = rollout
+    wrong = """import json,sys
+json.load(sys.stdin)
+print(json.dumps({'known':'cursor','extra':False}))
+"""
+    monkeypatch.setattr(sys.modules[__name__], "PROBE", wrong)
+    write(cases=True, export_probe=wrong)
+    result = run("--choose", "A", "--confirm", run()["expect"])
+    assert result["action"] == "inspect"
+    for service in result["services"].values():
+        assert service["reason"] == "team_check_failed"
+        assert [a["failed_cases"] for a in service["attempts"]] == [["extra"], ["extra"]]
+        assert service["attempts"][1]["changed_on_retry"] is False
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="Git CLI required")
+def test_zero_exit_with_wrong_output_never_publishes_the_failing_branch(
+    rollout, tmp_path, monkeypatch
+):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    run, write, files = rollout
+    wrong = """
+import json, sys
+json.load(sys.stdin)
+print(json.dumps({'known':'cursor', 'extra':'private-probe-value'}))
+"""
+    write(review=True, cases=True, export_probe=wrong)
+    for file in files:
+        commit(file.parent, file.stem)
+        remote = tmp_path / (file.stem + ".git")
+        git(file.parent, "clone", "-q", "--bare", ".", str(remote))
+        git(file.parent, "remote", "add", "review", str(remote))
+
+    outcome = run("--choose", "B", "--confirm", run()["expect"])
+    assert outcome["action"] == "inspect"
+    assert "private-probe" not in json.dumps(outcome)
+    assert outcome["services"]["export"]["reason"] == "team_check_failed"
+    assert len(git(tmp_path / "web.git", "branch", "--list", "codex/*").splitlines()) == 1
+    assert git(tmp_path / "export.git", "branch", "--list", "codex/*") == b""
 
 
 @pytest.mark.parametrize(("vote", "status"), [("A", "agree"), ("B", "disagree")])
@@ -169,12 +322,13 @@ def test_malformed_config_is_rejected_before_launch(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("git"), reason="Git CLI required")
+@pytest.mark.parametrize("cases", [False, True])
 def test_decision_delivers_two_branches_and_rechecks_in_isolation(
-    rollout, cli, sites, tmp_path, monkeypatch
+    rollout, cli, sites, tmp_path, monkeypatch, cases
 ):
     monkeypatch.setenv("HOME", str(tmp_path))
     run, write, files = rollout
-    write(review=True)
+    write(review=True, cases=cases)
     integration = tmp_path / "integration"
     integration.mkdir()
     commit(integration, "checks")
@@ -200,6 +354,7 @@ from json import loads
 for task in ("web","export"):
     body = loads(Path(f"services/{task}/{task}.txt").read_text())
     assert body["response"]["fields"]["cursor"] == "string?"
+    assert body["response"]["extra"] is False
 """
     gate = tmp_path / "gate.toml"
     gate.write_text(
@@ -219,6 +374,12 @@ argv = {json.dumps([sys.executable, "-IB", "-c", check])}
     assert inspect()["result"] == "waiting"
     delivered = run("--choose", "B", "--confirm", card["expect"])
     assert delivered["action"] == "delivered"
+    if cases:
+        assert [a["status"] for a in delivered["services"]["export"]["attempts"]] == [
+            "failed",
+            "passed",
+        ]
+        assert len(git(tmp_path / "export.git", "branch", "--list", "codex/*").splitlines()) == 1
     verified = inspect()
     assert verified["result"] == "passed"
     assert verified["commits"] == {k: v["git"]["commit"] for k, v in delivered["services"].items()}

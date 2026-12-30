@@ -5,7 +5,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from local_mcp import memory, server, team_agree, team_wake
+from local_mcp import memory, server, team_agree, team_cases, team_wake
 from local_mcp.remote import _request
 from local_mcp.store import Problem, content_id
 
@@ -26,7 +26,7 @@ def _config(path):
         cfg = tomllib.loads(raw.decode())
         options, services = cfg["options"], cfg["services"]
         if (
-            cfg.keys() != {"question", "options", "services"}
+            cfg.keys() - {"cases"} != {"question", "options", "services"}
             or not isinstance(options, dict)
             or options.keys() != {"A", "B"}
             or options["A"] == options["B"]
@@ -36,6 +36,8 @@ def _config(path):
             or not all(team_agree.brief(v) for v in [cfg["question"], *options.values()])
         ):
             raise ValueError
+        if "cases" in cfg:
+            team_cases.validate(cfg["cases"])
         for name, spec in services.items():
             memory.check_name(name)
             if (
@@ -97,9 +99,15 @@ def card(result):
         "Approval required · no edits started",
         result["question"],
         *(f"  {k}  {v}" for k, v in result["options"].items()),
-        "",
-        "Advisors · " + result["status"],
     ]
+    if "cases" in result:
+        lines += ["", "Shared checks · false means reject"]
+        if all(row["A"] == row["B"] for row in result["cases"]):
+            lines.append("  These cases cover common rules only. None distinguishes A from B.")
+        for row in result["cases"]:
+            fields = [team_cases.display(row[k]) for k in ("input", "A", "B")]
+            lines.append(f"  {row['id']}  {fields[0]} → A {fields[1]} · B {fields[2]}")
+    lines += ["", "Advisors · " + result["status"]]
     for task, vote in result["advice"].items():
         lines.append(f"  {task} → {vote['choice']}  {vote['assumption']}")
     lines += ["", "If approved · edit and test in parallel"]
@@ -128,7 +136,9 @@ def run(opts):
         with ThreadPoolExecutor(max_workers=2) as pool:
             return dict(zip(services, pool.map(call, services)))
 
-    scopes = both(lambda t: _call(services[t]["wake"], {}))
+    manifest = {"cases": cfg["cases"]} if "cases" in cfg else {}
+    preview = {"cases_digest": content_id(cfg["cases"])} if manifest else {}
+    scopes = both(lambda t: _call(services[t]["wake"], preview))
     for task, row in scopes.items():
         if (
             row.get("name") != opts.name
@@ -137,6 +147,7 @@ def run(opts):
             or row.get("launched") is not False
             or row.get("operation") != "adapt"
             or row.get("decision_stdin") is not True
+            or row.get("cases_digest") != preview.get("cases_digest")
             or not isinstance(row.get("inputs"), dict)
             or not isinstance(row.get("expect"), str)
             or not memory.HASH.fullmatch(row["expect"])
@@ -168,6 +179,7 @@ def run(opts):
         choices = {v["choice"] for v in votes.values()}
         status = "inspect" if "inspect" in choices else "agree" if len(choices) == 1 else "disagree"
         return {
+            **manifest,
             "action": "awaiting_confirmation",
             "question": cfg["question"],
             "options": cfg["options"],
@@ -180,10 +192,19 @@ def run(opts):
     if opts.confirm != pin:
         raise Problem("team_confirmation_changed")
 
+    selected = {}
+    if manifest:
+        selected = team_cases.select(cfg["cases"], opts.choose)
+        manifest["choice"] = opts.choose
+
     def apply(task):
         return _call(
             services[task]["wake"],
-            {"confirm": scopes[task]["expect"], "decision": cfg["options"][opts.choose]},
+            {
+                **manifest,
+                "confirm": scopes[task]["expect"],
+                "decision": cfg["options"][opts.choose],
+            },
             applying=True,
         )
 
@@ -193,6 +214,7 @@ def run(opts):
         and r.get("launched") is True
         and r.get("check") == "passed"
         and r.get("sync") == "current"
+        and (not selected or r.get("acceptance") == content_id(selected))
         for t, r in results.items()
     )
     return {

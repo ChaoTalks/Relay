@@ -504,6 +504,50 @@ wake = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "
 
 **Check the rule, too.** Give each service local tests for constraints shared by both options. Before launch, make the independent integration test assert the selected result. In [the review-label trial](../docs/dispatch.md#what-happened-after-one-decision), testing agreement alone would have accepted two rejections even though the operator chose delivery.
 
+**Optional shared acceptance cases.** Before choosing, draft examples yourself or ask an agent to propose them. Append them to `decision.toml` and review both expected results in the preview. Here each line represents one page. Order 42 changes from pending to paid. An order with no ID must be rejected under either rule.
+
+```toml
+[[cases]]
+id = "changed"
+input = "42:pending\n42:paid"
+A = "pending"
+B = "paid"
+
+[[cases]]
+id = "missing-id"
+input = ":paid"
+A = false
+B = false
+```
+
+Use 1–16 cases with distinct IDs and inputs. Start each ID (up to 32 characters) with a lowercase ASCII letter, then use lowercase letters, digits, `_` or `-`. Inputs and expected text can each have up to 1,800 characters. The full case list must fit in 28 KiB of UTF-8 JSON. Use the boolean `false` for a business rejection. Keep secrets, paths and commands out of the examples. Changing a case invalidates the previous confirmation.
+
+Add `--probe '["python3","-IB","/opt/relay/probe.py"]'` to **both** `team wake --decision-stdin` launchers. Each adapter runs newly edited code. Isolate it and keep it outside the agent’s edit scope. Relay runs it in the project root after `--check` passes. It reads a JSON object mapping IDs to input strings and returns one result per ID on stdout. Only inputs reach the adapter. Replace the sample import and call with each service’s own implementation.
+
+```python
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path.cwd()))
+from client import InvalidOrder, merged_status
+
+
+def observe(text):
+    try:
+        return merged_status(text.splitlines())
+    except InvalidOrder:
+        return False
+
+
+inputs = json.load(sys.stdin)
+json.dump({key: observe(text) for key, text in inputs.items()}, sys.stdout)
+```
+
+Include at least one example with different results for A and B. A table of common rules alone cannot tell the outcomes apart. Both stages share the local check timeout. A matching `acceptance` digest on each successful delivery identifies the selected examples. On a mismatch, inspect `attempts[].failed_cases`. A retry’s `changed_on_retry` records whether the tracked files actually changed.
+
+Catch only the service’s explicit rejection. A crashed adapter or malformed response stops delivery. Relay compares actual results exactly against the selected column. With `--attempts 2`, a mismatch allows one local correction using the approved cases and failing IDs. Raw adapter output stays out of the prompt. A second failure blocks that branch. Integration failures still require separate review. To keep the original workflow, omit both `[[cases]]` and `--probe`.
+
 **Preview first.** Start the [integration listener](#test-downstream-branches-together) separately if you want both branches tested on arrival.
 
 ```sh

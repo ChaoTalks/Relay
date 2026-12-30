@@ -150,7 +150,7 @@ def receipt(board, task, fingerprint):
     return result
 
 
-def bounded_output(proc, timeout):
+def bounded_output(proc, timeout, *, strict=False):
     # Bound both memory and disk use, even when the command is very noisy.
     deadline = time.monotonic() + timeout
     tail = bytearray()
@@ -164,9 +164,11 @@ def bounded_output(proc, timeout):
             if not chunk:
                 break
             tail.extend(chunk)
+            if strict and len(tail) > 131072:
+                raise ValueError("Oversize check response")
             del tail[:-131072]
     code = proc.wait(timeout=max(0, deadline - time.monotonic()))
-    return code, tail.decode("utf-8", errors="replace")
+    return code, tail.decode("utf-8", errors="strict" if strict else "replace")
 
 
 def bounded_process(root, argv, timeout, *, prompt=None, diagnostic=None):
@@ -193,7 +195,7 @@ def bounded_process(root, argv, timeout, *, prompt=None, diagnostic=None):
         return proc.returncode
 
 
-def run_check(board, task, argv, *, timeout=None, diagnostic=None):
+def run_check(board, task, argv, *, timeout=None, diagnostic=None, probe=None):
     """Publish a running marker before execution. Only the latest run can finish it."""
     from local_mcp.store import Problem
 
@@ -219,7 +221,9 @@ def run_check(board, task, argv, *, timeout=None, diagnostic=None):
             "version": before["version"],
             "input_digest": before["input_digest"],
             "argv_sha256": hashlib.sha256(
-                json.dumps(argv, separators=(",", ":")).encode()
+                json.dumps(
+                    argv if probe is None else [argv, probe.fingerprint], separators=(",", ":")
+                ).encode()
             ).hexdigest(),
             "started_at": board.clock(),
             "finished_at": None,
@@ -236,6 +240,7 @@ def run_check(board, task, argv, *, timeout=None, diagnostic=None):
         )
 
     try:
+        started = time.monotonic()
         if timeout is not None:
             result["exit_code"] = bounded_process(board.root, argv, timeout, diagnostic=diagnostic)
         else:
@@ -248,6 +253,17 @@ def run_check(board, task, argv, *, timeout=None, diagnostic=None):
                 shell=False,
                 check=False,
             ).returncode
+        if probe is not None and result["exit_code"] == 0:
+            # A broken probe must never leave a green receipt in the finally block.
+            result["exit_code"] = None
+            current = board._view(board._get(task), int(board.clock()))
+            if (
+                current["version"] == result["version"]
+                and current["input_digest"] == result["input_digest"]
+                and current["dependency_status"] == "ready"
+            ):
+                remaining = timeout - (time.monotonic() - started) if timeout is not None else 300
+                result["exit_code"] = 0 if probe.matches(board.root, remaining) else 1
     except OSError:
         pass  # Failed to launch. No exit code, and no exception text containing argv.
     finally:

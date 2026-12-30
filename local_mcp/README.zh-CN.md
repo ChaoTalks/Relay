@@ -508,6 +508,50 @@ wake = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "
 
 **提前准备好验收用例。** 两个选项都要遵守的规则，各端先用本机测试检查。用户选好后，开工前还要核对集成测试是否真的检查了选定的结果。比如[这轮回件实测](../docs/dispatch.zh-CN.md#选一次能走到哪一步)，用户选的是合并标记、继续交付。要是只看两端是否一致，双方都拒收也能过关。
 
+**让两边跑同一组验收用例（可选）。** 先把业务规则写成例子，也可以让助手起草。把下面这段追加到 `decision.toml`，预览时先核对两个选项的预期结果，再做选择。例子里每行代表一页。订单 42 在第一页待付款，翻到下一页已经付款。另一个例子缺少订单号，无论选哪条规则都要拒收。
+
+```toml
+[[cases]]
+id = "changed"
+input = "42:pending\n42:paid"
+A = "pending"
+B = "paid"
+
+[[cases]]
+id = "missing-id"
+input = ":paid"
+A = false
+B = false
+```
+
+可以写 1 到 16 条用例，编号和输入都不能重复。编号最多 32 个字符，用小写英文字母开头，后面可以用小写英文字母、数字、`_` 或 `-`。输入和预期文本各不超过 1,800 个字符，整组用例转成 UTF-8 JSON 后不能超过 28 KiB。要拒收就填布尔值 `false`，别加引号。用例里别放密钥、路径或命令。改过用例，原来的确认就失效了。
+
+在两边的 `team wake --decision-stdin` 启动命令里都加上 `--probe '["python3","-IB","/opt/relay/probe.py"]'`。脚本会运行助手刚改过的代码。把脚本放在助手改不到的地方，在隔离环境中执行。本机 `--check` 通过后，Relay 会在项目根目录运行脚本。标准输入是一个 JSON 对象，键是用例编号，值是输入文本，不含预期答案。脚本按编号把实际结果写到标准输出。下面用客户端举例，两边分别换成各自项目的导入和调用方式。
+
+```python
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path.cwd()))
+from client import InvalidOrder, merged_status
+
+
+def observe(text):
+    try:
+        return merged_status(text.splitlines())
+    except InvalidOrder:
+        return False
+
+
+inputs = json.load(sys.stdin)
+json.dump({key: observe(text) for key, text in inputs.items()}, sys.stdout)
+```
+
+至少举一个 A 和 B 结果不同的例子，否则只能验证两边都得遵守的规则。本机测试和验收脚本共用一次检查的时间预算。两端交付成功后，`acceptance` 摘要应该相同。没过的用例编号在 `attempts[].failed_cases` 里。第二次尝试的 `changed_on_retry` 表示登记的文件是否真的有改动。
+
+只捕获服务明确拒收的异常。脚本崩溃或返回格式不对，交付就会停下。Relay 用你选的那一列逐项精确比对。设置了 `--attempts 2` 时，结果不符可以在本机再改一次。助手能看到已确认的用例和失败编号，看不到脚本的原始输出。第二次还没过，这一端就不会交付分支。集成测试失败仍需单独复核。沿用原流程时，`[[cases]]` 和 `--probe` 都省略。
+
 **先看意见。** 想让两个分支一交齐就跑测试，另外启动[验收监听](#分支到齐后一起验收)。
 
 ```sh
