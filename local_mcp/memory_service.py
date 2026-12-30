@@ -267,6 +267,14 @@ def diagnostics(result):
     return {"sync_report": "unobserved", "hint": hint}
 
 
+GIT_STARTUP_HINTS = {
+    "git_required": "Check that Git is on the watcher's PATH, then retry the paired sync.",
+    "git_sync_storage_unavailable": (
+        "Check free space and write access to the watcher's temporary directory, then retry."
+    ),
+}
+
+
 def sync_advice(result):
     """A recent current report still needs a revision comparison on the peer."""
     if result.get("sync_report") != "recent":

@@ -71,7 +71,7 @@ Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https:
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. Open a fresh session after installation and work as usual. Review the project instructions before committing. [Check the settings or turn off automatic handoff](INSTALL.md#automatic-handoff).
 
-**Sharing context across machines?** Choose [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if you already have a trusted host. Otherwise, point both projects at an [empty private Git repository over HTTPS](local_mcp/README.md#git-context-sync). Each machine needs Git read and write access, and neither needs to accept incoming connections. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
+**Sharing context across machines?** Use [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if one machine can reach the other. Otherwise, give both machines read and write access to an [empty private Git repository](local_mcp/README.md#git-context-sync). Choose HTTPS to skip SSH setup, or use your existing GitHub SSH keys. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
 
 **Running Qwen4 on Spark from your Mac?** If [SSH and Qwen4 are ready](INSTALL.md#set-up-qwen4-on-spark-from-your-mac), substitute your Spark paths and send Codex this instead.
 
@@ -157,7 +157,7 @@ With the Codex CLI installed and signed in, the following starts a temporary rea
 | --- | --- | --- |
 | Separate service projects | [Single-task MCP](local_mcp/README.md#give-a-coding-agent-one-downstream-task) | A compatibility check for one downstream task. After approval, use `--allow-adapt --confirm DIGEST` to let the agent claim it and report a verified result. |
 | Two clients on one computer | [Local MCP](#local-mcp) | Read-only access to selected tasks by default |
-| Keep a saved note current on two machines | [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), [Git over HTTPS](local_mcp/README.md#git-context-sync) or a [shared folder](local_mcp/README.md#sync-one-note-across-computers) | Updates to one named note |
+| Keep a saved note current on two machines | [Direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), [Git](local_mcp/README.md#git-context-sync) or a [shared folder](local_mcp/README.md#sync-one-note-across-computers) | Updates to one named note |
 | Two computers with a synced folder | [Shared folder](#shared-folder) | A versioned brief and, if allowed, a reply channel |
 | A trusted host running a model | [SSH worker](#ssh-worker) | A brief on standard input for a preconfigured program |
 

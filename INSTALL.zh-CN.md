@@ -58,7 +58,7 @@ python3 -IB .agent-space/relay/install.py doctor --project .
 
 **原来能用，现在打不开了。** 如果最近移动或删除过虚拟环境，先试试第二条命令。早期版本的 `doctor` 可能查不出这类问题。可以恢复原来的 Python 环境，或者用可用的 Python [卸载旧版](#更换客户端或卸载)，再重新安装。
 
-默认只在本机安装，不连接其他设备，也不发任务。跨机协作可以用[共享文件夹](docs/folder.zh-CN.md)，也可以按下面的步骤配 SSH。无论选哪种方式，`.agent-space/` 都要留在本机。发送前先检查简报，收到回复后自己核对。详见[安全说明](SECURITY.zh-CN.md)。
+默认只在本机安装，不连接其他设备，也不发任务。想同步进度，可以通过 HTTPS 配对[专用的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，也可以用现有的 GitHub SSH 密钥。要请另一台电脑上的模型复核，可以用[共享文件夹](docs/folder.zh-CN.md)或按下文配置 SSH 接收端。无论选哪种方式，`.agent-space/` 都要留在本机。发送前先检查简报，收到回复后自己核对。详见[安全说明](SECURITY.zh-CN.md)。
 
 ## 自动交接
 
@@ -84,7 +84,7 @@ Relay 会在 `AGENTS.md`（Codex）或 `CLAUDE.md`（Claude Code）末尾加一�
 
 **想把 Relay 接进自己的应用？** 如果应用已经拿到了展示给用户的结论，征得明确同意后，可以[直接保存这条结论](local_mcp/README.zh-CN.md#复用一条现成的结论)。只加项目说明无法自动取得这段文字。普通对话和已有 Relay 任务照原来的方式交接。
 
-**想换电脑？** 给 `relay-current` 选一种同步方式。可以用[私有 Git 仓库（HTTPS）](local_mcp/README.zh-CN.md#git-context-sync)、[SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 或[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码另外带过去。如果这份记录已有同步通道，确认当前简报和今后的更新都可以发给对方，再运行 `.agent-space/relay/relay auto on --shared`。用 Claude Code 的话，末尾加上 `--client claude`。这一步只允许助手自动更新共享记录，不会启动同步。要是后台已经在同步，新版本可能马上就会发出去。
+**想换电脑？** 给 `relay-current` 选一种同步方式。可以用[私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)、[SSH 直连](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 或[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码另外带过去。如果这份记录已有同步通道，确认当前简报和今后的更新都可以发给对方，再运行 `.agent-space/relay/relay auto on --shared`。用 Claude Code 的话，末尾加上 `--client claude`。这一步只允许助手自动更新共享记录，不会启动同步。要是后台已经在同步，新版本可能马上就会发出去。
 
 只配对不会发出本机自动保存的进度。看到 `memory_automatic_local_only` 时，先检查内容。需要共享时，先配对，再按上面的步骤授权。
 

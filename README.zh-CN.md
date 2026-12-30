@@ -71,7 +71,7 @@
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。装好后新开一个会话，像平常一样提需求。提交前看一眼项目说明的改动。[查看设置或关闭自动交接](INSTALL.zh-CN.md#自动交接)
 
-**想在两台机器间共享上下文？** 已经能用 [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 连上对方，就沿用它。不想配 SSH，可以新建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，两边都能通过 HTTPS 读写就行，机器之间不用直连。也可以用[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码仍放在原来的仓库里。
+**想在两台机器间共享上下文？** 能用 [SSH 直连](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，就沿用它。不能直连，可以新建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，让两台机器都能读写。不想配 SSH 就用 HTTPS。平时用 SSH 访问 GitHub 的话，沿用现有密钥就行。第三种选择是[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码仍放在原来的仓库里。
 
 **想从 Mac 调用 Spark 上的 Qwen4？** 如果 [SSH 和 Qwen4 都准备好了](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)，把下面两条路径换成 Spark 上的实际路径，改发这一句。
 
@@ -157,7 +157,7 @@ fi
 | --- | --- | --- |
 | 上下游服务各在一个项目里 | [单项任务 MCP](local_mcp/README.zh-CN.md#只把客户端这一项交给编程助手) | 查看指定下游任务的兼容性。你确认后，加上 `--allow-adapt --confirm DIGEST`，助手就能认领任务，验完登记结果。 |
 | 同一台电脑上用多个助手 | [本机 MCP](#本机-mcp) | 默认只读指定任务 |
-| 在两台电脑上轮流做同一件事 | [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步)、[Git（HTTPS）](local_mcp/README.zh-CN.md#git-context-sync) 或[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录) | 同步指定的一份进度记录 |
+| 在两台电脑上轮流做同一件事 | [SSH 直连](local_mcp/README.zh-CN.md#配对一次登录后自动同步)、[Git](local_mcp/README.zh-CN.md#git-context-sync) 或[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录) | 同步指定的一份进度记录 |
 | 两台电脑能同步文件 | [共享文件夹](#共享文件夹) | 一版简报，另行授权后可以回复 |
 | 已经部署模型的可信主机 | [SSH 接收端](#ssh-接收端) | 预先指定的程序从标准输入读入简报 |
 

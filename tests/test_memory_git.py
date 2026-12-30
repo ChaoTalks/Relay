@@ -7,7 +7,7 @@ import pytest
 import test_team as paired
 from test_team_git import git
 
-from local_mcp import memory_git, memory_sync
+from local_mcp import memory_git, memory_pair, memory_service, memory_sync
 from local_mcp.store import Problem
 
 pytestmark = pytest.mark.skipif(not shutil.which("git"), reason="Git CLI required")
@@ -74,6 +74,45 @@ def test_git_watch_reconnects_without_repairing(cli, sites, monkeypatch):
     events = cli(a, *sync, "--watch", "1")
     assert [event["status"] for event in events] == ["offline", "current"]
     assert events[-1]["sent"] == 1 and cli(b, *sync)["revision"] == revision
+
+
+@pytest.mark.parametrize("reason", ["git_required", "git_sync_storage_unavailable"])
+@pytest.mark.parametrize("watch", ["0", "1"])
+def test_startup_failure_replaces_stale_success_only_for_paired_note(
+    cli, sites, monkeypatch, reason, watch
+):
+    a, _, room = sites
+    sync = ("memory", "sync", "progress", "--paired")
+    cli(a, "memory", "pair", "progress", "--git", room, "--init")
+    paired.create(a, "work")
+    revision = cli(a, "memory", "save", "progress", "--task", "work")["revision"]
+    assert cli(a, *sync)["revision"] == revision
+    before = memory_pair.profile(a, "progress")
+    monkeypatch.setattr(memory_service, "manage", lambda *_: {"running": True})
+    with monkeypatch.context() as patch:
+        if reason == "git_required":
+            patch.setenv("PATH", str(a))
+        else:
+
+            def no_space(**kwargs):
+                raise OSError("private temporary path")
+
+            patch.setattr(memory_git.tempfile, "TemporaryDirectory", no_space)
+        cli(a, "team", "sync", "progress", error=reason)
+        cli(a, "memory", "sync", "progress", "--git", room, error=reason)
+        assert memory_pair.profile(a, "progress") == before
+        cli(a, *sync, "--watch", watch, error=reason)
+    status = cli(a, "memory", "service", "progress", "status", "--advice")
+    report = status["last_sync"]
+    assert report["state"] == "blocked" and report["reason"] == reason
+    assert status["advice"] == "stop" and report["revision"] is None
+    expected = "PATH" if reason == "git_required" else "temporary directory"
+    assert expected in status["hint"] and str(room) not in status["hint"]
+    assert "hint" not in cli(a, "memory", "service", "progress", "status")
+    assert cli(a, *sync)["revision"] == revision
+    restored = memory_pair.profile(a, "progress")
+    assert restored["state"] == "current" and restored["reason"] is None
+    assert "hint" not in cli(a, "memory", "service", "progress", "status", "--advice")
 
 
 def test_git_conflicting_updates_require_explicit_resolution(cli, sites):

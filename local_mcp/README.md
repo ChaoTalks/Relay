@@ -10,7 +10,7 @@ Suppose Codex has changed a batch import rule and you want Claude Code to check 
 | --- | --- |
 | Give another local client access to selected work | Run `connect` with the task ID as shown below |
 | Keep a decision and come back to it on another machine | [Save working notes](#take-a-task-to-another-computer) with `memory` |
-| Share context when neither computer accepts inbound connections | [Use a dedicated private Git repository](#git-context-sync) over HTTPS |
+| Share context when neither computer accepts inbound connections | [Use a dedicated private Git repository](#git-context-sync) over HTTPS or GitHub SSH |
 | Coordinate an API change across projects | [Team handoffs](#team-handoffs) with optional compatibility checks and a single-task MCP server |
 | Set one rule for two agents before they edit | [One decision for two services](#one-decision-for-two-services) |
 | Start a downstream agent and deliver a Git branch | [Wake one assigned task](#wake-downstream-agents-and-send-code-for-review) on its own machine |
@@ -289,7 +289,11 @@ On two computers with Relay installed, transfer only the reviewed JSON over a tr
 
 If both computers can read and write to the same Git host, they can share context without an SSH connection to each other. For a host you can reach directly, use [SSH](#pair-once-and-keep-syncing-after-login). If you already sync files, use a [shared folder](#sync-one-note-across-computers). Choose one destination per name. Pairing pins the channel. Relay rejects a different destination for that name.
 
-**Create an empty private repository** on a trusted Git host. Skip the README, license and ignore file. Confirm its visibility and membership yourself. Anyone who can read it can read all saved revisions. Use the final HTTPS clone URL and configure Git credentials on each machine outside Relay. Do not put tokens in the URL. For a local test, you can instead use an absolute path to a trusted, empty bare repository outside the project, created with `git init --bare`.
+**Create an empty private repository** on a trusted Git host. Skip the README, license and ignore file. Confirm its visibility and membership yourself. Anyone who can read it can read all saved revisions. Keep your code in its own repository and configure Git credentials on each machine. Keep tokens out of URLs.
+
+- **HTTPS** works without SSH. Use the final HTTPS clone URL in the examples below.
+- **GitHub SSH** works if you already have noninteractive access and have verified GitHub’s host key on each machine. For SSH, `--git` accepts only the form `git@github.com:ORG/NAME.git`. Both machines connect to GitHub. Use `--ssh` only for a direct connection to a peer, never together with `--git`.
+- **Local test.** Create an empty bare repository outside the project with `git init --bare` and use its absolute path.
 
 If you use an agent, replace the URL and ask it on the first computer.
 
@@ -321,7 +325,9 @@ The [agent instructions](../INSTALL.md#automatic-handoff) handle reading and sav
 
 **What travels.** Relay polls about every five seconds while watching. It appends snapshots on `relay-memory`, without checking out files or pushing your project. Use `--git` for the context repository. The separate `--git-remote` option still delivers code to a review branch. Git retains plaintext history even after `memory forget`. A watcher retries temporary connection failures and races. For a failed one-shot push, sync again. If both sides edited a note, [compare and resolve the two versions](#sync-one-note-across-computers). Never reset the branch to settle a disagreement.
 
-For `git_sync_unavailable`, check network access, Git credentials and write permissions. For `invalid_git_room`, check the URL and repository contents. The only branch should be `relay-memory`, with no tags or other refs. Keep existing work intact and use a fresh private repository if needed.
+**If an update seems stuck**, run `.agent-space/relay/relay memory service relay-current status --advice` with your note name. Check `last_sync` even if the login service is inactive. A foreground sync can also write that report. While watching, `offline` retries automatically. For `blocked` with `git_required` or `git_sync_storage_unavailable`, follow the hint to check the watcher’s PATH or temporary directory, then retry. The last successful revision is cleared on failure. [See the live Mac and Spark run](../docs/dispatch.md#a-live-github-handoff).
+
+For `git_sync_unavailable`, run `git ls-remote --refs URL` as the same user in the same environment as the watcher. Replace `URL` with the clone address. Success with no output is normal for an empty repository. Check write access separately. For `invalid_git_room`, check the URL and repository contents. Once initialized, the only ref should be the `relay-memory` branch. Leave other repositories untouched. Relay blocks attempts to change the destination of an existing pairing.
 
 ### Handoffs through Git
 
@@ -386,7 +392,7 @@ The macOS LaunchAgent starts at login. If it cannot read a project under Documen
 
 Suppose the orders API changes the last page’s cursor from an empty string to `null`. The API agent publishes the change. The client agent can see which input changed, and the release agent can see why it should wait. Unrelated tasks can continue.
 
-**Pair once.** Use the same Relay version on both machines. Pick a dedicated name such as `orders`. Use [Git over HTTPS](#git-context-sync) or follow this example with a new shared directory outside both projects. Keep `relay-current` for personal handoffs. From the first installed project, run the following command.
+**Pair once.** Use the same Relay version on both machines. Pick a dedicated name such as `orders`. Use [Git](#git-context-sync) or follow this example with a new shared directory outside both projects. Keep `relay-current` for personal handoffs. From the first installed project, run the following command.
 
 ```sh
 .agent-space/relay/relay memory pair orders --folder "$HOME/RelayShare/orders" --init

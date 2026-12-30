@@ -57,7 +57,7 @@ python3 -IB .agent-space/relay/install.py doctor --project .
 
 If the launcher fails after you move or delete a virtual environment, restore the original interpreter or [uninstall](#change-clients-or-uninstall) with a working Python and reinstall with a stable one. Earlier builds of `doctor` could miss a broken launcher. Check the command directly if in doubt.
 
-Installation leaves global MCP settings alone. By default, it stays local and sends no tasks. For a second machine, choose a [dedicated exchange folder](docs/folder.md) or set up an SSH worker below. Keep `.agent-space/` local. Share only approved material and treat replies as suggestions. See [Security](SECURITY.md).
+Installation leaves global MCP settings alone. By default, it stays local and sends no tasks. To share context, pair a [dedicated private Git repository](local_mcp/README.md#git-context-sync) over HTTPS or with your existing GitHub SSH key. To request a review, choose a [dedicated exchange folder](docs/folder.md) or set up an SSH worker below. Keep `.agent-space/` local. Share only approved material and treat replies as suggestions. See [Security](SECURITY.md).
 
 ## Automatic handoff
 
@@ -83,7 +83,7 @@ This depends on the agent following project instructions. Relay never reads your
 
 **Integrating Relay into an app?** If the app already holds a result shown to the user, it can [save that conclusion directly](local_mcp/README.md#reuse-a-finished-result) with explicit permission. Project instructions alone cannot collect that result. Regular conversations and existing Relay tasks keep their usual handoff flow.
 
-**Switching computers?** Choose a [private Git repository over HTTPS](local_mcp/README.md#git-context-sync), [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) or a [shared folder](local_mcp/README.md#sync-one-note-across-computers) for `relay-current`. Bring the project code separately. If the note already has a sync channel, only allow automatic updates when you approve sharing the current brief and future updates with that destination. Run `.agent-space/relay/relay auto on --shared` for Codex, adding `--client claude` for Claude Code. This grants permission to update the shared note. It does not start sync. A running watcher may send a new version immediately.
+**Switching computers?** Choose a [private Git repository](local_mcp/README.md#git-context-sync), [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) or a [shared folder](local_mcp/README.md#sync-one-note-across-computers) for `relay-current`. Bring the project code separately. If the note already has a sync channel, only allow automatic updates when you approve sharing the current brief and future updates with that destination. Run `.agent-space/relay/relay auto on --shared` for Codex, adding `--client claude` for Claude Code. This grants permission to update the shared note. It does not start sync. A running watcher may send a new version immediately.
 
 Pairing alone never publishes a local automatic handoff. If you see `memory_automatic_local_only`, review the note. To share it, pair the destination and grant permission as described above.
 

@@ -156,4 +156,9 @@ def service(root, opts):
         result.update(memory_service.diagnostics(result))
         if advice:
             result["advice"] = memory_service.sync_advice(result)
+            last = result.get("last_sync", {})
+            if last.get("state") == "blocked":
+                hint = memory_service.GIT_STARTUP_HINTS.get(last.get("reason"))
+                if hint:
+                    result.setdefault("hint", hint)
     return result

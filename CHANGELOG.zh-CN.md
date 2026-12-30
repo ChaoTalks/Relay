@@ -4,7 +4,8 @@
 
 ## 0.7.0（尚未发布）
 
-- 两台机器不用直连，也能通过[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)同步团队任务或个人的 `relay-current` 进度。原有的 SSH 和共享文件夹配对继续有效。
+- 两台机器不用直连，也能通过[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)同步团队任务或个人的 `relay-current` 进度。可以用 HTTPS，也可以沿用 GitHub SSH 密钥。原有的 SSH 直连和共享文件夹配对继续有效。
+- 已配对的 Git 同步进程如果启动失败，状态会显示 `blocked`，不再沿用上次成功的结果。
 
 - 更新[首页](README.zh-CN.md)和[产品介绍](PRODUCT.zh-CN.md)，用 Agent Council 演示两个服务如何并行评审、核对逻辑冲突，并在改代码前等人确认。
 - 补上[第一次跨机复核](INSTALL.zh-CN.md#第一次请另一台机器复核代码)的完整示例，说明技能没装上时怎么补装、去哪儿看回件和验收结果。CI 用到的两个 GitHub Action 都固定到具体提交。

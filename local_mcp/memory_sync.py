@@ -208,8 +208,16 @@ def run(root, opts, *, transfer=None):
         raise Problem("invalid_ssh_options")
     if opts.watch is not None and (not math.isfinite(opts.watch) or not 0 <= opts.watch <= 86400):
         raise Problem("invalid_watch")
-    with watch_session(root, opts) as repo:
-        return _watch(root, opts, transfer, pin, repo)
+    try:
+        with watch_session(root, opts) as repo:
+            return _watch(root, opts, transfer, pin, repo)
+    except Problem as exc:
+        # Include session startup failures when replacing a stale paired status.
+        if transfer is None and pin is not None:
+            memory_pair.record(
+                root, opts.name, pin, {"status": "blocked", "reason": exc.details["error"]}
+            )
+        raise
 
 
 def _watch(root, opts, transfer, pin, repo=None):
@@ -230,10 +238,6 @@ def _watch(root, opts, transfer, pin, repo=None):
                 event = (transfer or sync_once)(root, opts.name, box)
         except Problem as exc:
             if opts.watch == 0 or exc.details["error"] not in TRANSIENT:
-                if transfer is None and pin is not None:
-                    memory_pair.record(
-                        root, opts.name, pin, {"status": "blocked", "reason": exc.details["error"]}
-                    )
                 raise
             event = {"name": opts.name, "status": "offline", "reason": exc.details["error"]}
         # Emit the first state, all transfers and transitions; silence idle polls.

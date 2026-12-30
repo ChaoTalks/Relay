@@ -31,7 +31,7 @@ Relay stopped at `awaiting_confirmation`. The preview included six proposed chec
 
 ## Run a joint review
 
-1. **Connect the projects.** Pair both projects with the same team room over [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), [Git over HTTPS](local_mcp/README.md#git-context-sync) or a [shared folder](local_mcp/README.md#team-handoffs). Register the upstream contract and what each service accepts. Verify and sync the upstream task. Use [dependency discovery](local_mcp/README.md#test-downstream-branches-together) to check the matches. Each owner chooses the agent, files and test command locally.
+1. **Connect the projects.** Pair both projects with the same team room over [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), [Git](local_mcp/README.md#git-context-sync) or a [shared folder](local_mcp/README.md#team-handoffs). Register the upstream contract and what each service accepts. Verify and sync the upstream task. Use [dependency discovery](local_mcp/README.md#test-downstream-branches-together) to check the matches. Each owner chooses the agent, files and test command locally.
 2. **Ask both sides.** For [one decision across two services](local_mcp/README.md#one-decision-for-two-services), specify the question, two alternatives and the concern for each service. Run `team decide` with that configuration for a read-only preview. You can ask both agents to draft examples with `--draft-cases`. Review the actual inputs and expected results before adding them to the decision file.
 3. **Approve the rule and scope.** Check the revisions, editable files, retry limits and Git destinations. Even unanimous recommendations leave both editors waiting. If a relevant input changes, review a fresh preview.
 4. **Test the chosen outcome.** Once approved, the editors can work in parallel. With shared cases and a local adapter on each side, both services must pass their own tests and match the selected results before delivery. A configured retry can return failing case IDs to the responsible agent. Assert the chosen result in integration too. Two services can agree on the wrong answer.
@@ -62,9 +62,11 @@ Both agents use one note called `relay-current`. Automatic pickup reads the cont
 
 You can leave your laptop after the 49- and 51-row tests and pick up the 100-row case at your workstation. Once the note has synced and the same code is checked out, ask the next agent to continue. You won’t have to explain the bug or list the tests you already ran.
 
-Pair `relay-current` on both machines. Use [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) with a trusted host or [Git over HTTPS](local_mcp/README.md#git-context-sync) if both machines can reach an empty private repository. With Git, your laptop can go offline once it has pushed the note. Use a separate repository for each pairing name, away from your team room and source code.
+Pair `relay-current` on both machines. If you can [connect directly over SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), use the trusted host. Otherwise, pair an [empty private Git repository](local_mcp/README.md#git-context-sync) over HTTPS or with GitHub SSH keys. Once Git pushes your note, you can close the laptop. Use a separate repository for each pairing name, away from your team room and source code.
 
 Pairing alone sends no note. To share the note and future updates, [enable automatic handoff](INSTALL.md#automatic-handoff) with `--shared` for each client. Run `.agent-space/relay/relay memory sync relay-current --paired --watch` on both machines or enable the sync service.
+
+[See how a fresh Codex session picked up a Qwen4 review over GitHub](docs/dispatch.md#a-live-github-handoff), including what happened when both computers edited the same note.
 
 [Try a handoff without a model account →](README.md#try-a-local-handoff)
 

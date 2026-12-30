@@ -201,6 +201,24 @@ python3 -IB benchmarks/summarize_cross_machine.py
 python3 -IB benchmarks/summarize_cross_machine.py --exclude conflict
 ```
 
+### A live GitHub handoff
+
+We used a fresh private repository for one engineer’s `relay-current` note. Both machines ran Relay from the same source revision. Codex on a Mac prepared a bug report. Qwen4-35B-A3B-FP8 on a DGX Spark read it, inspected its own checkout and sent a review back. A new Codex session received only **“继续”** (“Continue”). It found the review, reproduced the problem, fixed it and saved the result. The Mac checkout already contained two failing regression cases. The fresh session extended them to cover both single passes and watches. Its 84 targeted tests passed.
+
+**The bug.** A paired sync had worked once. When the watcher next started without Git, it returned `git_required`, but the last report still said `current`. Qwen4 located the gap between opening the Git session and entering the poll loop. Codex moved terminal error reporting outside both steps. The same failure now reports `blocked` and clears the previous revision. A successful retry restores `current`.
+
+**What the connection did.** Both machines used GitHub SSH clone addresses with [Git context sync](../local_mcp/README.md#git-context-sync). Each already had its own GitHub access. We used a separate SSH connection to set up the Spark process and inspect runtime counters. All work notes, reviews and resolutions went through GitHub. An experiment adapter handled two local Qwen4 reviews with vLLM. A received note alone never launches a model.
+
+| Check | Observed in this run |
+| --- | --- |
+| Temporary outage | We interrupted only the Mac watcher’s Git connection. After access returned, the same process reported `current` in 7.4 seconds. |
+| Both agents saved from the same revision | The Mac saved an upgrade finding offline. Qwen4 reviewed recovery on Spark. About 10 seconds after reconnection, the Mac reported `conflict`. Both machines showed the same two versions and paused automatic handoff. |
+| Reconciliation | The operator reviewed both notes, picked a base and saved a summary with both findings. Both machines reached the same revision with zero pending conflicts. Git retained both versions. |
+
+**Where we intervened.** We used existing GitHub keys because neither environment had working HTTPS credentials. Qwen4’s first two outputs yielded no usable note. The adapter rejected one and Relay rejected the other. We requested shorter plain text and restarted the adapter without relaxing validation. The Mac CLI’s default model was unavailable for the account. We used `gpt-6-astra` for that session only. Upgrading the sample installation required the [normal uninstall and reinstall steps](../INSTALL.md#change-clients-or-uninstall). The note and pairing survived.
+
+The private repository ended with one marker and seven snapshots, with no checkout or workspace database. These are two process-level fault injections on one task. We did not switch Wi-Fi networks, reboot the machines or measure a typical GitHub latency. The local HTTPS test used a separate loopback server.
+
 ## When the interface changes mid-task
 
 **Two replies can both look right if they answer different versions of a question.** Codex on a Mac was changing CLI entry points while Qwen4 on Spark implemented the consumers. Two requirements changed. Review targets now needed a version and a unique binding. A fresh sync report with a missing or invalid revision could no longer suggest comparing revisions. The third consumer, a compact queue listing, saw the same requirements in both rounds.

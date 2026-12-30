@@ -31,7 +31,7 @@
 
 ## 和同事一起评审一次变更
 
-1. **接入项目。** 用 [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步)、[Git（HTTPS）](local_mcp/README.zh-CN.md#git-context-sync) 或[共享文件夹](local_mcp/README.zh-CN.md#跨机协作)把各自的项目连到同一个团队频道。登记上游提供的接口和两个服务能接受的输入。上游验证并同步任务后，先[核对服务依赖](local_mcp/README.zh-CN.md#分支到齐后一起验收)。各自用哪个 Agent、能改哪些文件、跑什么测试，都在本机设定。
+1. **接入项目。** 用 [SSH 直连](local_mcp/README.zh-CN.md#配对一次登录后自动同步)、[Git](local_mcp/README.zh-CN.md#git-context-sync) 或[共享文件夹](local_mcp/README.zh-CN.md#跨机协作)把各自的项目连到同一个团队频道。登记上游提供的接口和两个服务能接受的输入。上游验证并同步任务后，先[核对服务依赖](local_mcp/README.zh-CN.md#分支到齐后一起验收)。各自用哪个 Agent、能改哪些文件、跑什么测试，都在本机设定。
 2. **听听两边怎么说。** 按[两个服务共用一份确认单](local_mcp/README.zh-CN.md#两个服务只问一次)的配置，写清问题、两种备选方案和各自的顾虑。用 `team decide` 先看只读建议。也可以加 `--draft-cases`，让两边各拟几条验收用例。逐条看过输入和预期结果，再放进决策文件。
 3. **确认规则和范围。** 核对版本、允许修改的文件、重试次数和评审分支发往哪个仓库。哪怕两个 Agent 意见一致，也得等人确认。相关输入变了，就重新看一遍确认单。
 4. **按选定的结果验收。** 确认后，两边可以同时改代码。配好共享用例和两端的验收脚本后，各自的测试和选定的用例都得通过才能交付。如果允许重试，哪边没过，就把失败的用例编号交回哪边。联测也要写明该得到什么结果，免得两边一起算错还照样通过。
@@ -62,9 +62,11 @@ Relay 自己就碰到过。工作程序能给回件加上 `[AI review]` 标记�
 
 在笔记本上测完 49 条和 51 条，回到工作站，打开同一版代码。等进度同步过来，跟新会话说声“继续”，助手就能看到还差 100 条的用例，省得你从头解释排查过程。
 
-两台机器都给 `relay-current` 配对。能用 [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 连上可信主机，可以直接用它。两台机器没法直连，就建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，两边通过 HTTPS 读写。笔记本推送完进度就能关机。每个配对名对应一个专用仓库。个人进度、团队频道和项目代码分开存放。
+两台机器都给 `relay-current` 配对。能用 [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 连上可信主机，可以直接用它。两台机器没法直连，就建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，两边通过 HTTPS 读写，或沿用已有的 GitHub SSH 密钥。笔记本推送完进度就能关机。每个配对名对应一个专用仓库。个人进度、团队频道和项目代码分开存放。
 
 配对本身不发送进度。确认愿意共享后，按[自动交接指南](INSTALL.zh-CN.md#自动交接)给各个助手加上 `--shared` 授权，允许它们更新记录。两台机器都运行 `.agent-space/relay/relay memory sync relay-current --paired --watch`，也可以启用登录后自动同步。
+
+[看看这次 GitHub 实测](docs/dispatch.zh-CN.md#用-github-实测一次跨机交接)。新开的 Codex 会话只收到“继续”两个字，就接上了 Qwen4 的复核。两台机器各写了一版时，自动交接停下来等人核对。
 
 [不用模型账号，先在本机试一次交接 →](README.zh-CN.md#先在本机跑通收发)
 
