@@ -229,6 +229,44 @@ The comparison supplied each model with a snapshot of synced state. We then ran 
 
 A Spark test driver then sent a reply about interrupted queue jobs. A fresh Codex session with local review permission found the reply through Relay, added two CLI tests and passed all 40. Saving progress alone left the reply pending. With local review tracking added, the next session recorded the exact revision, source and test files. Another session still ran the tests despite an empty plan. After we added a hint to skip unchanged reviews, the final “Continue” confirmed there was no outstanding work and stopped. These [four sessions](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-resume.csv) took 53.39, 43.13, 21.51 and 10.62 seconds. They involved different work and product revisions and are separate from the comparison.
 
+### Can the receiving agent fix a real incompatibility?
+
+We changed Relay’s own SSH protocol. Codex on the Mac added an optional `version` to both example workers in 64.54 seconds. The existing receiver rejected unfamiliar keys. With [the two contracts registered](../local_mcp/README.md#check-compatibility-before-asking-an-agent-to-edit), Relay surfaced `response.version unexpected` on Spark. A fresh Qwen4 session received only “继续” as user input.
+
+| Change | What happened on Spark |
+| --- | --- |
+| The workers guarantee the existing `metrics` field | The client already accepts it. With an explicit `skip`, Qwen checked the plan and stopped in 2.13 s. |
+| Replies may include the offer version | Qwen claimed the change, edited the declaration and parser, ran tests, fixed a regression and returned a passing result. The fresh run took 61.61 s. |
+| Same field type, different meaning | We changed the semantic label to simulate a worker build number. After a clearer stop instruction, Qwen inspected the plan and local code in 14.85 s. Neither file changed. A person still needs to decide what the number means. |
+
+**The first green result was misleading.** Our host editor initially blocked an existing validator. After we corrected the editor and added resume support, a new session recovered the partial edit. It corrected a declaration that excluded older replies and passed 121 tests. On the Mac, 13 additional tests failed because other callers still used the two-argument parser.
+
+We started over with the same change and added the three caller suites to the trusted check. Qwen saw two failures before the test runner stopped early. It preserved the original call signature, ran all 238 tests successfully and called `team_finish` at 54.67 s. The watcher delivered the result to the Mac. The upstream revision and input digest matched the code, tests and declaration retrieved separately. We integrated this second patch. For a broader check, `discover --all-matches local_mcp/remote.py` found 12 test files, including all three missed suites. The default preview returned two. Discovery and the independent Mac review were separate from the Spark run.
+
+**What still needs setup.** We paired the projects, registered tasks and declarations, prepared tests, started watchers and launched the sessions. A local tiny-agents host connected Qwen4-35B-A3B-FP8 on vLLM to Relay’s stdio MCP, an editor limited to this client and a fixed test command. The host needed an SDK adapter. The model chose the calls and edits. The watcher does not launch a model or transfer a patch. Keep editor permissions and test commands under local control and review the code before merging.
+
+The [session results](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-adaptation.csv) include rejected attempts. Before the clearer actions, Qwen tried to claim compatible work four times and uncertain work 14 times. Relay denied all of them. We stopped the latter run. For interrupted sessions, the total is blank and the last tool time is a lower bound. See [the tool timeline](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-adaptation-tools.csv) for the clean run and final stop check. Session time includes tool calls and local tests with a running model. It excludes setup, waiting for sync and independent review. One integration with iterative fixes cannot establish a success rate.
+
+To check a trusted checkout with pytest installed, run these commands from the repository root. The expanded receiver selection passed 595 tests on the Mac. The full Mac suite passed 1,338. Separately, 400 targeted tests passed on Spark from the source archive, covering contracts, validation and sync. These counts overlap.
+
+```sh
+python3 -IB local_mcp/pair.py --project . discover --all-matches --run local_mcp/remote.py
+python3 -B -m pytest -q -rs -p no:cacheprovider --tb=short
+```
+
+### How long does one SSH sync take?
+
+We alternated two Relay versions over five paired rounds on the Mac and Spark. Each of the 40 syncs ended with six matching task revisions. These are medians from [the raw measurements](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-sync.csv).
+
+| Updates | Earlier version `3c81633` | Batched SSH | Reduction |
+| --- | ---: | ---: | ---: |
+| None | 1.069 s | 0.596 s | 44.3% |
+| Send three | 2.385 s | 1.091 s | 54.2% |
+| Receive three | 2.365 s | 0.619 s | 73.8% |
+| Three each way | 3.768 s | 1.123 s | 70.2% |
+
+The [measurement tool](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/measure_team_sync.py) times one CLI invocation including startup and SSH. Pairing, preparing updates, waiting for the next poll and checking convergence are outside the timer. The CSV identifies the transport build tested before final agent integration. These local-network measurements cannot predict internet latency or total development time.
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.

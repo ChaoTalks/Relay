@@ -153,6 +153,8 @@ Write exactly one UTF-8 JSON object to standard output, up to 32,768 bytes. Send
 {"id":"0123456789abcdef0123456789abcdef","answer":"Only one machine was tested.","metrics":{"prompt_tokens":120,"output_tokens":10,"load_ms":1000,"generation_ms":250,"engine_reused":0,"replayed":0}}
 ```
 
+Upgrade the receiver before enabling `--echo-version` on the one-shot or warm example worker. Older receivers reject extra fields. By default the examples still send the reply above. If a worker includes a top-level `version`, it must be a JSON integer equal to the dispatched offer version. A mismatch, a boolean, a string, a float or `null` leaves the offer unanswered. The ID check still applies.
+
 `metrics` and all its fields are optional and reported by the worker.
 
 | Field | Meaning |

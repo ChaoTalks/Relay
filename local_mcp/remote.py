@@ -165,12 +165,12 @@ def _unique(pairs):
     return dict(pairs)
 
 
-def _parse(raw, offer_id):
+def _parse(raw, offer_id, offer_version=None):
     if len(raw) > LIMIT:
         raise Problem("worker_response_too_large")
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique)
-        if not isinstance(data, dict) or data.keys() - {"id", "answer", "metrics"}:
+        if not isinstance(data, dict) or data.keys() - {"id", "answer", "metrics", "version"}:
             raise Problem("invalid_worker_response")
         metrics = data.get("metrics", {})
         if (
@@ -182,6 +182,12 @@ def _parse(raw, offer_id):
             or any(not planner.worker_counter(v) for v in metrics.values())
         ):
             raise Problem("invalid_worker_response")
+
+        if "version" in data:
+            v = data["version"]
+            if isinstance(v, bool) or not isinstance(v, int) or v != offer_version:
+                raise Problem("invalid_worker_response")
+
         data["answer"].encode("utf-8")
     except (ValueError, RecursionError) as exc:
         raise Problem("invalid_worker_response") from exc
@@ -210,7 +216,7 @@ def _dispatch(root, opts, offer_id):
         if len(payload) > 65536:
             raise Problem("brief_too_large")
         start = time.monotonic()
-        answer, metrics = _parse(_request(argv, payload, opts.timeout), offer_id)
+        answer, metrics = _parse(_request(argv, payload, opts.timeout), offer_id, offer["version"])
         elapsed = round(1000 * (time.monotonic() - start))
         accounting = {
             "dispatched": True,

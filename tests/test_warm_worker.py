@@ -1,6 +1,7 @@
 """Offline warm-worker checks. All engine calls use an in-memory test double."""
 
 import errno
+import io
 import json
 import shutil
 import socket
@@ -19,6 +20,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from examples import qwen_worker as qwen
+from examples import warm_worker as warm
 from examples.warm_worker import Session, serve
 
 
@@ -103,6 +105,65 @@ def offer(number=1, *, version=1, brief="两台机器各自完成了什么？"):
 
 def generated(answer="一次本地测试。"):
     return answer, {"prompt_tokens": 41, "output_tokens": 8, "generation_ms": 75}
+
+
+@pytest.mark.parametrize("echo", [False, True])
+def test_qwen_cli_echo_version(tmp_path, monkeypatch, capfd, echo):
+    item = offer(version=37)
+    generate = Mock(return_value=generated())
+    monkeypatch.setattr(qwen, "generate", generate)
+    # Keep pytest's stdout capture attached while main writes to its duplicate.
+    monkeypatch.setattr(qwen.os, "dup2", Mock())
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(json.dumps(item).encode())))
+    flags = ["--echo-version"] if echo else []
+    monkeypatch.setattr(sys, "argv", ["qwen_worker.py", "--model", str(tmp_path), *flags])
+
+    qwen.main()
+
+    answer, metrics = generated()
+    expected = {"id": item["id"], "answer": answer, "metrics": metrics}
+    if echo:
+        expected["version"] = item["version"]
+    assert capfd.readouterr().out == json.dumps(expected) + "\n"
+    generate.assert_called_once_with(
+        tmp_path.resolve(), item["brief"], regression_json=False, qwen4=False
+    )
+
+
+@pytest.mark.parametrize("echo", [False, True])
+@pytest.mark.parametrize("reply", ["valid", "duplicate", "wrong-id"])
+def test_warm_cli_echo_version(tmp_path, monkeypatch, capsysbinary, echo, reply):
+    item = offer(version=37)
+    receipt = {"id": item["id"], "answer": "复核", "metrics": {"output_tokens": 3}}
+    if reply == "wrong-id":
+        receipt["id"] = offer(2)["id"]
+    raw = json.dumps(receipt, ensure_ascii=False, indent=2).encode() + b"\n"
+    if reply == "duplicate":
+        raw = raw.replace(b'"output_tokens": 3', b'"output_tokens": 2, "output_tokens": 3')
+    submit = Mock(return_value=raw)
+    monkeypatch.setattr(warm, "submit", submit)
+    monkeypatch.setattr(warm.os, "umask", Mock())
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(json.dumps(item).encode())))
+    flags = ["--echo-version"] if echo else []
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["warm_worker.py", "--model", str(tmp_path), "--state-dir", str(tmp_path), *flags],
+    )
+    tmp_path.chmod(0o700)
+
+    if echo and reply != "valid":
+        with pytest.raises(ValueError):
+            warm.main()
+        assert capsysbinary.readouterr().out == b""
+    else:
+        warm.main()
+        output = capsysbinary.readouterr().out
+        if echo:
+            assert json.loads(output) == {**receipt, "version": item["version"]}
+        else:
+            assert output == raw
+    submit.assert_called_once_with(tmp_path.resolve(), tmp_path.resolve(), 90, item)
 
 
 @pytest.mark.parametrize("answer", ["reply", ""])

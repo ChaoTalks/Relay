@@ -155,12 +155,17 @@ def sync_once(root, name, box: Transport):
         return result
 
 
-def _transport(root, opts, init):
+def _transport(root, opts, init, *, team_pin=None):
     if opts.ssh:
         from local_mcp.memory_ssh import open_ssh
 
         return open_ssh(
-            opts.ssh, opts.remote_cli, opts.folder, init=init, via=getattr(opts, "via", None)
+            opts.ssh,
+            opts.remote_cli,
+            opts.folder,
+            init=init,
+            via=getattr(opts, "via", None),
+            team_pin=team_pin,
         )
     from local_mcp.memory_folder import open_folder
 
@@ -193,7 +198,9 @@ def run(root, opts, *, transfer=None):
     init = opts.init
     while True:
         try:
-            with _transport(root, opts, init) as box:
+            with _transport(
+                root, opts, init, team_pin=pin if transfer is not None else None
+            ) as box:
                 init = False
                 if pin is not None and pin != box.channel:
                     raise Problem("memory_channel_changed")
@@ -222,4 +229,7 @@ def run(root, opts, *, transfer=None):
         if opts.watch is not None and elapsed >= opts.watch:
             return 0 if event["status"] == "current" else 1
         delay = 2 if opts.ssh or event["status"] == "offline" else 0.5
+        if opts.ssh and transfer is not None and event["status"] != "offline":
+            # An idle team probe now needs just one connection instead of two.
+            delay = 1
         time.sleep(delay if opts.watch is None else min(delay, opts.watch - elapsed))

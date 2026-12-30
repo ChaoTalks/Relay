@@ -1,0 +1,9 @@
+run,host,agent,condition,elapsed_s,last_tool_s,denied_claims,test_runs,passed_final,received_matching_digest,outcome
+provider,Mac,Codex,worker_version,64.542,,,,,,upstream_patch
+compatible,Spark,Qwen4,ready_only,24.009,24.009,4,0,,,no_write
+skip,Spark,Qwen4,explicit_skip,2.126,2.125,0,0,,,stopped
+adapt1,Spark,Qwen4,editor_blocked,,71.373,0,0,,,operator_stopped
+adapt2,Spark,Qwen4,resume_narrow,67.792,67.792,0,2,121,yes,13_failures_on_expanded_review
+clean,Spark,Qwen4,fresh_expanded,61.610,54.667,0,2,238,yes,accepted_after_retry
+meaning,Spark,Qwen4,changed_semantics,,40.022,14,0,,,operator_stopped
+meaning2,Spark,Qwen4,explicit_stop,14.845,14.845,0,0,,,stopped_unchanged

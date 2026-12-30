@@ -153,6 +153,8 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
 {"id":"0123456789abcdef0123456789abcdef","answer":"仅有单机证据。","metrics":{"prompt_tokens":120,"output_tokens":10,"load_ms":1000,"generation_ms":250,"engine_reused":0,"replayed":0}}
 ```
 
+如果希望回件带上任务版本，先升级接收端，再给单次运行或常驻的示例程序加 `--echo-version`。旧版接收端会拒绝多出来的字段。默认回件仍和上例一样。只要回件顶层有 `version`，就得是发出这项任务时的那个整数。版本不符，或传来布尔值、字符串、浮点数、`null`，任务都会保持待回复状态。原来的 ID 校验照常执行。
+
 `metrics` 和其中各字段都可以省略，数值由远端上报。
 
 | 字段 | 怎么读 |

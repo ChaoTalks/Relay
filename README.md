@@ -27,7 +27,7 @@ You can skip the save and resume prompts. The next agent reads the findings and 
 
 ## Use cases
 
-- **Keep an API change from breaking a release.** Your backend agent changes the last-page cursor while a teammate’s agent is building the client. [Link their tasks](local_mcp/README.md#team-handoffs) and Relay tells the client agent which input changed. The release waits for a fresh check. Unrelated work carries on. [See the Mac and Spark trial](docs/dispatch.md#when-the-interface-changes-mid-task).
+- **Keep an export service in step with the orders API.** The exporter can ignore a new `total` field, but what happens when the last page returns `null` for the cursor? [Link the two tasks and declare their interfaces](local_mcp/README.md#team-handoffs). Relay flags the mismatch. A coding agent with local editing and test tools can fix pagination and report the checks. Code merges stay with your team. [See what Qwen4 fixed on Spark](docs/dispatch.md#can-the-receiving-agent-fix-a-real-incompatibility).
 - **Keep two agents in the loop.** While a local model works on a test, your laptop agent can pick up its latest findings over [a shared folder or SSH](local_mcp/README.md#sync-one-note-across-computers). Give concurrent tasks separate notes. Share code separately. If your team requires review, [hand off a snapshot through Git](local_mcp/README.md#handoffs-through-git).
 - **Hand a task to a teammate’s agent.** You own the API. Your teammate owns the web app. Does the app still show *Next* when the last page is full? Send that question and the cursor rules through a [shared folder](docs/folder.md#connect-the-reviewing-agent). Your teammate opens their agent and asks it to check the frontend code and reply. Your watcher collects the answer as a separate review.
 - **Review two parts of a fix with Qwen on Spark.** Ask Codex on your Mac to send separate questions about page size and cursor handling. If you narrow the first question, [Relay can keep both reviews together](docs/dispatch.md#continue-after-a-task-changes). Open the same project in a new session and say **“Continue.”** Codex can check each reply against the code.
@@ -130,6 +130,7 @@ With the Codex CLI installed and signed in, the following starts a temporary rea
 
 | Where you work | Connection | What the receiver gets |
 | --- | --- | --- |
+| Separate service projects | [Single-task MCP](local_mcp/README.md#give-a-coding-agent-one-downstream-task) | A compatibility check for one downstream task. Add `--allow-adapt` to let the agent claim it and report a verified result. |
 | Two clients on one computer | [Local MCP](#local-mcp) | Read-only access to selected tasks by default |
 | Keep a saved note current on two machines | [Note sync](local_mcp/README.md#sync-one-note-across-computers) | Updates to one named note through a shared folder or SSH |
 | Two computers with a synced folder | [Shared folder](#shared-folder) | A versioned brief and, if allowed, a reply channel |

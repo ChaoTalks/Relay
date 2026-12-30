@@ -216,3 +216,58 @@ def test_unbounded_testpaths_are_rejected(checkout, testpaths):
     put(checkout, "pytest.ini", "[pytest]\ntestpaths = " + testpaths)
     with pytest.raises(Problem, match="unsupported_testpaths"):
         discovery.discover(checkout, [SOURCE])
+
+
+def test_all_matches_catches_low_ranked_callers_without_expanding_the_default(checkout):
+    put(checkout, "src/lib/day.py", "name = 'Friday'\n")
+    put(
+        checkout,
+        "tests/test_client.py",
+        "from lib import day, clock as c\ndef test_ok(): assert day.name and c.tick()\n",
+    )
+    put(checkout, "tests/test_vectors.py", "import lib.clock\ndef test_hidden(): assert False\n")
+    put(checkout, "tests/test_noise.py", "# import lib.clock\nraise RuntimeError\n")
+    sources = [SOURCE, "src/lib/day.py"]
+    default = cli(checkout, *sources)
+    assert default["tests"] == ["tests/test_client.py", TEST]
+    full = cli(checkout, "--all-matches", *sources)
+    assert full["tests"] == [*default["tests"], "tests/test_vectors.py"]
+    assert full["matches"][SOURCE][:2] == default["matches"][SOURCE]
+    assert full["semantic_check_required"] and "execution" not in full
+    assert full["snapshot"] == default["snapshot"]
+    result = cli(checkout, "--all-matches", "--run", *sources, code=1)
+    assert result["route"] == "review"
+    assert result["execution"]["passed"] == 2 and result["execution"]["failed"] == 1
+
+
+def test_all_matches_limit_counts_distinct_files_and_never_runs_a_subset(checkout, monkeypatch):
+    put(checkout, "src/lib/day.py", "name = 'Friday'\n")
+    for i in range(63):
+        put(checkout, f"tests/test_match_{i}.py", "from lib import clock, day\n")
+    sources = [SOURCE, "src/lib/day.py"]
+    assert len(cli(checkout, "--all-matches", *sources)["tests"]) == 64
+    put(checkout, "tests/test_extra.py", "import lib.day\n")
+    monkeypatch.setattr(
+        discovery.verification,
+        "run_pytest",
+        lambda *args: pytest.fail("never run a truncated selection"),
+    )
+    with pytest.raises(Problem, match="test_selection_limit") as error:
+        discovery.discover(checkout, sources, run=True, all_matches=True)
+    assert error.value.details["limit"] == 64
+    assert len(cli(checkout, *sources)["tests"]) <= 4
+
+
+def test_all_matches_and_first_are_mutually_exclusive(checkout):
+    with pytest.raises(Problem, match="conflicting_discovery_selection"):
+        discovery.discover(checkout, [SOURCE], first=True, all_matches=True)
+    result = subprocess.run(
+        [sys.executable, "-IB", str(PROGRAM), "discover", "--first", "--all-matches", SOURCE],
+        cwd=checkout,
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=15,
+    )
+    assert result.returncode == 2 and not result.stdout
+    assert "--first" in result.stderr and "--all-matches" in result.stderr

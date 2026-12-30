@@ -4,6 +4,10 @@
 
 ## 0.7.0 (Unreleased)
 
+- Use `discover --all-matches` to include tests matched by name or direct import. SSH receivers also check an optional offer version. The example workers send it with `--echo-version`.
+- [Check API changes](local_mcp/README.md#check-compatibility-before-asking-an-agent-to-edit) with `team track --provides` and `--accepts`. A verified, compatible revision can leave downstream work untouched. Upgrade both sides before sharing declarations.
+- [Assign one downstream task](local_mcp/README.md#give-a-coding-agent-one-downstream-task) with `team serve NAME TASK`. The agent can skip compatible work or inspect an uncertain contract. With `--allow-adapt`, it can claim a change, recover an eligible interrupted claim and report a freshly verified result.
+- Team sync batches SSH reads and writes when both ends support it. Pairing and channel checks still apply.
 - [Team handoffs](local_mcp/README.md#team-handoffs) sync selected tasks, replies and check summaries over a paired folder or SSH. A changed upstream revision holds back affected results. A local review stays out of the plan until its inputs change.
 - Use `queue list --compact` for a short public list, `queue report --targets` for versioned review IDs and `memory service NAME status --advice` to diagnose a note watcher. Existing output stays unchanged without these options.
 - Shorter project instructions use `auto read --facts --compact`. Repeating the original enable command refreshes an unchanged guide Relay owns locally. The previous read formats still work.

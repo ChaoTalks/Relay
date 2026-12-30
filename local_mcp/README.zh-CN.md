@@ -10,6 +10,7 @@
 | --- | --- |
 | 让本机的另一个助手接着看 | 用下文的 `connect` 指定任务编号 |
 | 换电脑后接着做，保留之前的决定和依据 | 用 `memory` [保存任务进度](#把任务进度带到另一台电脑) |
+| 接口改了，让另一台机器上的助手跟进 | [跨机协作](#跨机协作)，可选接口兼容性检查和单项任务 MCP 连接 |
 | 两台电脑之间收发简报和回复 | [共享文件夹](../docs/folder.zh-CN.md)，接收端运行 `peer` |
 | 让另一台机器上已经部署好的模型复核 | [SSH](../docs/ssh.zh-CN.md)，先确认主机和账号 |
 | 测试只支持 HTTP、能访问本机的 MCP 客户端 | [本机 HTTP 桥接](../docs/connector.zh-CN.md)，限定一个版本，默认只读，可单独允许回复一次 |
@@ -131,6 +132,8 @@ python3 -IB local_mcp/pair.py discover local_mcp/planner.py
 可以一次给出多个相对项目根目录的文件路径，也可以用 `discover --task TASK` 读取任务登记的文件。Relay 先看 `pytest.ini`，没有这个文件再看 `pyproject.toml` 的 `[tool.pytest.ini_options]`。如果没设 `testpaths`，就去 `tests/` 下找。
 
 预览只读源码，每个源文件最多推荐两个测试文件。看上例的 `matches`，`test_planner.py` 和模块同名，`test_queue_economics.py` 则直接导入了这个模块。如果 `unmatched` 列出了没找到对应测试的文件，整批都留给你复核。
+
+改了共用函数的参数，最好也查一下别处怎么调用它。试试 `discover --all-matches local_mcp/remote.py`，让 Relay 列出所有同名或直接导入它的测试文件。去重后超过 64 个会停下来，请缩小范围。它看不到间接或动态调用，也不能和 `--first` 一起用。
 
 想先快速检查一遍，可以加 `--first`，每个源文件只选排名第一的测试文件，重复的只跑一次。其他文件里的检查可能会漏掉。Relay 会清空 pytest 的 `addopts`，关闭第三方插件自动加载。如果项目依赖这些设置，还得按项目原来的方式跑一遍。
 
@@ -360,15 +363,47 @@ Mac 上的 LaunchAgent 在登录后启动。如果它读不到“文稿”里的
 2. 在客户端运行 `team list orders`，找到接口任务的完整版本号 `revision`，填到 `API_REV` 的位置。用 `team read orders api --expect API_REV` 看这一版，再对照实际接口核实。
 3. 等接口任务显示 `ready` 或 `reported_done`，运行 `team track orders client --needs api=API_REV`。有多项依赖就逐项加上 `--needs TASK=REVISION`，最多八项。`reported_done` 只表示对方说做完了，收到的内容还得自己核实。同步不会执行命令、启动模型或替本机验收。
 
+### 先看看客户端要不要改
+
+默认情况下，接口任务一换版本，助手就会提醒你核对客户端。想让 Relay 先筛掉兼容的改动，两台机器都要先升级，再给**新任务**开启接口检查。把各自的 JSON 文件连同相关源码和测试登记到本机任务的 `files` 里。接口声明会随任务同步，里面有字段名，不含文件路径和样例数据。
+
+订单接口这边把下面的内容存成 `api.json`。假设客户端会忽略响应里不认识的字段，在客户端项目里另存一份 `client.json`，只把 `response.extra` 改成 `true`。
+
+```json
+{
+  "semantics": "orders_v1",
+  "request": {"fields": {"limit": "integer"}, "required": ["limit"], "extra": false},
+  "response": {"fields": {"cursor": "string"}, "required": ["cursor"], "extra": false}
+}
+```
+
+用下面两条命令替换上面的第 1 步和第 3 步。先在接口端运行第一条。等同步完成，按第 2 步核对版本，把完整版本号填到 `API_REV` 的位置，再去客户端运行第二条。
+
+```sh
+.agent-space/relay/relay team track orders api --provides api.json
+.agent-space/relay/relay team track orders client --needs api=API_REV --accepts api=client.json
+```
+
+Relay 顺着数据传递的方向检查。客户端可能发出的请求，接口都得能处理。接口可能返回的响应，客户端都得能读懂。`required` 表示必须带上这个字段，类型末尾加 `?` 表示值可以是 `null`，`extra` 表示允许出现声明以外的字段。用 `team list orders` 查看 `compatibility`。
+
+- 响应里多了个 `total`，这个客户端仍然能读懂。只要新版是在原版基础上改的，接口端也用当前输入通过了检查，Relay 就会标为 **`compatible`**。客户端可以保留原先的版本号，不用跟着改。
+- 接口把 `cursor` 改成了 `string?`，客户端却只收字符串，Relay 就会标为 **`breaking`**。要让客户端遇到 `null` 就停止翻页，补一条末页测试，再更新客户端的声明。光换个版本号没用。
+- 看到 **`unknown`**，先看原因，别急着改代码。有时只需等接口端跑完检查再同步。如果同一个 `limit` 从“每页条数”改成了“字节上限”，就算类型没变，也要换个 `semantics` 标记，让双方核对新含义。
+
+每个 JSON 文件最多 16 KiB，请求和响应各能声明 32 个字段。可用类型有 `string`、`integer`、`number`、`boolean`、`object`、`array`。对象和数组只看最外层类型。字段单位、业务规则和运行时表现还得靠测试确认。改过接口后，把本机任务的进度更新到最新版，重新验证再同步。
+
+### 接着处理有变化的任务
+
 **换个会话，说声“继续”。** [打开自动交接](../INSTALL.zh-CN.md#自动交接)后，运行一次 `team follow orders`。进度为空或可用时，助手用 `auto read --facts --compact` 就能看到一个协作组的简表，最多八项，优先列出依赖变化、待复核和受阻的任务。想看全部任务，用 `team list orders`。想知道下一步该做什么，用 `team plan orders`。两条命令都看本机已有的记录，断线后要先确认同步进度。用 `team follow orders --off` 可隐藏简表。
 
+- **`inspect_contract`** 表示先别改。检查上游是否已验过，字段含义有没有变。只登记了版本依赖时，命令行仍会提示 `adapt`，让你核对改动。遇到没有声明的变更，单任务 MCP 会停下来请你确认。
 - **`adapt`** 表示本机任务依赖的上游换了版本。助手按 `inputs` 给出的版本逐项核对。比如用 `team read orders api --expect NEW_API_REV` 看接口变动，再对照代码确认要改哪里。核对期间版本又变了，就重新看计划。
 - **`review`** 表示回件到了。把计划里的任务编号和版本号填入 `team read orders TASK --expect REV`，再按本机文件核实答复。回件和计划都不能替用户授权。
 - **`wait`** 表示要等 `blocked_by` 列出的上游任务，其他工作可以继续。遇到 `inspect` 或 `inspect_failure`，回到发布这项任务的机器查进度和测试结果。
 
 **看过的回件，下一次别再看了。** 助手核对回件、跑过测试后，可以用 `team reviewed orders TASK --expect REV --files client.py tests/test_orders.py` 记下这次复核。换成实际核对过的源码和测试，最多八个文件。下次接手就会跳过这一项。回件换了版本，或者本机文件有改动，就会重新提醒。用 `team list` 仍能看到对方的状态。旁边的 `reviewed_here` 只在本机有效，不能当作测试凭证，也不会替同事解除依赖。
 
-**让客户端跟上接口变化。** 接口一改，客户端会显示 `needs_rebase`，依赖它的发布任务会显示 `blocked`。先确认客户端任务已登记相关文件。助手获得授权后，在第一行填入计划里**客户端**的 `revision`，再把核对过的 `inputs` 全部列上。接着改客户端代码，更新本机任务进度，再跑一次本机认可的测试。第二行里的测试换成项目自己的那条。
+**让客户端跟上接口变化。** 需要适配时，客户端会显示 `needs_rebase`，依赖它的发布任务会显示 `blocked`。先确认客户端任务已登记相关文件。助手获得授权后，在第一行填入计划里**客户端**的 `revision`，再把核对过的 `inputs` 全部列上。接着改客户端代码，更新本机任务进度，再跑一次本机认可的测试。第二行里的测试换成项目自己的那条。
 
 ```sh
 .agent-space/relay/relay team rebase orders client --expect CLIENT_REV --needs api=NEW_API_REV
@@ -378,6 +413,24 @@ Mac 上的 LaunchAgent 在登录后启动。如果它读不到“文稿”里的
 看到 `check_inputs`，先运行 `check client` 核对登记过的文件。只有针对当前输入重新跑过本机检查并通过，客户端才会解除阻塞。项目用什么语言都行。同步后再看一次计划，接下来可能就轮到发布任务核对新版客户端了。
 
 遇到 `inspect_fork`，用 `team read` 查看分叉的版本号，回到各自项目核对改动，商定由谁发布，再换一个任务编号继续。要停止共享某项任务，运行 `team untrack orders client --expect CLIENT_REV`，再同步一次，让对方收到撤回标记。以前发出去的副本仍会保留。每项任务最多保留 256 个历史版本号，最多 32 个并行分支。每个目录含标记文件在内最多 2,048 个文件，每轮最多接收 8 MiB。
+
+### 只把客户端这一项交给编程助手
+
+在编程助手的 stdio MCP 设置里，把工作目录设为客户端项目根目录，执行程序填本项目的 Relay 启动器，后面的参数逐个填入。只想让助手看看情况，就去掉 `--allow-adapt`。默认只提供 `team_plan`，范围限于指定的本机任务。需要适配时，助手还能看到这项任务直接依赖的上游说明和接口声明。收到的文字只能当作核对线索。
+
+```sh
+.agent-space/relay/relay team serve orders client --allow-adapt
+```
+
+先让助手调用 `team_plan`，看这次 MCP 会话该做什么。
+
+- 看到 `skip` 就可以停了。客户端不用跟着改，也不用重跑测试。
+- 看到 `inspect_contract`，先查原因。缺少上游的测试结果，就等对方验完再同步。字段含义变了，就找接口负责人核对。如果任务受阻或没有给出下一步，也先别动代码。
+- 看到 `adapt`，启用了 `--allow-adapt` 的助手可以调用 `team_rebase` 认领任务，锁定刚核对过的上游版本。在同一个会话里，用你授权的本机工具改客户端代码、测试和接口声明，再用上面的 `verify client` 跑项目认可的测试。通过后，助手调用 `team_finish` 登记结果，正在运行的同步进程会把摘要和验收依据传回去。中途上游又换了版本，旧结果就不能提交了。
+
+**改到一半退出了怎么办？** 正常退出会释放未完成的任务，已改的文件留在本机。重新连接同一项任务，让助手再调一次 `team_plan`。只有看到 `adapt` 和 `resume: true` 才能自动接着做。上游版本要对得上，登记过的文件都得还在，任务最近两次操作也必须是上个会话的认领和释放。助手要重新调用 `team_rebase`，先看清上次改到哪里，再接着做，最后重新验证。如果进程崩溃或有人同时改了任务，先查谁还在处理、文件改了什么、依赖有没有变。
+
+编程助手、本机工具和同步进程需要分别配置。这个 MCP 连接不会启动模型、开启同步、执行命令或合并代码。验收结果可以通过 Relay 传回去，代码照团队原有的流程送审。
 
 ## 打开桌面演示
 

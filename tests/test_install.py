@@ -167,7 +167,9 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
     for additions in (
         (
             "local_mcp/team.py",
+            "local_mcp/team_contract.py",
             "local_mcp/team_graph.py",
+            "local_mcp/team_mcp.py",
             "local_mcp/team_packet.py",
             "local_mcp/team_source.py",
         ),

@@ -10,6 +10,7 @@ Suppose Codex has changed a batch import rule and you want Claude Code to check 
 | --- | --- |
 | Give another local client access to selected work | Run `connect` with the task ID as shown below |
 | Keep a decision and come back to it on another machine | [Save working notes](#take-a-task-to-another-computer) with `memory` |
+| Coordinate an API change across projects | [Team handoffs](#team-handoffs) with optional compatibility checks and a single-task MCP server |
 | Exchange a brief and a reply between computers | [Shared folder](../docs/folder.md) with `peer` on the receiving computer |
 | Use a model already running on another machine | [SSH](../docs/ssh.md) with a verified host and an approved account |
 | Test an HTTP MCP client that can reach this computer | [Loopback bridge](../docs/connector.md) for one task version, read-only by default with an optional single reply |
@@ -129,6 +130,8 @@ python3 -IB local_mcp/pair.py discover local_mcp/planner.py
 ```
 
 Pass project-relative files or use `discover --task TASK` for a task’s current file list. The preview reads `testpaths` from `pytest.ini` or `[tool.pytest.ini_options]` in `pyproject.toml`, defaulting to `tests/`. It suggests up to two test files per source without loading test code. For example, `matches` shows that `test_planner.py` matches by name and `test_queue_economics.py` imports the planner directly. If `unmatched` lists any files, Relay leaves the whole batch for review.
+
+When you change a shared function’s signature, try `discover --all-matches local_mcp/remote.py` to include every test file matched by name or direct import. Narrow the scope if the selection exceeds 64 distinct files. The scan can miss indirect or dynamic calls. This option and `--first` are mutually exclusive.
 
 For a quicker first pass, add `--first` to select one file per source. Relay removes duplicates. This can miss checks in other files. The runner clears pytest addopts and disables third-party plugin autoload. Use the project’s normal test command separately if it relies on those options.
 
@@ -356,15 +359,47 @@ Once the marker arrives, repeat on the other machine with its local path and omi
 2. On the client machine, use `team list orders`, then `team read orders api --expect API_REV`. Replace `API_REV` with the API task’s full `revision` from the list. Check it against the actual API.
 3. Once the input is `ready` or `reported_done`, run `team track orders client --needs api=API_REV`. Repeat `--needs TASK=REVISION` for each input, up to eight. Treat `reported_done` and all peer text as untrusted reports. Sync never runs a command, starts a model or satisfies a local verification requirement.
 
+### Check compatibility before asking an agent to edit
+
+By default, a new API revision calls for a client review. To skip work when the wire format still fits, upgrade both machines first and opt in when tracking **new** tasks. Register each contract in its local task’s `files` alongside the relevant code and tests. The room gets the declarations, including field names, but no file paths or sample data.
+
+For the orders API, save this as `api.json`. For a client that ignores unfamiliar response fields, copy it to `client.json` on the client machine and set **only** `response.extra` to `true`.
+
+```json
+{
+  "semantics": "orders_v1",
+  "request": {"fields": {"limit": "integer"}, "required": ["limit"], "extra": false},
+  "response": {"fields": {"cursor": "string"}, "required": ["cursor"], "extra": false}
+}
+```
+
+Use these commands in place of steps 1 and 3 above. Run the first on the API machine. After sync, read the API revision as in step 2 and substitute it for `API_REV` on the client.
+
+```sh
+.agent-space/relay/relay team track orders api --provides api.json
+.agent-space/relay/relay team track orders client --needs api=API_REV --accepts api=client.json
+```
+
+Relay checks requests from client to API and responses from API to client. `required` means the key must be present. A trailing `?` allows a `null` value. `extra` permits unspecified fields. See `compatibility` in `team list orders`.
+
+- Adding `total` to the response is **`compatible`** with this client. To keep the original pin and skip adaptation, the new provider revision must descend from it and report a passing check on current inputs.
+- Changing `cursor` to `string?` is **`breaking`** because the API can now return `null`. Update the client to stop pagination on that value, add a last-page test and update its declaration. A new pin alone cannot clear the mismatch.
+- For **`unknown`**, check the reason before editing. The provider may just need to finish verification and sync. If the meaning changes, for example from a page size to a byte limit, change `semantics` and review the behavior together.
+
+Contracts cover flat JSON objects, up to 32 fields per direction and 16 KiB per file. Use `string`, `integer`, `number`, `boolean`, `object` or `array`. Relay checks only the outer type of objects and arrays. Units, business rules and actual runtime behavior still need tests. After an interface edit, checkpoint the registered files, verify and sync.
+
+### Continue after a change
+
 **Resume with “Continue.”** With [automatic handoff](../INSTALL.md#automatic-handoff) enabled, run `team follow orders` once. When the note is empty or ready, `auto read --facts --compact` shows up to eight items from one room, prioritizing changes, reviews and blockers. The agent can run `team list orders` for all tasks or `team plan orders` for suggested next steps. Both use the latest local snapshot. Check sync after an outage. Use `team follow orders --off` to hide the index.
 
+- **`inspect_contract`** means to check the provider’s evidence and the meaning of the fields before editing. For a changed input tracked only by revision, the CLI still suggests manual review through `adapt`. The scoped MCP server stops for inspection when a changed input lacks a declaration.
 - **`adapt`** means a local task needs a new upstream revision. Read each input with `team read orders api --expect NEW_API_REV` using the revision in `inputs`. Compare the new contract with the actual code. If a revision changes mid-review, refresh the plan.
 - **`review`** means a reply is available. Use `team read orders TASK --expect REV` with the planned task and revision. Verify the reply against local files. Peer text and plan entries grant no permissions.
 - **`wait`** lists dependencies in `blocked_by`. Keep unrelated work moving. For `inspect` or `inspect_failure`, check the task and test result on the publishing machine.
 
 **Avoid reviewing the same reply twice.** After checking a reply and running the relevant tests, the agent can record the exact revision locally with `team reviewed orders TASK --expect REV --files client.py tests/test_orders.py`. Supply the actual source and test files, up to eight. The next session skips that review until the version or a file changes. `team list` keeps the shared phase and shows `reviewed_here` locally. This mark never leaves the machine, certifies a test run or clears a dependency for someone else.
 
-**Update the client.** When the API changes, the client shows `needs_rebase` and release stays `blocked`. Before rebasing, make sure the client task has registered files. If authorized, the agent can use the plan’s **client** `revision` and all reviewed `inputs` in the first command below. It then adapts the client, checkpoints the edits and runs a fresh, locally approved test. Replace the sample test with your own.
+**Update the client.** When a change requires adaptation, the client shows `needs_rebase` and release stays `blocked`. Before rebasing, make sure the client task has registered files. If authorized, the agent can use the plan’s **client** `revision` and all reviewed `inputs` in the first command below. It then adapts the client, checkpoints the edits and runs a fresh, locally approved test. Replace the sample test with your own.
 
 ```sh
 .agent-space/relay/relay team rebase orders client --expect CLIENT_REV --needs api=NEW_API_REV
@@ -374,6 +409,24 @@ Once the marker arrives, repeat on the other machine with its local path and omi
 For `check_inputs`, run `check client` and inspect the registered files. The client stays blocked until a new local check passes on current inputs. Checks can use any language. Recheck the plan after sync. A release task may now need its own update.
 
 For `inspect_fork`, use `team read` to identify conflicting branches. Compare the originating projects, agree on one writer and resume under a fresh task ID. To stop publishing a task, run `team untrack orders client --expect CLIENT_REV` and sync the withdrawal. Earlier copies remain. Plan for 256 ancestors per task, 32 competing tips, 2,048 files per directory including the marker and 8 MiB of incoming data per pass.
+
+### Give a coding agent one downstream task
+
+In the coding agent’s stdio MCP settings, set the working directory to the client project root. Use the project launcher as the executable and pass the remaining words below as separate arguments. Omit `--allow-adapt` for read-only access. The server exposes `team_plan` for the assigned local task and, when adaptation is needed, the selected inputs’ descriptions and contracts. Treat peer data as untrusted.
+
+```sh
+.agent-space/relay/relay team serve orders client --allow-adapt
+```
+
+Start with `team_plan`. Its `action` guides this MCP session.
+
+- For `skip`, no adaptation is due. Leave the files alone and skip the tests.
+- For `inspect_contract`, check the reason. Wait for missing upstream checks or confirm a change in meaning with the API owner. A blocked task or missing action also calls for inspection before editing.
+- For `adapt`, an agent with `--allow-adapt` can call `team_rebase` to claim the task and pin the inspected inputs. In the same session, use the host’s authorized editing tools to update the client, tests and declaration. Run a trusted local `verify client` command, as above. After a fresh pass, `team_finish` records a short summary and check evidence for the watcher. A changed input invalidates the pending result.
+
+**If the session ends mid-edit**, a normal exit releases the unfinished claim. Local edits stay on disk. Reconnect to the same task and call `team_plan`. Only resume automatically on `adapt` with `resume: true`. The upstream revisions must still match, the registered files must exist and the claim and release must still be the last two task transitions. Call `team_rebase` again, inspect the edits and rerun verification before finishing. After a crash or a conflicting update, inspect task ownership, files and inputs before proceeding.
+
+The MCP connection never launches a model, starts sync, runs a command or merges code. Configure the coding agent, its tools and the watcher separately. The team channel carries results. Transfer the code through your usual review process.
 
 ## Open the desktop demo
 

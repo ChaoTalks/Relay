@@ -2,7 +2,13 @@
 
 from graphlib import CycleError, TopologicalSorter
 
+from local_mcp import team_contract
+
 READY = frozenset({"ready", "reported_done"})
+
+
+def needs_inspection(compatibility):
+    return any(outcome["status"] == "unknown" for outcome in compatibility.values())
 
 
 def _phase(row):
@@ -28,6 +34,16 @@ def _phase(row):
     return "reported_done" if row["state"] == "done" else "ready"
 
 
+def _compare(pin, provider, accepted):
+    result = team_contract.compare(provider.get("interface", {}).get("provides"), accepted)
+    if result["status"] != "unknown" and provider["revision"] != pin:
+        if pin not in provider["parents"]:
+            return {"status": "unknown", "reasons": ["unrelated_revision"]}
+        if (provider["check"] or {}).get("status") != "passed":
+            return {"status": "unknown", "reasons": ["unverified_provider"]}
+    return result
+
+
 def describe(heads):
     """Compare direct pins and propagate unavailable inputs through the full graph."""
     rows = {task: tips[0] for task, tips in heads.items() if len(tips) == 1}
@@ -43,8 +59,16 @@ def describe(heads):
         changed = []
         blocked = []
         for parent, pin in sorted(row["needs"].items()):
-            if parent in rows and rows[parent]["revision"] != pin:
-                changed.append(parent)
+            if parent in rows:
+                provider = rows[parent]
+                accepted = row.get("interface", {}).get("accepts", {}).get(parent)
+                if accepted is not None:
+                    outcome = _compare(pin, provider, accepted)
+                    item.setdefault("compatibility", {})[parent] = outcome
+                    if outcome["status"] != "compatible":
+                        changed.append(parent)
+                elif provider["revision"] != pin:
+                    changed.append(parent)
             if parent not in result or result[parent]["phase"] not in READY:
                 blocked.append(parent)
         if changed:

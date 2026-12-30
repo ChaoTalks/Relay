@@ -3,7 +3,15 @@
 import json
 from contextlib import closing, contextmanager
 
-from local_mcp import memory, memory_pair, memory_sync, team_graph, team_packet, team_source
+from local_mcp import (
+    memory,
+    memory_pair,
+    memory_sync,
+    team_contract,
+    team_graph,
+    team_packet,
+    team_source,
+)
 from local_mcp.store import Board, Problem, content_id, path_key, snapshot
 
 MAX_BYTES = 8 * 1024 * 1024
@@ -26,6 +34,8 @@ def _open(root, name):
                 PRIMARY KEY(room, task, revision))""")
             db.execute("""CREATE TABLE IF NOT EXISTS team_reviews(
                 room TEXT, task TEXT, revision TEXT, files TEXT, PRIMARY KEY(room, task))""")
+            db.execute("""CREATE TABLE IF NOT EXISTS team_interfaces(
+                room TEXT, task TEXT, paths TEXT, PRIMARY KEY(room, task))""")
             db.execute("""CREATE TABLE IF NOT EXISTS team_tracks(
                 room TEXT, task TEXT, needs TEXT, base_version INTEGER, base_run TEXT, revision TEXT, stopped INTEGER,
                 PRIMARY KEY(room, task))""")
@@ -50,10 +60,51 @@ def _replace(db, key, task, tips):
     )
 
 
+def _declare(board, key, opts, needs):
+    """Approve specific registered schema files. Their paths stay on the writer."""
+    paths = {}
+    if opts.provides:
+        paths[""] = opts.provides
+    for spec in opts.accepts:
+        name, _, path = spec.partition("=")
+        if name not in needs or name in paths or not path:
+            raise Problem("invalid_dependencies")
+        paths[name] = path
+    if not paths:
+        return
+    _interface(board, opts.task, paths)
+    board.db.execute(
+        "INSERT INTO team_interfaces VALUES(?,?,?)", (key, opts.task, json.dumps(paths))
+    )
+
+
+def _interface(board, task, paths):
+    registered = json.loads(board._get(task)["body"])["fingerprints"]
+    if not set(paths.values()) <= registered.keys():
+        raise Problem("team_contract_not_registered")
+    files = snapshot(board.root, set(paths.values()), contents=True)
+    shapes = {}
+    for parent, path in paths.items():
+        shapes[parent] = team_contract.parse(files[path], registered[path])
+    return {"provides": shapes.pop("", None), "accepts": shapes}
+
+
 def _source(board, track):
-    return team_source.capture(
+    source = team_source.capture(
         board, track["task"], base_version=track["base_version"], base_run=track["base_run"]
     )
+    if source["state"] not in ("blocked", "withdrawn"):
+        row = board.db.execute(
+            "SELECT paths FROM team_interfaces WHERE room=? AND task=?",
+            (track["room"], track["task"]),
+        ).fetchone()
+        if row:
+            try:
+                source["interface"] = _interface(board, track["task"], json.loads(row[0]))
+            except Problem:
+                # Invalid edits withdraw the last known shape instead of stranding stale peers.
+                return team_source._redacted(source["version"], "blocked")
+    return source
 
 
 def _refresh(board, key, heads):
@@ -75,7 +126,12 @@ def _refresh(board, key, heads):
             if not own and source["state"] == "withdrawn":
                 raise Problem("team_task_not_shareable")
         needs = json.loads(track["needs"])
-        if not own or own["needs"] != needs or any(own[k] != v for k, v in source.items()):
+        if (
+            not own
+            or own["needs"] != needs
+            or own.get("interface") != source.get("interface")
+            or any(own.get(k) != v for k, v in source.items())
+        ):
             history = [*own["parents"], own["revision"]] if own else []
             packet = team_packet.make(key, task, source, needs, history)
             heads[task] = [p for p in tips if p != own] + [packet]
@@ -106,6 +162,57 @@ def _merge(db, key, heads, packets):
         _replace(db, key, task, tips)
 
 
+def _batches(box, packets):
+    """Preserve per-packet publication for folders and older SSH peers."""
+    group = []
+    size = 0
+    for packet in packets:
+        data = memory.encode(packet)
+        if group and (
+            not getattr(box, "batch", False)
+            or len(group) >= box.batch_size
+            or size + len(data) > box.batch_bytes
+        ):
+            yield group
+            group = []
+            size = 0
+        group.append((packet, data))
+        size += len(data)
+    if group:
+        yield group
+
+
+def _publish(board, key, box, packets):
+    sent = 0
+    db = board.db
+    for group in _batches(box, packets):
+        # Earlier uploads may have taken seconds. Check each pending disclosure
+        # immediately before sending, without locking SQLite across network I/O.
+        with db:
+            db.execute("BEGIN")
+            for packet, _ in group:
+                track = db.execute(
+                    "SELECT * FROM team_tracks WHERE room=? AND task=?", (key, packet["task"])
+                ).fetchone()
+                if not track or track["revision"] != packet["revision"]:
+                    raise Problem("memory_sync_retry")
+                if track["stopped"]:
+                    if packet["state"] != "withdrawn":
+                        raise Problem("memory_sync_retry")
+                    continue
+                source = _source(board, track)
+                if packet.get("interface") != source.get("interface") or any(
+                    packet.get(k) != v for k, v in source.items()
+                ):
+                    raise Problem("memory_sync_retry")
+        pairs = [(packet["revision"], data) for packet, data in group]
+        if getattr(box, "batch", False):
+            sent += box.put_many(key, pairs)
+        else:
+            sent += int(box.put(key, *pairs[0]))
+    return sent
+
+
 def sync_once(root, name, box):
     """Download first. A cancelled or now-private job must not publish a cached body."""
     with _open(root, name) as (board, key):
@@ -114,11 +221,14 @@ def sync_once(root, name, box):
         db = board.db
         heads = _load(db, key)
         known = set().union(*(memory_sync._known(None, tips) for tips in heads.values()))
-        remote = box.revisions(key)
+        if hasattr(box, "pull"):
+            remote, prefetched = box.pull(key, known)
+        else:
+            remote, prefetched = box.revisions(key), {}
         incoming = []
         size = 0
         for revision in sorted(remote - known):
-            raw = box.read(key, revision)
+            raw = prefetched.get(revision) or box.read(key, revision)
             size += len(raw)
             if size > MAX_BYTES:
                 raise Problem("memory_sync_limit")
@@ -130,21 +240,7 @@ def sync_once(root, name, box):
             db.execute("BEGIN IMMEDIATE")
             _merge(db, key, heads, incoming)
             outgoing = _refresh(board, key, heads)
-        sent = 0
-        for packet in outgoing:
-            if packet["revision"] not in remote:
-                # A previous SSH upload may have taken seconds. Recheck disclosure and
-                # the source version without holding the database across network I/O.
-                with db:
-                    db.execute("BEGIN")
-                    track = db.execute(
-                        "SELECT * FROM team_tracks WHERE room=? AND task=?", (key, packet["task"])
-                    ).fetchone()
-                    if not track["stopped"] and any(
-                        packet[k] != v for k, v in _source(board, track).items()
-                    ):
-                        raise Problem("memory_sync_retry")
-                sent += int(box.put(key, packet["revision"], memory.encode(packet)))
+        sent = _publish(board, key, box, (p for p in outgoing if p["revision"] not in remote))
         return {
             "name": name,
             "sent": sent,
@@ -175,6 +271,7 @@ def _change(board, key, opts, heads):
         if task in heads:
             raise Problem("team_task_exists")
         needs = _inputs(opts, status)
+        _declare(board, key, opts, needs)
         db.execute(
             "INSERT INTO team_tracks (room,task,needs,stopped) VALUES(?,?,?,0)",
             (key, task, json.dumps(needs)),
@@ -215,8 +312,18 @@ def _read(task, heads, status, expect):
     return result | {
         "untrusted": {
             k: row[k]
-            for k in ("state", "digest", "goal", "context", "evidence", "queue", "reply", "check")
-            if row[k]
+            for k in (
+                "state",
+                "digest",
+                "goal",
+                "context",
+                "evidence",
+                "queue",
+                "reply",
+                "check",
+                "interface",
+            )
+            if row.get(k)
         }
     }
 
@@ -280,10 +387,14 @@ def _plan(db, key, heads, status):
         entry = {"task": task, "revision": item["revision"]}
         if phase == "needs_rebase" and task in local:
             row = heads[task][0]
+            if "compatibility" in item:
+                entry["compatibility"] = item["compatibility"]
             items.append(
                 entry
                 | {
-                    "action": "adapt",
+                    "action": "inspect_contract"
+                    if team_graph.needs_inspection(item.get("compatibility", {}))
+                    else "adapt",
                     "changed": item["changed"],
                     "inputs": {parent: status[parent]["revision"] for parent in row["needs"]},
                 }
@@ -328,7 +439,7 @@ def overview(board):
         )
     }
     rows = [
-        {k: v for k, v in item.items() if k != "revision"}
+        {k: v for k, v in item.items() if k not in ("revision", "compatibility")}
         for item in status.values()
         if not item.get("reviewed_here")
         and (
@@ -361,6 +472,11 @@ def run(root, opts):
         raise Problem("team_dedicated_pair_required")
     if hasattr(opts, "task"):
         memory.check_name(opts.task)
+    if opts.action == "serve":
+        from local_mcp import team_mcp
+
+        team_mcp.serve(root, opts)
+        raise SystemExit(0)
     if opts.action == "sync":
         raise SystemExit(memory_sync.run(root, opts, transfer=sync_once))
     with _open(root, opts.name) as (board, key), board.db:

@@ -790,3 +790,32 @@ def test_pinned_config_supports_leading_dash_task(host):
     )
     cfg = remote.server_config(host.root, options(task="-draft"))
     assert "--task=-draft" in cfg["args"]
+
+
+def test_versioned_worker_reply_matches_the_exact_dispatched_offer(host, monkeypatch):
+    def worker(argv, payload, timeout):
+        return response(payload, version=json.loads(payload)["version"])
+
+    monkeypatch.setattr(remote, "_request", worker)
+    assert remote.run(host.root, options())["status"] == "answered"
+
+
+def test_versioned_reply_needs_a_known_version_and_strict_integer():
+    raw = response(b'{"id":"x"}', version=1)
+    assert remote._parse(raw, "x", 1) == (ANSWER, {})
+    with pytest.raises(Problem, match="invalid_worker_response"):
+        remote._parse(raw, "x")
+    with pytest.raises(Problem, match="invalid_worker_response"):
+        remote._parse(response(b'{"id":"x"}', version=True), "x", 1)
+
+
+@pytest.mark.parametrize("bad", [True, False, None, "3", 3.0, 0, -1, 1, 4])
+def test_invalid_reply_version_keeps_the_offer_open(host, monkeypatch, bad):
+    def worker(argv, payload, timeout):
+        assert json.loads(payload)["version"] == 3
+        return response(payload, version=bad)
+
+    monkeypatch.setattr(remote, "_request", worker)
+    with pytest.raises(Problem, match="invalid_worker_response"):
+        remote.run(host.root, options())
+    assert exchange.status(host, TASK)["status"] == "open"

@@ -1,0 +1,14 @@
+run,elapsed_s,tool,observation
+clean,0.882,team_plan,unexpected_response_version
+clean,1.823,team_rebase,claimed
+clean,2.607,inspect_client,read
+clean,8.678,replace_text,saved_declaration
+clean,27.841,replace_text,saved_parser
+clean,31.315,replace_text,saved_parser
+clean,38.372,run_tests,126_passed_2_failed_stop_after_two
+clean,41.635,replace_text,saved_parser
+clean,51.883,run_tests,238_passed
+clean,54.667,team_finish,reported_done
+meaning2,0.914,team_plan,inspect_contract
+meaning2,3.336,inspect_client,read
+meaning2,14.845,task_complete,stopped

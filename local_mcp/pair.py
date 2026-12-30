@@ -253,13 +253,31 @@ def add_team_parser(cmd):
         "plan",
         "read",
         "reviewed",
+        "serve",
         "sync",
         "follow",
     ):
         p = verbs.add_parser(action, allow_abbrev=False)
         p.add_argument("name", help="Dedicated memory pairing name")
-        if action in ("track", "rebase", "read", "reviewed", "untrack"):
+        if action in ("track", "rebase", "read", "reviewed", "untrack", "serve"):
             p.add_argument("task")
+        if action == "serve":
+            p.add_argument(
+                "--allow-adapt",
+                action="store_true",
+                help="Allow pinned rebase, claim and verified finish for one task",
+            )
+        if action == "track":
+            p.add_argument(
+                "--provides", metavar="FILE", help="Publish the registered JSON service contract"
+            )
+            p.add_argument(
+                "--accepts",
+                action="append",
+                default=[],
+                metavar="TASK=FILE",
+                help="Compare an input with a registered client contract",
+            )
         if action in ("track", "rebase"):
             p.add_argument("--needs", action="append", default=[], metavar="TASK=REVISION")
         if action in ("rebase", "untrack", "read", "reviewed"):
@@ -445,8 +463,14 @@ def main():
     )
     discover.add_argument("files", nargs="*", help="Project-relative source files")
     discover.add_argument("--task", help="Read the scope of an existing local task")
-    discover.add_argument(
+    selection = discover.add_mutually_exclusive_group()
+    selection.add_argument(
         "--first", action="store_true", help="Select only the top match per source file"
+    )
+    selection.add_argument(
+        "--all-matches",
+        action="store_true",
+        help="All name and direct import matches (64 test files max, default two per source)",
     )
     discover.add_argument(
         "--run", action="store_true", help="Run selected tests in a trusted project"
@@ -485,7 +509,12 @@ def main():
                 from local_mcp.discovery import discover as select_tests
 
                 result = select_tests(
-                    root, opts.files, task=opts.task, run=opts.run, first=opts.first
+                    root,
+                    opts.files,
+                    task=opts.task,
+                    run=opts.run,
+                    first=opts.first,
+                    all_matches=opts.all_matches,
                 )
                 print(json.dumps(result, ensure_ascii=False))
                 if opts.run and result.get("execution", {}).get("status") != "passed":

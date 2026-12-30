@@ -4,6 +4,10 @@
 
 ## 0.7.0（尚未发布）
 
+- 改了共用函数，可以用 `discover --all-matches` 找出所有同名或直接导入的测试文件。SSH 接收端现在还能核对回件中的任务版本，示例程序加 `--echo-version` 就会带上这个字段。
+- 给 `team track` 加上 `--provides` 或 `--accepts`，让 Relay [先检查接口是否兼容](local_mcp/README.zh-CN.md#先看看客户端要不要改)。两端都升级后再共享声明。上游新版通过检查且保持兼容时，下游可以照旧用。
+- 用 `team serve NAME TASK` [把一项下游任务交给编程助手](local_mcp/README.zh-CN.md#只把客户端这一项交给编程助手)。兼容的改动可以跳过，拿不准的先核对。加上 `--allow-adapt` 后，助手还能认领任务、接续符合条件的中断工作，重新验证后登记结果。
+- 两端都支持时，团队任务会通过 SSH 分批收发。配对和通道校验照常进行。
 - [跨机协作](local_mcp/README.zh-CN.md#跨机协作)可以通过共享目录或 SSH 同步选中的任务、回件和验收摘要。上游换了版本，受影响的回件会暂时搁置。已经复核过的回件，只要版本和本机文件没变，就不用再看一遍。
 - 想简短看一眼队列，用 `queue list --compact`。想把回件和原任务的版本对起来，用 `queue report --targets`。排查笔记同步问题时，可以用 `memory service NAME status --advice`。不加选项时，原来的输出保持不变。
 - 新会话用 `auto read --facts --compact` 少读一遍重复信息。按原来的设置再开启一次自动交接，就能更新本机由 Relay 写入、未经修改的说明。旧的读取方式照常可用。

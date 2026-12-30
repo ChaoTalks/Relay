@@ -326,7 +326,7 @@ class Board:
         doc["state"] = "open"
         return self._publish("work_release", row["task"], row["version"] + 1, doc, now, 0)
 
-    def _change(self, method, a, now):
+    def _change(self, method, a, now, *, team_rebase=False):
         task = a["task"]
         if method == "work_create":
             if self.db.execute("SELECT 1 FROM heads WHERE task=?", (task,)).fetchone():
@@ -364,7 +364,8 @@ class Board:
             if doc["state"] == "done" and not (
                 method == "work_claim"
                 and (
-                    check["dependency_status"] == "review"
+                    team_rebase
+                    or check["dependency_status"] == "review"
                     or (changed and "observed" in a)
                     or (
                         check["verification"] == "required"

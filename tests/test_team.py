@@ -1,5 +1,6 @@
 """Paired CLI sessions in isolated local projects. No device login or worker required."""
 
+import io
 import json
 import sys
 from contextlib import closing
@@ -7,9 +8,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from local_mcp import exchange, memory_folder, memory_sync, pair, remote
+from local_mcp import exchange, memory_folder, memory_sync, pair, remote, team_mcp
 from local_mcp.server import invoke
-from local_mcp.store import Board
+from local_mcp.store import Board, Problem
 
 
 @pytest.fixture
@@ -314,6 +315,12 @@ def test_team_plan_keeps_unrelated_work_out_and_waits_for_transitive_input(sites
         "inputs": {"orders": latest},
         "changed": ["orders"],
     }
+    call = team_mcp.Assignment(client, "dev", "web", allow_adapt=True)
+    plan = call("team_plan", {})
+    assert plan["action"] == "inspect_contract"
+    assert plan["compatibility"]["orders"]["reasons"] == ["missing_contract"]
+    with pytest.raises(Problem, match="team_plan_required"):
+        call("team_rebase", {})
     cli(
         client,
         "team",
@@ -423,3 +430,419 @@ def test_reviewed_here_tracks_local_files_without_promoting_a_dependency(sites, 
     sync(cli, home, peer)
     latest = cli(peer, "team", "read", "dev", "service")
     cli(peer, *mark, latest["revision"], "--files", "client.py", error="team_review_unavailable")
+
+
+def interface(*, semantics="orders_v1", cursor="string", **fields):
+    return {
+        "semantics": semantics,
+        "request": {"fields": {}, "required": [], "extra": False},
+        "response": {
+            "fields": {"cursor": cursor, **fields},
+            "required": ["cursor"],
+            "extra": False,
+        },
+    }
+
+
+def declare(root, task, body):
+    """Change only the registered file. Keep both schema and path out of shared prose."""
+    with closing(Board(root, "author")) as board:
+        version = board._get(task)["version"]
+        invoke(board, "work_claim", {"task": task, "version": version})
+        (root / (task + ".txt")).write_text(body if isinstance(body, str) else json.dumps(body))
+        view = invoke(board, "work_read", {"task": task})
+        invoke(
+            board,
+            "work_update",
+            {
+                "task": task,
+                "version": view["version"],
+                "state": "open",
+                "observed": view["observed"],
+                "context": "Current schema",
+                "next_step": "Check consumers",
+            },
+        )
+
+
+@pytest.fixture
+def linked_orders(sites, cli):
+    api, client, _ = sites
+    create(api, "orders")
+    declare(api, "orders", interface())
+    source = cli(api, "team", "track", "dev", "orders", "--provides", "orders.txt")
+    sync(cli, api, client)
+    create(client, "web")
+    accepted = interface()
+    accepted["response"]["extra"] = True
+    declare(client, "web", accepted)
+    web = cli(
+        client,
+        "team",
+        "track",
+        "dev",
+        "web",
+        "--needs",
+        "orders=" + source["revision"],
+        "--accepts",
+        "orders=web.txt",
+    )
+    create(client, "release")
+    cli(client, "team", "track", "dev", "release", "--needs", "web=" + web["revision"])
+    sync(cli, client, api)
+    return source["revision"], web["revision"]
+
+
+def test_compatible_new_field_requires_proof_then_keeps_old_pin(sites, cli, linked_orders):
+    api, client, room = sites
+    original, web = linked_orders
+    declare(api, "orders", interface(total="integer"))
+    sync(cli, api, client)
+    wait, adapt = cli(client, "team", "plan", "dev")["items"]
+    assert wait["blocked_by"] == ["web"]
+    assert adapt["action"] == "inspect_contract"
+    assert adapt["compatibility"]["orders"] == {
+        "status": "unknown",
+        "reasons": ["unverified_provider"],
+    }
+    verify(cli, api, "orders")
+    sync(cli, api, client)
+    for root in (client, api):
+        assert not cli(root, "team", "plan", "dev")["items"]
+        current = cli(root, "team", "read", "dev", "orders")
+        assert current["revision"] != original
+        assert current["untrusted"]["interface"]["provides"] == interface(total="integer")
+        item = cli(root, "team", "read", "dev", "web", "--expect", web)
+        assert item["phase"] == "ready" and item["needs"] == {"orders": original}
+        assert item["compatibility"]["orders"] == {"status": "compatible", "reasons": []}
+        assert cli(root, "team", "read", "dev", "release")["phase"] == "ready"
+    payloads = "".join(path.read_text() for path in room.glob("*.json"))
+    assert "orders.txt" not in payloads and "web.txt" not in payloads
+
+
+@pytest.mark.parametrize(
+    ("change", "status", "reason"),
+    [
+        (interface(cursor="string?"), "breaking", "response.cursor string? -> string"),
+        (interface(semantics="orders_v2"), "unknown", "semantics_changed"),
+    ],
+)
+def test_change_holds_release_until_consumer_adapts_and_rechecks(
+    sites, cli, linked_orders, change, status, reason
+):
+    api, client, _ = sites
+    declare(api, "orders", change)
+    verify(cli, api, "orders")
+    sync(cli, api, client)
+    wait, adapt = cli(client, "team", "plan", "dev")["items"]
+    assert wait["task"] == "release" and wait["action"] == "wait"
+    assert adapt["task"] == "web"
+    assert adapt["action"] == ("inspect_contract" if status == "unknown" else "adapt")
+    assert adapt["compatibility"]["orders"] == {"status": status, "reasons": [reason]}
+    assert "untrusted" not in cli(api, "team", "read", "dev", "web")
+    cli(
+        client,
+        "team",
+        "rebase",
+        "dev",
+        "web",
+        "--expect",
+        adapt["revision"],
+        "--needs",
+        "orders=" + adapt["inputs"]["orders"],
+    )
+    # A new pin and even passing tests cannot repair an incompatible declaration.
+    verify(cli, client, "web")
+    assert cli(client, "team", "read", "dev", "web")["phase"] == "needs_rebase"
+    declare(client, "web", change)
+    assert cli(client, "team", "read", "dev", "web")["phase"] == "blocked"
+    verify(cli, client, "web")
+    sync(cli, client, api)
+    assert cli(api, "team", "read", "dev", "web")["phase"] == "ready"
+    (release,) = cli(client, "team", "plan", "dev")["items"]
+    assert release["action"] == "adapt" and release["changed"] == ["web"]
+    cli(
+        client,
+        "team",
+        "rebase",
+        "dev",
+        "release",
+        "--expect",
+        release["revision"],
+        "--needs",
+        "web=" + release["inputs"]["web"],
+    )
+    verify(cli, client, "release")
+    sync(cli, client, api)
+    assert cli(api, "team", "read", "dev", "release")["phase"] == "ready"
+
+
+def test_invalid_contract_registration_rolls_back(sites, cli):
+    home, _, _ = sites
+    create(home, "api")
+    (home / "other.txt").write_text(json.dumps(interface()))
+    track = ("team", "track", "dev", "api")
+    cli(home, *track, "--provides", "other.txt", error="team_contract_not_registered")
+    cli(home, *track, "--accepts", "other=api.txt", error="invalid_dependencies")
+    for bad in (
+        '{"semantics":"duplicate",' + json.dumps(interface())[1:],
+        interface() | {"example": "private"},
+        " " * 16385 + json.dumps(interface()),
+    ):
+        declare(home, "api", bad)
+        cli(home, *track, "--provides", "api.txt", error="invalid_team_contract")
+    assert not cli(home, "team", "list", "dev")["items"]
+    declare(home, "api", interface())
+    assert cli(home, *track, "--provides", "api.txt")["phase"] == "ready"
+
+
+@pytest.mark.parametrize("checkpointed", [True, False])
+def test_unsafe_edit_withdraws_declared_shape_and_holds_consumers(
+    sites, cli, linked_orders, checkpointed
+):
+    api, client, room = sites
+    private = interface() | {"example": "not-for-peers"}
+    if checkpointed:
+        declare(api, "orders", private)
+    else:
+        (api / "orders.txt").write_text(json.dumps(private))
+    sync(cli, api, client)
+    item = cli(client, "team", "read", "dev", "orders")
+    assert item["phase"] == "blocked" and "untrusted" not in item
+    assert cli(client, "team", "read", "dev", "web")["blocked_by"] == ["orders"]
+    assert cli(client, "team", "read", "dev", "release")["blocked_by"] == ["web"]
+    packets = [json.loads(path.read_text()) for path in room.glob("*.json")]
+    (current,) = [row for row in packets if row["revision"] == item["revision"]]
+    assert "interface" not in current and "not-for-peers" not in json.dumps(packets)
+
+
+@pytest.fixture
+def assigned_orders(sites, cli, linked_orders):
+    api, client, _ = sites
+    declare(api, "orders", interface(cursor="string?"))
+    verify(cli, api, "orders")
+    sync(cli, api, client)
+    return team_mcp.Assignment(client, "dev", "web", allow_adapt=True)
+
+
+@pytest.mark.parametrize("adapt", [False, True])
+def test_team_serve_scopes_stdio_to_one_task_and_explicit_tools(
+    sites, assigned_orders, monkeypatch, capsys, adapt
+):
+    _, client, _ = sites
+    messages = [
+        {"method": "tools/list"},
+        {"method": "initialize", "params": {"protocolVersion": "2025-06-18"}},
+        {"method": "tools/list"},
+        {"method": "tools/call", "params": {"name": "team_rebase"}},
+        {"method": "tools/call", "params": {"name": "team_plan", "arguments": {"task": "release"}}},
+        {"method": "tools/call", "params": {"name": "team_plan"}},
+        {"method": "tools/call", "params": {"name": "work_read", "arguments": {"task": "release"}}},
+    ]
+    if adapt:
+        messages.append({"method": "tools/call", "params": {"name": "team_rebase"}})
+    wire = "".join(
+        json.dumps({"jsonrpc": "2.0", "id": i, **m}) + "\n" for i, m in enumerate(messages)
+    )
+    argv = ["relay", "--project", str(client), "team", "serve", "dev", "web"]
+    if adapt:
+        argv.append("--allow-adapt")
+    monkeypatch.setattr(sys, "argv", argv)
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(wire.encode())))
+    with pytest.raises(SystemExit) as stop:
+        pair.main()
+    assert stop.value.code == 0
+    out, err = capsys.readouterr()
+    assert not err
+    responses = [json.loads(line) for line in out.splitlines()]
+    assert [r["id"] for r in responses] == list(range(len(messages)))
+    assert responses[0]["error"]["code"] == -32002
+    assert responses[1]["result"]["serverInfo"]["name"] == "relay_team"
+    tools = responses[2]["result"]["tools"]
+    assert [t["name"] for t in tools] == (
+        ["team_plan", "team_rebase", "team_finish"] if adapt else ["team_plan"]
+    )
+    assert all(not t["inputSchema"]["additionalProperties"] for t in tools)
+    errors = [r["result"]["isError"] for r in responses[3:7]]
+    assert errors == [True, True, False, True]
+    rebase, scope, plan, other = [
+        json.loads(r["result"]["content"][0]["text"]) for r in responses[3:7]
+    ]
+    assert rebase["error"] == ("team_plan_required" if adapt else "unknown_tool")
+    assert scope["error"] == "invalid_arguments" and other["error"] == "unknown_tool"
+    assert (plan["task"], plan["action"]) == ("web", "adapt")
+    assert set(plan["untrusted_inputs"]) == {"orders"}
+    assert plan["untrusted_inputs"]["orders"]["provides"] == interface(cursor="string?")
+    assert "release" not in json.dumps(plan) and "web.txt" not in out
+    if adapt:
+        assert json.loads(responses[-1]["result"]["content"][0]["text"])["claimed"]
+    with closing(Board(client, "observer")) as board:
+        web = invoke(board, "work_read", {"task": "web"})
+        assert web["state"] == "open" and web["owner"] is None
+        assert web["action"] == ("work_release" if adapt else "work_update")
+
+
+def test_assignment_refuses_stale_inputs_before_claim_and_finish(sites, cli, assigned_orders):
+    api, client, _ = sites
+    call = assigned_orders
+    assert call("team_plan", {})["action"] == "adapt"
+    declare(api, "orders", interface(cursor="string?", total="integer"))
+    sync(cli, api, client)
+    with pytest.raises(Problem, match="team_dependency_changed"):
+        call("team_rebase", {})
+    plan = call("team_plan", {})
+    assert plan["action"] == "inspect_contract"
+    assert plan["compatibility"]["orders"]["reasons"] == ["unverified_provider"]
+    verify(cli, api, "orders")
+    sync(cli, api, client)
+    assert call("team_plan", {})["untrusted_inputs"]["orders"]["context"] == "Current schema"
+    assert call("team_rebase", {})["claimed"]
+    (client / "web.txt").write_text(json.dumps(interface(cursor="string?")))
+    verify(cli, client, "web")
+    sync(cli, client, api)
+    update(api, "orders", "Another change")
+    sync(cli, api, client)
+    with pytest.raises(Problem, match="team_dependency_changed"):
+        call("team_finish", {"summary": "Handled nullable cursors"})
+    assert cli(client, "read", "web")["state"] == "active"
+
+
+def test_assignment_requires_current_verified_compatible_edits(sites, cli, assigned_orders):
+    api, client, _ = sites
+    call = assigned_orders
+    summary = {"summary": "Handled nullable cursors"}
+    update(client, "web", "Reviewed previous interface", state="done")
+    with closing(Board(client, "observer")) as board, pytest.raises(Problem, match="already_done"):
+        invoke(board, "work_claim", {"task": "web", "version": board._get("web")["version"]})
+    with pytest.raises(Problem, match="team_claim_required"):
+        call("team_finish", summary)
+    with pytest.raises(Problem, match="invalid_arguments"):
+        call("team_finish", summary | {"command": "test"})
+    verify(cli, client, "web")
+    call("team_plan", {})
+    assert call("team_rebase", {})["claimed"]
+    with pytest.raises(Problem, match="team_plan_required"):
+        call("team_rebase", {})
+    with pytest.raises(Problem, match="verification_required"):
+        call("team_finish", summary)
+    verify(cli, client, "web")
+    with pytest.raises(Problem, match="team_result_not_ready"):
+        call("team_finish", summary)
+    path = client / "web.txt"
+    path.write_text(json.dumps(interface(cursor="string?")))
+    cli(client, "verify", "web", sys.executable, "-I", "-c", "raise SystemExit(1)", code=1)
+    with pytest.raises(Problem, match="verification_required"):
+        call("team_finish", summary)
+    verify(cli, client, "web")
+    path.write_text(path.read_text() + "\n")
+    with pytest.raises(Problem, match="verification_required"):
+        call("team_finish", summary)
+    proof = verify(cli, client, "web")
+    with pytest.raises(Problem, match="team_result_not_ready"):
+        call("team_finish", {"summary": "See src/private.py"})
+    assert cli(client, "read", "web")["state"] == "active"
+    done = call("team_finish", summary)
+    assert done["phase"] == "reported_done" and done["check"] == "passed"
+    assert done["input_digest"] == proof["input_digest"]
+    with pytest.raises(Problem, match="team_claim_required"):
+        call("team_finish", summary)
+    sync(cli, client, api)
+    received = cli(api, "team", "read", "dev", "web", "--expect", done["revision"])
+    assert received["phase"] == "reported_done"
+    assert received["untrusted"]["context"] == summary["summary"]
+    assert received["untrusted"]["check"]["input_digest"] == proof["input_digest"]
+
+
+@pytest.fixture
+def interrupted_orders(sites, cli, assigned_orders, monkeypatch):
+    api, client, _ = sites
+    path = client / "web.txt"
+
+    def disconnect(name, instructions, tools, call):
+        assert call("team_plan", {})["action"] == "adapt"
+        assert call("team_rebase", {})["claimed"]
+        path.write_text(json.dumps(interface(cursor="string?")))
+        verify(cli, client, "web")
+        # EOF before a finish should release the lease without publishing these edits.
+
+    monkeypatch.setattr(team_mcp.server, "serve_tools", disconnect)
+    team_mcp.serve(client, SimpleNamespace(name="dev", task="web", allow_adapt=True))
+    assert cli(client, "read", "web")["state"] == "open"
+    sync(cli, client, api)
+    remote = cli(api, "team", "read", "dev", "web")
+    assert remote["phase"] == "blocked" and "untrusted" not in remote
+    return team_mcp.Assignment(client, "dev", "web", allow_adapt=True)
+
+
+def test_interrupted_team_edit_requires_reclaim_and_new_proof(sites, cli, interrupted_orders):
+    api, client, _ = sites
+    call = interrupted_orders
+    plan = call("team_plan", {})
+    assert plan["action"] == "adapt" and plan["resume"] and plan["hint"]
+    assert plan["untrusted_inputs"]["orders"]["provides"] == interface(cursor="string?")
+    assert call("team_rebase", {})["claimed"]
+    summary = {"summary": "Accepted nullable cursor"}
+    with pytest.raises(Problem, match="verification_required"):
+        call("team_finish", summary)
+    proof = verify(cli, client, "web")
+    done = call("team_finish", summary)
+    sync(cli, client, api)
+    result = cli(api, "team", "read", "dev", "web", "--expect", done["revision"])
+    assert result["phase"] == "reported_done"
+    assert result["untrusted"]["check"]["input_digest"] == proof["input_digest"]
+    assert call("team_plan", {})["action"] == "skip"
+
+
+@pytest.mark.parametrize("change", ["drift", "upstream", "deleted"])
+def test_interrupted_claim_rechecks_local_files_and_dependency_pins(
+    sites, cli, interrupted_orders, change
+):
+    api, client, _ = sites
+    call = interrupted_orders
+    assert call("team_plan", {})["resume"]
+    path = client / "web.txt"
+    if change == "upstream":
+        declare(api, "orders", interface(semantics="orders_v2"))
+        verify(cli, api, "orders")
+        sync(cli, api, client)
+    elif change == "deleted":
+        path.unlink()
+    else:
+        path.write_text(path.read_text() + "\n")
+    with pytest.raises(Problem, match="team_revision_changed"):
+        call("team_rebase", {})
+    assert cli(client, "read", "web")["state"] == "open"
+    fresh = call("team_plan", {})
+    if change == "drift":
+        assert fresh["resume"]
+    else:
+        assert fresh["phase"] == "blocked" and "untrusted_inputs" not in fresh
+        with pytest.raises(Problem, match="team_plan_required"):
+            call("team_rebase", {})
+
+
+@pytest.mark.parametrize(
+    ("semantics", "proof", "action", "reasons"),
+    [
+        ("orders_v1", True, "skip", []),
+        ("orders_v1", False, "inspect_contract", ["unverified_provider"]),
+        ("orders_v2", True, "inspect_contract", ["semantics_changed"]),
+    ],
+)
+def test_compatible_or_unknown_replan_clears_prior_permission_to_claim(
+    sites, cli, assigned_orders, semantics, proof, action, reasons
+):
+    api, client, _ = sites
+    call = assigned_orders
+    assert call("team_plan", {})["action"] == "adapt"
+    declare(api, "orders", interface(semantics=semantics, total="integer"))
+    if proof:
+        verify(cli, api, "orders")
+    sync(cli, api, client)
+    plan = call("team_plan", {})
+    assert plan["action"] == action and plan["hint"]
+    assert plan["compatibility"]["orders"]["reasons"] == reasons
+    assert "untrusted_inputs" not in plan
+    with pytest.raises(Problem, match="team_plan_required"):
+        call("team_rebase", {})
+    assert cli(client, "read", "web")["state"] == "open"

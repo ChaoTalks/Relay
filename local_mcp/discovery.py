@@ -20,6 +20,8 @@ DIRECTORY = re.compile(r"\w[\w-]*(?:/\w[\w-]*)*")
 TEST = re.compile(r"(?:test_[\w-]+|\w[\w-]*_test)\.py")
 CONFIGS = ("pytest.ini", "pyproject.toml", "conftest.py", "setup.cfg", "tox.ini")
 FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+# Keep the existing worst-case execution bound (32 sources times two matches).
+MAX_SELECTED = 64
 
 
 def _directories(config):
@@ -110,7 +112,7 @@ def _scope(root, files, task):
     return view["files"], (view["version"], view["input_digest"])
 
 
-def _plan(root, files, task, first):
+def _plan(root, files, task, limit):
     scope, pin = _scope(root, files, task)
     if not 1 <= len(scope) <= 32:
         raise Problem("invalid_discovery_scope")
@@ -147,6 +149,7 @@ def _plan(root, files, task, first):
             except (ValueError, SyntaxError, RecursionError) as exc:
                 raise Problem("invalid_test_source", file=path) from exc
     matches = {}
+    selected = set()
     for source in sorted(set(scope)):
         module = source.removeprefix("src/").removesuffix(".py").replace("/", ".")
         if source.endswith("/__init__.py"):
@@ -161,13 +164,15 @@ def _plan(root, files, task, first):
                     ranked.append((not same, -refs, path))
         matches[source] = [
             {"file": path, "by": "name" if not different else "import", "references": -negative}
-            for different, negative, path in sorted(ranked)[: 1 if first else 2]
+            for different, negative, path in sorted(ranked)[:limit]
         ]
+        selected.update(match["file"] for match in matches[source])
+        if len(selected) > MAX_SELECTED:
+            raise Problem("test_selection_limit", limit=MAX_SELECTED)
     missing = [k for k, v in matches.items() if not v]
-    selected = sorted({m["file"] for group in matches.values() for m in group})
     return {
         "route": "review" if missing else "local",
-        "tests": selected,
+        "tests": sorted(selected),
         "matches": matches,
         "unmatched": missing,
         "snapshot": content_id([state, pin]),
@@ -175,17 +180,20 @@ def _plan(root, files, task, first):
     }
 
 
-def discover(root, files, *, task=None, run=False, first=False):
+def discover(root, files, *, task=None, run=False, first=False, all_matches=False):
     if bool(files) == bool(task):
         raise Problem("invalid_discovery_scope")
+    if first and all_matches:
+        raise Problem("conflicting_discovery_selection")
+    limit = None if all_matches else (1 if first else 2)
     start = time.monotonic()
-    plan = _plan(root, files, task, first)
+    plan = _plan(root, files, task, limit)
     plan["discovery_ms"] = round((time.monotonic() - start) * 1000, 3)
     if run and plan["route"] == "local":
         result = verification.run_pytest(root, plan["tests"])
         plan["execution"] = result
         try:
-            current = _plan(root, files, task, first)["snapshot"] == plan["snapshot"]
+            current = _plan(root, files, task, limit)["snapshot"] == plan["snapshot"]
         except (Problem, OSError, ValueError, sqlite3.Error):
             current = False
         if not current:

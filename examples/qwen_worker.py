@@ -164,6 +164,9 @@ def generate(model, brief, *, regression_json=False, qwen4=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
+    parser.add_argument(
+        "--echo-version", action="store_true", help="Include the offer version in the reply"
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--regression-json", action="store_true")
     mode.add_argument("--qwen4", action="store_true", help="Spark FP8 review with tokenizer-compat")
@@ -180,7 +183,10 @@ def main():
             regression_json=opts.regression_json,
             qwen4=opts.qwen4,
         )
-        print(json.dumps({"id": item["id"], "answer": answer, "metrics": metrics}), file=wire)
+        result = {"id": item["id"], "answer": answer, "metrics": metrics}
+        if opts.echo_version:
+            result["version"] = item["version"]
+        print(json.dumps(result), file=wire)
 
 
 if __name__ == "__main__":

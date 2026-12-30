@@ -130,3 +130,246 @@ def test_model_reply_limit_remains_narrow():
     with pytest.raises(Problem, match="worker_response_too_large"):
         remote._request(argv, b"test", 5)
     assert len(remote._request(argv, b"test", 5, limit=32769)) == 32769
+
+
+STREAM = "rt-" + "a" * 48
+
+
+def team_record(task, *, pad=0, stream=STREAM):
+    from local_mcp import team_packet, team_source
+
+    packet = team_packet.make(stream, task, team_source._redacted(1, "blocked"), {}, [])
+    data = memory.encode(packet)
+    if pad:
+        data = data[:-1].ljust(pad - 1) + b"\n"
+    return packet["revision"], data
+
+
+@pytest.fixture
+def paired(monkeypatch, tmp_path):
+    room = tmp_path / "team"
+    with memory_folder.open_folder(None, room, init=True) as folder:
+        channel = folder.channel
+    ops = []
+
+    def serve(argv, payload, timeout, *, limit):
+        path, pin, op, *_ = json.loads(payload)
+        assert path == str(room) and pin == channel
+        assert len(payload) <= memory_ssh.REQUEST_LIMIT
+        ops.append(op)
+        data = json.dumps(memory_ssh._serve(payload), separators=(",", ":")).encode()
+        assert len(data) <= limit
+        return data
+
+    monkeypatch.setattr(remote, "_request", serve)
+    with memory_ssh.open_ssh("host", CLI, str(room), team_pin=channel) as box:
+        yield box, room, ops
+
+
+def test_pinned_team_uses_one_idle_call_and_one_batch_per_direction(paired):
+    box, room, ops = paired
+    pairs = [team_record(f"task-{i}") for i in range(5)]
+    assert box.pull(STREAM, set()) == (set(), {})
+    assert box.batch and ops == ["pull"]
+    assert box.put_many(STREAM, pairs) == 5
+    assert box.put_many(STREAM, pairs) == 0
+    known = {pairs[0][0]}
+    assert box.pull(STREAM, known) == (set(dict(pairs)), dict(pairs[1:]))
+    assert box.pull(STREAM, set(dict(pairs))) == (set(dict(pairs)), {})
+    assert ops == ["pull", "put_many", "put_many", "pull", "pull"]
+    path = next(room.glob("*.json"))
+    path.write_bytes(path.read_bytes()[:-1])
+    with pytest.raises(Problem, match="folder_incomplete"):
+        box.pull(STREAM, set(dict(pairs)))
+
+
+def test_team_batch_validates_every_entry_before_publication_and_pins_each_call(paired):
+    box, room, _ = paired
+    rev, raw = team_record("first")
+    other, _ = team_record("second")
+    box.pull(STREAM, set())
+    with pytest.raises(Problem, match="memory_checksum_mismatch"):
+        box.put_many(STREAM, [(rev, raw), (other, raw)])
+    with pytest.raises(Problem, match="invalid_memory_transport"):
+        box.put_many(STREAM, [(rev, raw), (rev, raw)])
+    with pytest.raises(Problem, match="invalid_memory_transport"):
+        box.put_many("selected", [(rev, raw)])
+    assert not list(room.glob("*.json"))
+    room.rename(room.parent / "previous")
+    with memory_folder.open_folder(None, room, init=True):
+        with pytest.raises(Problem, match="memory_channel_changed"):
+            box.put_many(STREAM, [(rev, raw)])
+        with pytest.raises(Problem, match="memory_channel_changed"):
+            box.pull(STREAM, set())
+        assert not list(room.glob("*.json"))
+
+
+def test_team_pull_large_frames_leave_remaining_packets_for_single_reads(paired):
+    box, room, ops = paired
+    pairs = [team_record(f"large-{i}", pad=memory_folder.LIMIT) for i in range(2)]
+    with memory_folder.open_folder(None, room) as folder:
+        for rev, data in pairs:
+            assert folder.put(STREAM, rev, data)
+    ids, prefetched = box.pull(STREAM, set())
+    assert ids == set(dict(pairs)) and len(prefetched) == 1
+    assert {rev: prefetched.get(rev) or box.read(STREAM, rev) for rev in ids} == dict(pairs)
+    with pytest.raises(Problem, match="invalid_memory_transport"):
+        box.put_many(STREAM, pairs)
+    assert ops == ["pull", "read"]
+
+
+def provider_record():
+    from local_mcp import team_packet, team_source
+
+    empty = {"fields": {}, "required": [], "extra": False}
+    contract = {"semantics": "ping", "request": empty, "response": empty}
+    source = team_source._redacted(1, "open") | {
+        "goal": "Check service",
+        "context": "Probe",
+        "digest": REV,
+        "interface": {"provides": contract, "accepts": {}},
+    }
+    packet = team_packet.make(STREAM, "service", source, {}, [])
+    return packet["revision"], memory.encode(packet)
+
+
+def test_overflowing_known_hints_still_negotiate_the_peer_format(paired):
+    box, _, ops = paired
+    known = {f"{i:064x}" for i in range(memory_ssh.MAX_KNOWN + 1)}
+    assert box.pull(STREAM, known) == (set(), {})
+    assert box.batch and box.put_many(STREAM, [provider_record()]) == 1
+    assert ops == ["pull", "put_many"]
+
+
+def test_team_pull_previous_peer_uses_pinned_legacy_commands(paired, monkeypatch):
+    box, _, ops = paired
+    old_request = remote._request
+
+    def older_peer(argv, payload, timeout, *, limit):
+        _, pin, op, *_ = json.loads(payload)
+        assert pin == box.channel
+        if op == "pull":
+            ops.append(op)
+            return b'["error","invalid_memory_transport"]'
+        return old_request(argv, payload, timeout, limit=limit)
+
+    monkeypatch.setattr(remote, "_request", older_peer)
+    rev, data = team_record("legacy")
+    assert box.pull(STREAM, set()) == (set(), {})
+    assert not box.batch
+    with pytest.raises(Problem, match="team_peer_upgrade_required"):
+        box.put(STREAM, *provider_record())
+    assert box.put(STREAM, rev, data)
+    assert box.pull(STREAM, set()) == ({rev}, {})
+    assert box.read(STREAM, rev) == data
+    assert ops == ["pull", "revisions", "put", "pull", "revisions", "read"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        [PIN, [[REV, REV], []]],
+        [PIN, [[REV], ["invalid"]]],
+        [PIN, [[], ["Cg=="]]],
+        ["a" * 32, [[], []]],
+        ["error", "worker_failed"],
+    ],
+)
+def test_team_pull_rejects_malformed_peer_without_downgrade(monkeypatch, response):
+    calls = []
+
+    def respond(*args, **kwargs):
+        calls.append(json.loads(args[1])[2])
+        return json.dumps(response).encode()
+
+    monkeypatch.setattr(remote, "_request", respond)
+    with memory_ssh.open_ssh("host", CLI, "/tmp/room", team_pin=PIN) as box:
+        with pytest.raises(Problem):
+            box.pull(STREAM, set())
+        assert calls == ["pull"] and not box.batch
+
+
+def test_team_sync_coalesces_calls_and_rechecks_disclosure_between_batches(
+    tmp_path, monkeypatch, capsys
+):
+    import argparse
+    from contextlib import closing
+    from types import SimpleNamespace
+
+    from local_mcp import memory_pair, pair, team
+    from local_mcp.server import invoke
+    from local_mcp.store import Board
+
+    root = tmp_path / "project"
+    room = tmp_path / "room"
+    root.mkdir()
+    parser = argparse.ArgumentParser()
+    pair.add_team_parser(parser.add_subparsers(required=True))
+
+    def command(*args):
+        return team.run(root, parser.parse_args(["team", args[0], "service", *args[1:]]))
+
+    def sync():
+        with pytest.raises(SystemExit) as exit_info:
+            command("sync")
+        assert exit_info.value.code == 0
+        return json.loads(capsys.readouterr().out)
+
+    calls = []
+
+    def transport(argv, payload, timeout, *, limit):
+        op = json.loads(payload)[2]
+        calls.append(op)
+        result = memory_ssh._serve(payload)
+        if op == "put_many" and calls.count(op) == 1:
+            # Make the next pending task stale while its predecessor is in flight.
+            (root / "task8.py").write_text("changed")
+        return json.dumps(result).encode()
+
+    monkeypatch.setattr(remote, "_request", transport)
+    memory_pair.pair(
+        root,
+        SimpleNamespace(
+            name="service",
+            folder=str(room),
+            init=True,
+            ssh="host",
+            remote_cli=CLI,
+            via=None,
+        ),
+    )
+    with closing(Board(root, "author")) as board:
+        for i in range(10):
+            task = f"task{i}"
+            (root / f"{task}.py").write_text("initial")
+            invoke(
+                board,
+                "work_create",
+                {
+                    "task": task,
+                    "files": [f"{task}.py"],
+                    "goal": "Check",
+                    "context": f"First version {i}",
+                    "next_step": "Review",
+                },
+            )
+            command("track", task)
+    with pytest.raises(Problem, match="memory_sync_retry"):
+        sync()
+    assert calls == ["init", "pull", "put_many"]
+    assert len(list(room.glob("*.json"))) == 8
+    calls.clear()
+    assert sync()["sent"] == 2
+    assert calls == ["pull", "put_many"]
+    assert not any("First version 8" in p.read_text() for p in room.glob("*.json"))
+    calls.clear()
+    assert sync()["sent"] == 0
+    assert calls == ["pull"]
+
+    with memory_folder.open_folder(None, room) as local:
+        stream = team.stream("service", local.channel)
+        for i in range(3):
+            assert local.put(stream, *team_record(f"remote{i}", stream=stream))
+    calls.clear()
+    assert sync()["received"] == 3
+    assert calls == ["pull"]

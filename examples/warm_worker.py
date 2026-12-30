@@ -177,12 +177,31 @@ def submit(directory, model, idle, item, *, regression_json=False, qwen4=False):
         return raw
 
 
+def echo_version(raw, item):
+    def unique_object(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate response key")
+        return result
+
+    result = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_object)
+    if not isinstance(result, dict) or result.get("id") != item["id"] or "version" in result:
+        raise ValueError("Invalid response")
+    # Insert into the validated object while preserving all original field bytes.
+    start = raw.index(b"{") + 1
+    field = json.dumps({"version": item["version"]})[1:-1].encode("ascii")
+    return raw[:start] + field + b", " + raw[start:]
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--state-dir", type=Path, required=True)
     parser.add_argument("--idle-seconds", type=int, default=90)
+    parser.add_argument(
+        "--echo-version", action="store_true", help="Include the offer version in the reply"
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--regression-json", action="store_true")
     mode.add_argument("--qwen4", action="store_true", help="Spark FP8 review with tokenizer-compat")
@@ -212,7 +231,10 @@ def main():
             serve(listener, path, load, args.idle_seconds)
         return
     item = read_offer(sys.stdin.buffer)
-    sys.stdout.buffer.write(submit(directory, model, args.idle_seconds, item, **profile))
+    raw = submit(directory, model, args.idle_seconds, item, **profile)
+    if args.echo_version:
+        raw = echo_version(raw, item)
+    sys.stdout.buffer.write(raw)
 
 
 if __name__ == "__main__":
