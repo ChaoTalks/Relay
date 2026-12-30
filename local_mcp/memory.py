@@ -122,15 +122,16 @@ def make_packet(name, brief, parents):
     return _validate(name, packet | {"revision": content_id(packet)})
 
 
-def _list(db, search):
+def _list(db, search, *, compact=False):
     needle = search.casefold()
     items = []
     for name, body in db.execute("SELECT name,body FROM relay_memories ORDER BY name"):
         packet = _read(name, body)
         if any(needle in s.casefold() for s in (name, *packet["brief"].values())):
-            items.append(
-                {"name": name, "revision": packet["revision"], "goal": packet["brief"]["goal"]}
-            )
+            item = {"name": name, "revision": packet["revision"]}
+            if not compact:
+                item["goal"] = packet["brief"]["goal"]
+            items.append(item)
     return {"memories": items}
 
 
@@ -138,7 +139,7 @@ def _apply(board, opts, incoming=None, *, brief=None, new_links=False):
     db = board.db
     action = opts.memory_action
     if action == "list":
-        return _list(db, opts.search)
+        return _list(db, opts.search, compact=getattr(opts, "compact", False))
     name = opts.name
     if action in ("conflicts", "resolve"):
         from local_mcp.memory_sync import conflicts

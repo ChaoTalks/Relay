@@ -60,6 +60,24 @@ def pair(tmp_path):
     return home, peer, packet
 
 
+def test_memory_list_compact(pair):
+    home, _, original = pair
+    create(home, task="followup", context="Straße")
+    saved = cli(home, "memory", "save", "archive", "--task", "followup")
+    archive = {"name": "archive", "revision": saved["revision"]}
+    release = {"name": "release", "revision": original["revision"]}
+
+    assert cli(home, "memory", "list", "--compact") == {"memories": [archive, release]}
+    assert cli(home, "memory", "list") == {
+        "memories": [item | {"goal": BRIEF["goal"]} for item in (archive, release)]
+    }
+    for query, matches in (("STRASSE", [archive]), ("RELEASE", [release]), ("missing", [])):
+        assert cli(home, "memory", "list", "--compact", "--search", query) == {"memories": matches}
+    assert "unrecognized arguments: --names-only" in cli(
+        home, "memory", "list", "--names-only", fail=True
+    )
+
+
 def test_round_trip_replay_freshness_and_local_forget(pair):
     home, peer, original = pair
     rev = original["revision"]

@@ -251,7 +251,9 @@ def add_memory_parser(cmd):
     actions = cmd.add_parser("memory", help="Manage a portable project note").add_subparsers(
         dest="memory_action", required=True
     )
-    actions.add_parser("list", help="Search local saved notes").add_argument("--search", default="")
+    listing = actions.add_parser("list", help="Search local saved notes")
+    listing.add_argument("--search", default="")
+    listing.add_argument("--compact", action="store_true", help="Show only names and revisions")
     intelligence = actions.add_parser(
         "intelligence", allow_abbrev=False, help="Opt into local recall for this project"
     )
