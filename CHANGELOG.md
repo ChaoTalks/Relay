@@ -5,6 +5,7 @@
 ## 0.7.0 (Unreleased)
 
 - Sync a team room or your own `relay-current` note through a [dedicated private Git repository](local_mcp/README.md#git-context-sync) using HTTPS or a GitHub SSH clone address. Existing direct SSH and folder pairings stay in place.
+- [Connect three service repositories](INSTALL.md#github-team) through a GitHub team. The guide covers inherited read access and how to verify that both downstream tasks track the same proposal.
 - [Install and pair over HTTPS](INSTALL.md#pair-over-https) with `--git-context`. Compare conflicting fields and select one reviewed version. Running clients can wait for the decision without starting sync.
 - New projects can guard consent with `auto on --shared --if-empty`. Existing projects pair first. A reviewer can record an approved rule covering both edits with `memory resolve --reviewed-brief`.
 - A paired Git watcher that cannot start now reports `blocked` instead of leaving an earlier success on screen.

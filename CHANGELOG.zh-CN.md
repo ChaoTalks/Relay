@@ -5,6 +5,7 @@
 ## 0.7.0（尚未发布）
 
 - 两台机器不用直连，也能通过[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)同步团队任务或个人的 `relay-current` 进度。可以用 HTTPS，也可以沿用 GitHub SSH 密钥。原有的 SSH 直连和共享文件夹配对继续有效。
+- 补充[订单、支付和通知三个仓库的协作示例](INSTALL.zh-CN.md#github-team)，说明如何核对组织成员继承的读取权限，以及两个下游跟踪的是否为同一版提议。
 - 新增 `--git-context`，可以[安装时直接用 HTTPS 配对](INSTALL.zh-CN.md#pair-over-https)。两边离线时都改了进度，可以只看有差异的字段，在一台电脑上选一次。运行中的助手可以等到决定同步过来再继续。
 - 新项目用 `auto on --shared --if-empty` 防止误发旧进度。已有项目先配对再确认。决定同时采纳两版意见时，用 `memory resolve --reviewed-brief` 一次写入完整规则。
 - 已配对的 Git 同步进程如果启动失败，状态会显示 `blocked`，不再沿用上次成功的结果。

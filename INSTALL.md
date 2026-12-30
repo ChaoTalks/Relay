@@ -24,8 +24,10 @@ Three engineers maintain `orders-api`, `payments` and `notifications`. They want
 **Set up the repository once**
 
 1. Create an empty private repository such as `ORG/orders-context`. Skip the README, license and ignore file. Reserve it for Relay’s `relay-memory` branch. Keep the three code repositories and their permissions separate.
-2. Give the participating team [Write access](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization). Check organization base permissions and other readers. Anyone who can read the repository can read the plaintext history. Use separate repositories for groups that should not see each other’s tasks.
+2. Give the participating team [Write access](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization). Check [organization base permissions](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/setting-base-permissions-for-an-organization) and everyone with access. With a base role of `Read`, **every organization member can read the plaintext history**, even if only one team can push. A second private repository in the same organization inherits that access too. If the audience is too broad, ask the owner for a restricted destination before sharing.
 3. Check that policy allows the first push to create `relay-memory` and each publisher to push directly to it. Organization membership alone does not guarantee this. Each machine needs noninteractive Git HTTPS access, including SSO authorization where required. Keep tokens out of URLs and prompts.
+
+**Testing with one account?** Sign in to Git over HTTPS separately on each machine. A round trip verifies both clients. To check team permissions, repeat with an authorized teammate and verify that an account outside the intended audience cannot read the repository.
 
 **Connect each project**
 

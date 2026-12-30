@@ -24,8 +24,10 @@ Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码
 **管理员只需准备一次**
 
 1. 新建一个空的私有仓库，比如 `ORG/orders-context`。别勾选 README、许可证和忽略文件。这个仓库只留给 Relay 的 `relay-memory` 分支。三个服务的代码仍在原仓库，权限各自管理。
-2. 给协作团队授予[写入权限（Write）](https://docs.github.com/zh/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization)。看一下组织的基础权限和实际可读名单。能读仓库的人也能看到全部明文历史。需要隔离的团队分开建仓库。
+2. 给协作团队授予[写入权限（Write）](https://docs.github.com/zh/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization)。核对[组织的基础权限](https://docs.github.com/zh/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/setting-base-permissions-for-an-organization)和实际可读名单。如果基础权限是 `Read`，即使只有一个团队能推送，**组织里的所有成员也都能读到明文历史**。在同一组织里另建私有仓库也会继承这项权限。可读范围太大时，先请管理员提供符合要求的仓库，再共享。
 3. 同属一个组织，未必都能推送。确认仓库规则允许首次创建 `relay-memory` 分支，后续每个发布任务的人都能直接推送。每台电脑上的 Git 都要能通过 HTTPS 访问仓库，后台同步时不能等人登录。公司启用了单点登录的话，先完成相应授权。别把令牌写进网址或发给助手。
+
+**只有一个账号，想先试一下？** 在两台电脑上分别登录 GitHub，确认 Git 能通过 HTTPS 读写仓库。消息能来能回，说明两台机器都能同步。要验证团队权限，还需要让有写权限的同事试一次，再确认授权范围外的账号读不到。
 
 **每个人在自己的项目里配对**
 
