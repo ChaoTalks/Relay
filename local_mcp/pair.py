@@ -449,13 +449,17 @@ def add_memory_parser(cmd):
     recall.add_argument("--expect", metavar="REVISION")
     recall.add_argument("--field", choices=[key for key, _ in muse.FIELDS])
     sync = actions.add_parser(
-        "sync", allow_abbrev=False, help="Reconcile one selected note with a dedicated folder"
+        "sync", allow_abbrev=False, help="Reconcile one note through Git, SSH or a shared folder"
     )
     sync.add_argument("name")
     target = sync.add_mutually_exclusive_group(required=True)
+    git_help = "Dedicated private Git repository (HTTPS URL or absolute bare repository path)"
     target.add_argument("--folder")
+    target.add_argument("--git", metavar="REPO", help=git_help)
     target.add_argument("--paired", action="store_true", help="Use the saved channel and address")
-    sync.add_argument("--init", action="store_true", help="Initialize a new empty folder")
+    sync.add_argument(
+        "--init", action="store_true", help="Initialize an empty folder or Git repository"
+    )
     sync.add_argument(
         "--watch",
         type=float,
@@ -473,8 +477,12 @@ def add_memory_parser(cmd):
         help="Remember the verified destination for one note without transferring it",
     )
     pair.add_argument("name")
-    pair.add_argument("--folder", required=True)
-    pair.add_argument("--init", action="store_true", help="Initialize a new empty folder once")
+    destination = pair.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--folder")
+    destination.add_argument("--git", metavar="REPO", help=git_help)
+    pair.add_argument(
+        "--init", action="store_true", help="Initialize an empty folder or Git repository once"
+    )
     pair.add_argument("--ssh", metavar="HOST")
     pair.add_argument("--remote-cli")
     pair.add_argument(

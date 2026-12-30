@@ -46,12 +46,13 @@
 | 各自升级都没问题，两个新版一起跑却失败 | 可以交给人检查，也可以[让一边提方案，另一边复核](local_mcp/README.zh-CN.md#只有两个新版一起用才出错)。对方否决就停，双方同意也要等人确认。[看一次被否决的修复](docs/dispatch.zh-CN.md#一方提议另一方复核)。 |
 | 想让同事的 Agent 帮忙核对 | 通过[共享文件夹](docs/folder.zh-CN.md#让接收方的助手读到简报)或 [SSH](#ssh-接收端) 发送选定的任务简报。回件和当时的任务版本关联，需求改了也能追溯。 |
 | 临时换人或换会话 | [开启自动交接](INSTALL.zh-CN.md#自动交接)，把结论和依据留在项目里。[看三件事交错进行时，新会话怎么接手](docs/dispatch.zh-CN.md#换台机器只说继续)。 |
+| 自己做项目，常在两台电脑间切换 | [笔记本上查到一半，换工作站继续](PRODUCT.zh-CN.md#一个人做项目换台电脑接着干)。新会话能看到哪些测试已经跑过，还差哪一项。 |
 
 <details>
 <summary>更多实测和交接方式</summary>
 
 - [一处变更，两个助手同时接手](docs/dispatch.zh-CN.md#一处改动两个助手同时接手) · [两边测试都通过，连起来却失败](docs/dispatch.zh-CN.md#两边都通过合起来却失败了) · [自动重试后仍要人工介入的例子](docs/dispatch.zh-CN.md#两个助手漏掉了什么)
-- 用共享目录或 SSH [同步一份进度记录](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)，支持[配对后自动同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，也可以[用 Git 评审交接内容](local_mcp/README.zh-CN.md#用-git-交接)。项目代码照常走 Git。
+- [登录后自动同步进度](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，也可以[只在 Git 里评审一份快照](local_mcp/README.zh-CN.md#用-git-交接)。
 - [任务拆分或改写后继续处理](docs/dispatch.zh-CN.md#任务拆开或改写后怎么接着做) · [重新核对有变动的源码和测试](docs/dispatch.zh-CN.md#下次接手时relay-怎么知道该查哪些文件) · [复用助手已有的工作结论](local_mcp/README.zh-CN.md#复用一条现成的结论)
 
 </details>
@@ -70,7 +71,9 @@
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。装好后新开一个会话，像平常一样提需求。提交前看一眼项目说明的改动。[查看设置或关闭自动交接](INSTALL.zh-CN.md#自动交接)
 
-**想把 Mac 和 Spark 一起配好？** 如果 [SSH 和 Qwen4 都准备好了](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)，把下面两条路径换成 Spark 上的实际路径，改发这一句。
+**想在两台机器间共享上下文？** 已经能用 [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 连上对方，就沿用它。不想配 SSH，可以新建一个[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)，两边都能通过 HTTPS 读写就行，机器之间不用直连。也可以用[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码仍放在原来的仓库里。
+
+**想从 Mac 调用 Spark 上的 Qwen4？** 如果 [SSH 和 Qwen4 都准备好了](INSTALL.zh-CN.md#在-mac-上为-spark-配好-qwen4)，把下面两条路径换成 Spark 上的实际路径，改发这一句。
 
 > 请把 `git@github.com:ChaoTalks/Relay.git` 克隆到临时目录，在当前项目给 Codex 装好 Relay，更新 `AGENTS.md` 开启本机自动交接，再用已核验的 SSH 主机 `spark` 上的 `/srv/Qwen4-35B-A3B-FP8` 和 `/srv/q4env/bin/python` 安装并配对 Qwen4 接收端，只试发内置测试题，别开同步。
 
@@ -154,7 +157,7 @@ fi
 | --- | --- | --- |
 | 上下游服务各在一个项目里 | [单项任务 MCP](local_mcp/README.zh-CN.md#只把客户端这一项交给编程助手) | 查看指定下游任务的兼容性。你确认后，加上 `--allow-adapt --confirm DIGEST`，助手就能认领任务，验完登记结果。 |
 | 同一台电脑上用多个助手 | [本机 MCP](#本机-mcp) | 默认只读指定任务 |
-| 在两台电脑上轮流做同一件事 | [同步工作进度](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录) | 通过共享文件夹或 SSH 接收指定记录的更新 |
+| 在两台电脑上轮流做同一件事 | [SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步)、[Git（HTTPS）](local_mcp/README.zh-CN.md#git-context-sync) 或[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录) | 同步指定的一份进度记录 |
 | 两台电脑能同步文件 | [共享文件夹](#共享文件夹) | 一版简报，另行授权后可以回复 |
 | 已经部署模型的可信主机 | [SSH 接收端](#ssh-接收端) | 预先指定的程序从标准输入读入简报 |
 
@@ -211,7 +214,7 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
 
 ## 安全与隐私
 
-- `.agent-space/` 包含明文历史，请保存在本机私有目录。只同步专用交接文件夹。能读该目录的人能看简报，有写权限的人可以代为回复。
+- `.agent-space/` 包含明文历史，请保存在本机私有目录。共享时单独建仓库或文件夹。即使删除本机记录，Git 历史里仍有明文。用共享文件夹时，能读目录的人能看简报，有写权限的人可以代为回复。
 - 发送前逐项检查文字。客户端可能将内容交给云端模型。MCP 授权只约束这条连接，客户端已有的文件和终端权限仍然有效。
 - 回件仅供核查。请勿执行其中的命令。运行 `python3 -IB local_mcp/pair.py --project "$P" revoke sample-review` 可停止接收新回件，撤销无法收回已送达的副本。
 - 桌面页面和 [HTTP 调试服务](docs/connector.zh-CN.md)都只应在本机访问。权限怎么收回、发现安全问题怎么报告，请看[安全说明](SECURITY.zh-CN.md)。

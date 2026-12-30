@@ -84,9 +84,9 @@ Relay 会在 `AGENTS.md`（Codex）或 `CLAUDE.md`（Claude Code）末尾加一�
 
 **想把 Relay 接进自己的应用？** 如果应用已经拿到了展示给用户的结论，征得明确同意后，可以[直接保存这条结论](local_mcp/README.zh-CN.md#复用一条现成的结论)。只加项目说明无法自动取得这段文字。普通对话和已有 Relay 任务照原来的方式交接。
 
-**想换电脑？** 先给 `relay-current` [设好同步](local_mcp/README.zh-CN.md#配对一次登录后自动同步)，项目代码另外带过去。如果这份记录已有同步通道，确认当前简报和今后的更新都可以发给对方，再运行 `.agent-space/relay/relay auto on --shared`。用 Claude Code 的话，末尾加上 `--client claude`。这一步只允许助手自动更新共享记录，不会启动同步。要是后台已经在同步，新版本可能马上就会发出去。
+**想换电脑？** 给 `relay-current` 选一种同步方式。可以用[私有 Git 仓库（HTTPS）](local_mcp/README.zh-CN.md#git-context-sync)、[SSH](local_mcp/README.zh-CN.md#配对一次登录后自动同步) 或[共享文件夹](local_mcp/README.zh-CN.md#让两台电脑同步同一份记录)。项目代码另外带过去。如果这份记录已有同步通道，确认当前简报和今后的更新都可以发给对方，再运行 `.agent-space/relay/relay auto on --shared`。用 Claude Code 的话，末尾加上 `--client claude`。这一步只允许助手自动更新共享记录，不会启动同步。要是后台已经在同步，新版本可能马上就会发出去。
 
-本机自动保存的进度不会被空目录里已经运行的同步进程发出去。看到 `memory_automatic_local_only` 时，先检查内容。需要共享时，先配对，再按上面的步骤授权。
+只配对不会发出本机自动保存的进度。看到 `memory_automatic_local_only` 时，先检查内容。需要共享时，先配对，再按上面的步骤授权。
 
 不用了，运行下面这行就能关闭 Codex 的自动交接。保存的进度还在，跨机同步要另外关。
 

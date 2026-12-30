@@ -42,8 +42,13 @@ def _command(raw):
     return argv
 
 
-def _sync(root, opts, channel):
-    with memory_sync._transport(root, opts, False, team_pin=channel) as box:
+def poll(root, opts, channel, step):
+    with memory_sync.watch_session(root, opts) as repo:
+        return team_listen.poll(opts, lambda: _sync(root, opts, channel, repo), step)
+
+
+def _sync(root, opts, channel, repo=None):
+    with memory_sync._transport(root, opts, False, team_pin=channel, repo=repo) as box:
         if box.channel != channel:
             raise Problem("memory_channel_changed")
         return team.sync_once(root, opts.name, box)
@@ -338,7 +343,7 @@ def run(root, opts):
         event = _execute(assignment, opts, plan, agent, check, channel, start, destination)
         return event, event["launched"] or event["action"] == "awaiting_confirmation"
 
-    return team_listen.poll(opts, lambda: _sync(root, opts, channel), step)
+    return poll(root, opts, channel, step)
 
 
 def _execute(assignment, opts, plan, agent, check, channel, start, destination):

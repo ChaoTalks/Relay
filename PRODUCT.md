@@ -31,7 +31,7 @@ Relay stopped at `awaiting_confirmation`. The preview included six proposed chec
 
 ## Run a joint review
 
-1. **Connect the projects.** Connect the two projects to the same team room. Register the upstream contract and what each service accepts. Verify and sync the upstream task. Use [dependency discovery](local_mcp/README.md#test-downstream-branches-together) to check the matches. Each owner chooses the agent, files and test command locally.
+1. **Connect the projects.** Pair both projects with the same team room over [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), [Git over HTTPS](local_mcp/README.md#git-context-sync) or a [shared folder](local_mcp/README.md#team-handoffs). Register the upstream contract and what each service accepts. Verify and sync the upstream task. Use [dependency discovery](local_mcp/README.md#test-downstream-branches-together) to check the matches. Each owner chooses the agent, files and test command locally.
 2. **Ask both sides.** For [one decision across two services](local_mcp/README.md#one-decision-for-two-services), specify the question, two alternatives and the concern for each service. Run `team decide` with that configuration for a read-only preview. You can ask both agents to draft examples with `--draft-cases`. Review the actual inputs and expected results before adding them to the decision file.
 3. **Approve the rule and scope.** Check the revisions, editable files, retry limits and Git destinations. Even unanimous recommendations leave both editors waiting. If a relevant input changes, review a fresh preview.
 4. **Test the chosen outcome.** Once approved, the editors can work in parallel. With shared cases and a local adapter on each side, both services must pass their own tests and match the selected results before delivery. A configured retry can return failing case IDs to the responsible agent. Assert the chosen result in integration too. Two services can agree on the wrong answer.
@@ -58,7 +58,13 @@ Suppose yesterday you asked Codex to “just check the code and reply in one sen
 
 Both agents use one note called `relay-current`. Automatic pickup reads the context and evidence. With the project skill you can still say **“Save my place”** (`pause`) or **“Pick up where I left off”** (`continue`) to work with the full note. Resolve conflicts and check stale evidence first. The agent has to follow the project instructions before you close the session. Relay doesn’t read chat logs or save on exit.
 
-To switch computers, [configure sync for that note](local_mcp/README.md#pair-once-and-keep-syncing-after-login) on both machines and separately allow automatic updates with `auto on --shared`. Bring the project code separately.
+### Switch computers on your own
+
+You can leave your laptop after the 49- and 51-row tests and pick up the 100-row case at your workstation. Once the note has synced and the same code is checked out, ask the next agent to continue. You won’t have to explain the bug or list the tests you already ran.
+
+Pair `relay-current` on both machines. Use [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) with a trusted host or [Git over HTTPS](local_mcp/README.md#git-context-sync) if both machines can reach an empty private repository. With Git, your laptop can go offline once it has pushed the note. Use a separate repository for each pairing name, away from your team room and source code.
+
+Pairing alone sends no note. To share the note and future updates, [enable automatic handoff](INSTALL.md#automatic-handoff) with `--shared` for each client. Run `.agent-space/relay/relay memory sync relay-current --paired --watch` on both machines or enable the sync service.
 
 [Try a handoff without a model account →](README.md#try-a-local-handoff)
 
@@ -151,7 +157,7 @@ The default is a preview. Send an eligible batch only with explicit authorizatio
 
 ## What stays private?
 
-- **Local history.** Relay stores plaintext project history in `.agent-space/`. Keep it local and private. Sync only the dedicated exchange folder.
+- **Local history.** Relay stores plaintext project history in `.agent-space/`. Keep it local and private. Use a dedicated folder or private repository for shared context. Git history retains plaintext revisions even if you forget a note locally.
 - **Shared text.** Relay sends the chosen brief without automatically attaching the repository, transcripts or credentials. Inspect every field. Folder readers can see the text, and a writer can submit a reply. Revocation cannot recall downloaded copies.
 - **Access and verification.** Start with one read-only task. MCP scope leaves a client's existing file and shell permissions in place. Cloud-backed clients may send text to their providers. Check tracked files and upstream tasks for changes before relying on a review.
 

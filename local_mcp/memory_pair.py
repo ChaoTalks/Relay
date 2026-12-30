@@ -17,6 +17,10 @@ def _ensure(db):
 
 
 def _target(opts):
+    if getattr(opts, "git", None) is not None:
+        from local_mcp.memory_git import destination
+
+        return json.dumps({"git": destination(opts)}, ensure_ascii=False)
     if not opts.folder or not Path(opts.folder).is_absolute():
         raise Problem("absolute_memory_folder_required")
     if (
@@ -72,7 +76,7 @@ def pair(root, opts):
             "name": opts.name,
             "channel": channel,
             "changed": not bool(row),
-            "transport": "ssh" if opts.ssh else "folder",
+            "transport": "git" if getattr(opts, "git", None) else "ssh" if opts.ssh else "folder",
         }
 
 
@@ -92,12 +96,22 @@ def profile(root, name):
 
 def load(root, opts):
     if (
-        any(getattr(opts, k, None) is not None for k in ("folder", "ssh", "remote_cli", "via"))
+        any(
+            getattr(opts, k, None) is not None
+            for k in ("folder", "ssh", "remote_cli", "via", "git")
+        )
         or opts.init
     ):
         raise Problem("paired_sync_override")
     row = profile(root, opts.name)
-    opts.folder, opts.ssh, opts.remote_cli, opts.via = json.loads(row["target"])
+    target = json.loads(row["target"])
+    if isinstance(target, dict) and set(target) == {"git"}:
+        opts.git = target["git"]
+        opts.folder = opts.ssh = opts.remote_cli = opts.via = None
+    elif isinstance(target, list) and len(target) == 4:
+        opts.folder, opts.ssh, opts.remote_cli, opts.via = target
+    else:
+        raise Problem("invalid_memory_pair")
     if _target(opts) != row["target"]:
         raise Problem("invalid_memory_pair")
     return row["channel"]

@@ -46,7 +46,8 @@ def poll(opts, sync, step):
             if opts.listen:
                 raise SystemExit(0)
             return event
-        time.sleep(min(1 if opts.ssh else 0.5, remaining))
+        delay = 5 if getattr(opts, "git", None) else 1 if opts.ssh else 0.5
+        time.sleep(min(delay, remaining))
 
 
 def location(output, checkout, owners):

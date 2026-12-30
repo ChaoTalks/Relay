@@ -4,6 +4,8 @@
 
 ## 0.7.0 (Unreleased)
 
+- Use a [dedicated private Git repository over HTTPS](local_mcp/README.md#git-context-sync) to sync a team room or your own `relay-current` note across machines. SSH and shared folders still work. Existing pairings stay in place.
+
 - Updated the [homepage](README.md) and [product guide](PRODUCT.md) with an Agent Council demo covering parallel reviews, conflicting business rules and human approval before edits.
 - Document a [first Mac–Spark review](INSTALL.md#first-code-review), including skill permissions, receipt checks and local acceptance. Pin both GitHub Actions to full release commits.
 

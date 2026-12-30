@@ -83,9 +83,9 @@ This depends on the agent following project instructions. Relay never reads your
 
 **Integrating Relay into an app?** If the app already holds a result shown to the user, it can [save that conclusion directly](local_mcp/README.md#reuse-a-finished-result) with explicit permission. Project instructions alone cannot collect that result. Regular conversations and existing Relay tasks keep their usual handoff flow.
 
-**Switching computers?** [Configure sync for `relay-current`](local_mcp/README.md#pair-once-and-keep-syncing-after-login) and bring the project code separately. If the note already has a sync channel, only allow automatic updates when you approve sharing the current brief and future updates with that destination. Run `.agent-space/relay/relay auto on --shared` for Codex, adding `--client claude` for Claude Code. This grants permission to update the shared note. It does not start sync. A running watcher may send a new version immediately.
+**Switching computers?** Choose a [private Git repository over HTTPS](local_mcp/README.md#git-context-sync), [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) or a [shared folder](local_mcp/README.md#sync-one-note-across-computers) for `relay-current`. Bring the project code separately. If the note already has a sync channel, only allow automatic updates when you approve sharing the current brief and future updates with that destination. Run `.agent-space/relay/relay auto on --shared` for Codex, adding `--client claude` for Claude Code. This grants permission to update the shared note. It does not start sync. A running watcher may send a new version immediately.
 
-A watcher polling an empty folder cannot publish a local automatic handoff. If you see `memory_automatic_local_only`, review the note. To share it, pair the folder and grant permission as described above.
+Pairing alone never publishes a local automatic handoff. If you see `memory_automatic_local_only`, review the note. To share it, pair the destination and grant permission as described above.
 
 To turn automatic handoff off for Codex, run the following. The saved note remains available. Sync has its own controls.
 

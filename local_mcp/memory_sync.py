@@ -3,7 +3,7 @@
 import json
 import math
 import time
-from contextlib import closing
+from contextlib import closing, nullcontext
 from typing import Protocol
 
 from local_mcp import memory
@@ -155,7 +155,21 @@ def sync_once(root, name, box: Transport):
         return result
 
 
-def _transport(root, opts, init, *, team_pin=None):
+def watch_session(root, opts):
+    if getattr(opts, "git", None) is not None:
+        from local_mcp.memory_git import session
+
+        return session(root, opts)
+    return nullcontext()
+
+
+def _transport(root, opts, init, *, team_pin=None, repo=None):
+    if repo is not None:
+        return nullcontext(repo.refresh(init))
+    if getattr(opts, "git", None) is not None:
+        from local_mcp.memory_git import open_git
+
+        return open_git(root, opts, init=init)
     if opts.ssh:
         from local_mcp.memory_ssh import open_ssh
 
@@ -179,6 +193,8 @@ TRANSIENT = {
     "worker_failed",
     "worker_timeout",
     "memory_sync_retry",
+    "git_sync_unavailable",
+    "git_sync_not_initialized",
 }
 
 
@@ -192,6 +208,13 @@ def run(root, opts, *, transfer=None):
         raise Problem("invalid_ssh_options")
     if opts.watch is not None and (not math.isfinite(opts.watch) or not 0 <= opts.watch <= 86400):
         raise Problem("invalid_watch")
+    with watch_session(root, opts) as repo:
+        return _watch(root, opts, transfer, pin, repo)
+
+
+def _watch(root, opts, transfer, pin, repo=None):
+    from local_mcp import memory_pair
+
     start = time.monotonic()
     last = None
     last_report = None
@@ -199,7 +222,7 @@ def run(root, opts, *, transfer=None):
     while True:
         try:
             with _transport(
-                root, opts, init, team_pin=pin if transfer is not None else None
+                root, opts, init, team_pin=pin if transfer is not None else None, repo=repo
             ) as box:
                 init = False
                 if pin is not None and pin != box.channel:
@@ -229,6 +252,8 @@ def run(root, opts, *, transfer=None):
         if opts.watch is not None and elapsed >= opts.watch:
             return 0 if event["status"] == "current" else 1
         delay = 2 if opts.ssh or event["status"] == "offline" else 0.5
+        if repo is not None:
+            delay = 5
         if opts.ssh and transfer is not None and event["status"] != "offline":
             # An idle team probe now needs just one connection instead of two.
             delay = 1

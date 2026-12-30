@@ -46,12 +46,13 @@ We stopped at human approval. Neither service was edited and the six proposed ch
 | Each upgrade passes alone and only the pair fails | Inspect the mismatch or [have one agent propose a fix and the other review it](local_mcp/README.md#when-only-the-pair-fails). A veto stops the exchange. An agreed fix still needs approval. [See a real veto](docs/dispatch.md#one-proposal-one-review). |
 | A teammate needs a second opinion | Send a scoped brief through a [shared folder](docs/folder.md#connect-the-reviewing-agent) or [SSH](#ssh-worker). The reply stays tied to the version reviewed. |
 | Someone picks up the work in a new session | [Enable automatic handoff](INSTALL.md#automatic-handoff) to keep findings and evidence with the project. [See what happened with three overlapping tasks](docs/dispatch.md#across-machines-with-one-word). |
+| You work solo and switch computers | [Start on your laptop and continue on your workstation](PRODUCT.md#switch-computers-on-your-own). The next agent can see which tests passed and what’s left to check. |
 
 <details>
 <summary>More examples and handoff options</summary>
 
 - [Coordinate two downstream changes in parallel](docs/dispatch.md#one-change-two-agents-in-parallel), [test a Unicode mismatch](docs/dispatch.md#when-two-green-branches-disagree) and [see when a retry still needed a human](docs/dispatch.md#what-did-the-agents-miss).
-- [Sync a note](local_mcp/README.md#sync-one-note-across-computers) through a private folder or SSH. [Pair for automatic updates](local_mcp/README.md#pair-once-and-keep-syncing-after-login) or [review a snapshot through Git](local_mcp/README.md#handoffs-through-git). Keep code in your usual Git workflow.
+- [Keep a note in sync after login](local_mcp/README.md#pair-once-and-keep-syncing-after-login) or [review a single snapshot in Git](local_mcp/README.md#handoffs-through-git).
 - [Keep replies straight after a task changes](docs/dispatch.md#continue-after-a-task-changes), [recheck changed files](docs/dispatch.md#how-relay-finds-the-files-to-check-next-time) or [save an existing conclusion](local_mcp/README.md#reuse-a-finished-result).
 
 </details>
@@ -70,7 +71,9 @@ Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https:
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. Open a fresh session after installation and work as usual. Review the project instructions before committing. [Check the settings or turn off automatic handoff](INSTALL.md#automatic-handoff).
 
-**Mac and Spark?** If [SSH and Qwen4 are ready](INSTALL.md#set-up-qwen4-on-spark-from-your-mac), substitute your Spark paths and send Codex this instead.
+**Sharing context across machines?** Choose [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if you already have a trusted host. Otherwise, point both projects at an [empty private Git repository over HTTPS](local_mcp/README.md#git-context-sync). Each machine needs Git read and write access, and neither needs to accept incoming connections. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
+
+**Running Qwen4 on Spark from your Mac?** If [SSH and Qwen4 are ready](INSTALL.md#set-up-qwen4-on-spark-from-your-mac), substitute your Spark paths and send Codex this instead.
 
 > Clone `git@github.com:ChaoTalks/Relay.git` in a temporary directory, install Relay for Codex here, enable local handoff in `AGENTS.md`, and set up and pair the Qwen4 worker on my verified SSH host `spark` using `/srv/Qwen4-35B-A3B-FP8` and `/srv/q4env/bin/python`, sending only the built-in test and leaving sync off.
 
@@ -154,7 +157,7 @@ With the Codex CLI installed and signed in, the following starts a temporary rea
 | --- | --- | --- |
 | Separate service projects | [Single-task MCP](local_mcp/README.md#give-a-coding-agent-one-downstream-task) | A compatibility check for one downstream task. After approval, use `--allow-adapt --confirm DIGEST` to let the agent claim it and report a verified result. |
 | Two clients on one computer | [Local MCP](#local-mcp) | Read-only access to selected tasks by default |
-| Keep a saved note current on two machines | [Note sync](local_mcp/README.md#sync-one-note-across-computers) | Updates to one named note through a shared folder or SSH |
+| Keep a saved note current on two machines | [SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login), [Git over HTTPS](local_mcp/README.md#git-context-sync) or a [shared folder](local_mcp/README.md#sync-one-note-across-computers) | Updates to one named note |
 | Two computers with a synced folder | [Shared folder](#shared-folder) | A versioned brief and, if allowed, a reply channel |
 | A trusted host running a model | [SSH worker](#ssh-worker) | A brief on standard input for a preconfigured program |
 
@@ -211,7 +214,7 @@ Advanced guides · [Pair a device](docs/devices.md) · [Warm workers](docs/ssh.m
 
 ## Security
 
-- Keep `.agent-space/` private and local. It contains plaintext history. Sync only the dedicated exchange folder. Anyone with folder access can read the briefs, and writers can submit replies.
+- Keep `.agent-space/` private and local. It contains plaintext history. Use a dedicated location for shared context. Git history retains plaintext even after you delete a local note. Anyone with folder access can read the briefs, and writers can submit replies.
 - Inspect all text before sharing. A model client may send it to a provider. MCP permissions apply only to that connection. Your client's existing file and shell permissions still apply.
 - Treat replies as untrusted suggestions. To stop accepting new replies, run `python3 -IB local_mcp/pair.py --project "$P" revoke sample-review`. Revocation cannot recall copies already delivered.
 - Keep the desktop and [HTTP bridge](docs/connector.md) on loopback. See the [security policy](SECURITY.md) for access control and vulnerability reporting.

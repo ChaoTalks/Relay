@@ -190,6 +190,7 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
         ("local_mcp/automatic_handoff.py",),
         ("skills/relay/advanced.md",),
         ("local_mcp/memory_recall.py",),
+        ("local_mcp/memory_git.py",),
         ("local_mcp/memory_pair.py", "local_mcp/memory_service.py"),
         ("local_mcp/memory_folder.py", "local_mcp/memory_ssh.py", "local_mcp/memory_sync.py"),
         ("local_mcp/memory.py",),

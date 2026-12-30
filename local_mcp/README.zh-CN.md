@@ -10,6 +10,7 @@
 | --- | --- |
 | 让本机的另一个助手接着看 | 用下文的 `connect` 指定任务编号 |
 | 换电脑后接着做，保留之前的决定和依据 | 用 `memory` [保存任务进度](#把任务进度带到另一台电脑) |
+| 两台机器不能直连，想共享工作进度 | 通过 HTTPS [用空的私有 Git 仓库同步](#git-context-sync) |
 | 接口改了，让另一台机器上的助手跟进 | [跨机协作](#跨机协作)，可选接口兼容性检查和单项任务 MCP 连接 |
 | 两个助手开工前，先定好一条业务规则 | [两个服务，只问一次](#两个服务只问一次) |
 | 接口变化后，确认改动并交到 Git 分支上 | [在各自的机器上唤醒助手](#接口一变怎么让两台机器上的助手各自开工) |
@@ -288,6 +289,46 @@ python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '�
 - **版本太多了。** 每份记录的 `parents` 最多保留 256 个旧版哈希值。达到上限后，给当前任务换个名字另存，需要的话把旧记录也导出留好。导入的 JSON 要用 UTF-8 编码，大小不能超过 64 KiB。
 - **删除或恢复。** `memory forget import-limit --expect HASH` 只删除当前项目里保存的这份记录。已经建好的任务、导出的文件和别处的副本都还在。本机删除也不保证能彻底擦除磁盘上的数据。想恢复时，核对一下备份的 JSON，再导入一次就行。
 
+<a id="git-context-sync"></a>
+
+### 用空的 Git 仓库自动同步
+
+两台电脑只要都能通过 HTTPS 读写同一个 Git 仓库，就不用互相登录，也不用同时在线。已经配好 [SSH](#配对一次登录后自动同步) 或[共享文件夹](#让两台电脑同步同一份记录)，可以继续用。每个名字只配一个目的地，Relay 会记住频道，防止进度被发到别处。
+
+**先建一个空的私有仓库。** 创建时别勾选 README、许可证或忽略文件。自己核实可见范围和成员名单，能读仓库的人都能看到每一版记录。两台机器分别配好 Git 凭据，用最终的 HTTPS 克隆地址，别把令牌写进地址里。只想本地试用的话，也能在项目外用 `git init --bare` 建一个可信的空裸仓库，把下面的网址换成它的绝对路径。
+
+想让助手来配，换成自己的仓库地址，在第一台电脑上这样说就行。
+
+> 用 HTTPS 把当前项目的 `relay-current` 和我的空私有仓库 `https://github.com/ORG/personal-context.git` 配对。只初始化一次，告诉我频道标识，先别开启自动共享和同步。
+
+换到第二台电脑时，告诉助手仓库已经初始化过。想自己配，可以照下面做。
+
+**和同事协作。** 每个人在自己的项目里装好 Relay，约定一个频道名，比如 `orders`。下面两条命令都要换成自己的仓库地址。第一台机器只跑第一条，其他机器只跑第二条。
+
+```sh
+.agent-space/relay/relay memory pair orders --git https://github.com/ORG/orders-context.git --init
+.agent-space/relay/relay memory pair orders --git https://github.com/ORG/orders-context.git
+```
+
+核对返回的 `channel` 是否一致。配对只创建或核对频道标记，不会发出本地笔记。接着[选好团队要跟进的任务](#跨机协作)，各自在项目里开个终端运行下面这条命令。
+
+```sh
+.agent-space/relay/relay team sync orders --watch
+```
+
+**一个人换台电脑接着做。** 另建一个只有自己能访问的空仓库。用上面的两条配对命令，把 `orders` 换成 `relay-current`，网址也换成个人仓库的。项目代码照常单独同步。检查过当前简报、确定以后保存的进度也可以共享，再在两边分别运行下面的命令。这里以 Codex 为例。
+
+```sh
+.agent-space/relay/relay auto on --shared
+.agent-space/relay/relay memory sync relay-current --paired --watch
+```
+
+[自动交接](../INSTALL.zh-CN.md#自动交接)让助手在新会话里读进度、工作后保存结论。合上笔记本前，等最新进度传完。到另一台电脑后，核对两边的 `revision` 都有值而且相同，就可以说“继续”。去掉 `--watch` 只同步一次。想关掉终端后继续同步，可以改用[登录后自动同步](#配对一次登录后自动同步)，记得让后台 Git 也能免交互读取凭据。
+
+**仓库里有什么？** 持续同步时，Relay 约每五秒检查一次，把新版本追加到 `relay-memory` 分支。它不会检出仓库里的文件，也不会上传项目代码。配对用的 `--git` 指向上下文仓库，交付代码用的 `--git-remote` 仍指向评审仓库。Git 会保留明文历史，`memory forget` 只删本机记录。断线或两边同时推送时，监听进程会重试。单次同步失败可以再跑一次。要是两边各改了一版，先[对照内容再选](#让两台电脑同步同一份记录)，别重置分支。
+
+看到 `git_sync_unavailable`，先查网络、Git 凭据和写权限。看到 `invalid_git_room`，核对网址和仓库内容。这个仓库只能有 `relay-memory` 分支，别加标签或其他引用。要是选错了仓库，保留原来的内容，另外建个空的私有仓库。
+
 ### 用 Git 交接
 
 Markdown 是普通文本，走 SSH、共享目录或 Git 都行。如果公司要求每次交接都有人审核，可以在内网仓库的合并请求里附一份简短的 Markdown，写清楚对应的提交、哪条测试还没过、下一步该查什么。同事的助手拿到代码就能直接读。
@@ -303,7 +344,7 @@ Markdown 是普通文本，走 SSH、共享目录或 Git 都行。如果公司�
 - 本机还没有这条记录，用 `.agent-space/relay/relay memory import checkpoint < checkpoint.json`。
 - 本机已经有了，用 `.agent-space/relay/relay memory import checkpoint --expect LOCAL_REV < checkpoint.json`。`LOCAL_REV` 填接收方现有的版本号。
 
-导入后对照两边的版本号。如果两边都改过，先保留两份，核对后再决定。我们用两个本地 Git 克隆跑通了一来一回，也确认旧版本号不能覆盖新进展。目前要显式导入、导出，Relay 不会监听 Git 或代替团队审批。
+导入后对照两边的版本号。如果两边都改过，先保留两份，核对后再决定。我们用两个本地 Git 克隆跑通了一来一回，也确认旧版本号不能覆盖新进展。只想随代码评审交一份快照，可以用这种方法。要持续同步，另建一个[专用仓库](#git-context-sync)。
 
 ### 让两台电脑同步同一份记录
 
@@ -335,9 +376,9 @@ python3 -IB local_mcp/pair.py --project "$work/laptop" memory list --search impo
 
 ### 配对一次，登录后自动同步
 
-如果两边都已经配好了本地目录，直接看第 3 步。走 SSH 的话，先确认笔记本在家里和换到手机热点后都能连上同一台主机。Relay 不会替你打通两个网络，也不会在公网开放端口。
+已经[配好 Git 仓库](#git-context-sync)或共享目录的话，直接看第 3 步，把记录名换成自己的。走 SSH 的话，先确认笔记本在家里和换到手机热点后都能连上同一台主机。Relay 不会替你打通两个网络，也不会在公网开放端口。
 
-在两台电脑上分别进入[装好 Relay 的项目](../INSTALL.zh-CN.md)，给下面的命令加上前缀 `.agent-space/relay/relay`。两边用同一个记录名。配对时只记住目录标识，不发送记录正文。
+在两台电脑上分别进入[装好 Relay 的项目](../INSTALL.zh-CN.md)，给下面的命令加上前缀 `.agent-space/relay/relay`。两边用同一个记录名。配对时只记住频道标识，不发送记录正文。
 
 1. **存放目录的电脑**运行 `memory pair import-limit --folder /home/user/relay-room --init`。如果目录已经初始化过，去掉 `--init`。
 2. **笔记本**运行 `memory pair import-limit --folder /home/user/relay-room --ssh user@TRUSTED-HOST --remote-cli /home/user/project/.agent-space/relay/local_mcp/pair.py --via STABLE-HOST`。两个路径和账号都填对方电脑上的实际值。`TRUSTED-HOST` 填已经核验过的主机名，`STABLE-HOST` 填换网后仍能连通的地址。SSH 仍会核对原主机的密钥。如果原来的地址就能用，省略 `--via STABLE-HOST`。
@@ -351,7 +392,7 @@ Mac 上的 LaunchAgent 在登录后启动。如果它读不到“文稿”里的
 
 比如，订单接口原来在最后一页返回空字符串，现在改成返回 `null`。负责接口的助手把改动记下来，写客户端的助手就能看出哪一项依赖变了。负责发布的助手也知道该等谁改完。其他任务可以照常做。
 
-**先把两台机器配好。** 两边装同一版 Relay。给团队单独起个配对名，比如 `orders`，在两个项目之外新建一个专用共享目录。`relay-current` 留给个人交接。在第一台机器的项目根目录运行下面这行。
+**先把两台机器配好。** 两边装同一版 Relay。给团队单独起个配对名，比如 `orders`。可以[用 Git 配对](#git-context-sync)，也可以照下面的例子，在两个项目之外新建一个专用共享目录。`relay-current` 留给个人交接。在第一台机器的项目根目录运行下面这行。
 
 ```sh
 .agent-space/relay/relay memory pair orders --folder "$HOME/RelayShare/orders" --init

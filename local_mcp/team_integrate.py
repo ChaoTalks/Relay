@@ -325,4 +325,4 @@ def run(root, opts):
         ):
             return evaluate()
 
-    return team_listen.poll(opts, lambda: team_wake._sync(root, opts, channel), step)
+    return team_wake.poll(root, opts, channel, step)
