@@ -297,12 +297,21 @@ def serve(board, access="participant"):
     )
 
 
+def _write_response(response):
+    sys.stdout.buffer.write((json.dumps(response) + "\n").encode("utf-8"))
+    sys.stdout.buffer.flush()
+
+
 def serve_tools(server_name, instructions, schemas, call):
     initialized = False
     for line in sys.stdin.buffer:
         base = {"jsonrpc": "2.0", "id": None}
         try:
-            request = json.loads(line)
+            request = strict_json(line.decode("utf-8"))
+        except (ValueError, RecursionError):
+            _write_response(base | {"error": {"code": -32700, "message": "Parse error"}})
+            continue
+        try:
             if (
                 not isinstance(request, dict)
                 or request.get("jsonrpc") != "2.0"
@@ -356,9 +365,6 @@ def serve_tools(server_name, instructions, schemas, call):
                         }
                     ],
                 }
-        except (json.JSONDecodeError, UnicodeDecodeError, RecursionError):
-            base["error"] = {"code": -32700, "message": "Parse error"}
         except ValueError:
             base["error"] = {"code": -32600, "message": "Invalid request"}
-        sys.stdout.buffer.write((json.dumps(base) + "\n").encode("utf-8"))
-        sys.stdout.buffer.flush()
+        _write_response(base)

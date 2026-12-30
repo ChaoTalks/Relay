@@ -6,7 +6,9 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, closing
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,7 +17,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from local_mcp import pair
-from local_mcp.server import invoke
+from local_mcp.server import invoke, serve_tools
 from local_mcp.store import Board, Problem
 
 NOTE = {"context": "进度", "next_step": "复核"}
@@ -298,6 +300,37 @@ def test_stdio_contract(tmp_path):
     assert all(r["result"]["isError"] for r in rows[5:7])
     assert rows[7]["error"]["code"] == -32600
     assert rows[8]["result"] == {}
+
+
+def test_stdio_strict_json(monkeypatch):
+    initialize = b'{"jsonrpc":"2.0","id":1,"method":"initialize"}'
+    tool_call = b'{"jsonrpc":"2.0","id":0,"method":"tools/call","params":'
+    invalid = [
+        tool_call + b'{"name":"probe"},"id":2}',
+        tool_call + rb'{"name":"probe","arguments":{"key":1,"\u006bey":2}}}',
+        *(
+            tool_call + b'{"name":"probe","arguments":{"key":' + token + b"}}}"
+            for token in (b"NaN", b"Infinity", b"-Infinity")
+        ),
+        tool_call + b'{"name":"\xff"}}',
+        (tool_call + b'{"name":"probe"}}').decode().encode("utf-16-le"),
+        tool_call,
+    ]
+    valid = tool_call + '{"name":"probe","arguments":{"key":"进度"}}}'.encode()
+    source = BytesIO(b"\n".join([initialize, *invalid, b"[]", valid]) + b"\n")
+    output = BytesIO()
+    monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=source))
+    monkeypatch.setattr(sys, "stdout", SimpleNamespace(buffer=output))
+    calls = []
+    serve_tools("test", "", [], lambda name, args: calls.append((name, args)))
+
+    _, *errors, invalid_request, success = map(json.loads, output.getvalue().splitlines())
+    assert [(row["id"], row["error"]["code"]) for row in errors] == [(None, -32700)] * len(invalid)
+    assert invalid_request["id"] is None
+    assert invalid_request["error"]["code"] == -32600
+    assert success["id"] == 0
+    assert not success["result"]["isError"]
+    assert calls == [("probe", {"key": "进度"})]
 
 
 @pytest.mark.parametrize("agent", ["claude", "codex"])
