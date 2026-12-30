@@ -170,6 +170,25 @@ def test_handoff_compact_conflicts_keep_revision_order_and_resolution_token(shar
     assert resolved["chosen"] == remote
 
 
+def test_three_versions_need_an_explicit_revision(shared, tmp_path):
+    home, peer, room, first = shared
+    third = tmp_path / "third"
+    third.mkdir()
+    sync(third, room)
+    for site, text in ((home, "one"), (peer, "two"), (third, "three")):
+        save(site, text, first)
+        sync(site, room)
+    sync(home, room)
+    result = cli(home, "conflicts", NAME, "--compare")
+    assert result["differences"] == ["context"]
+    assert len(result["tips"]) == 3
+    assert all("choice" not in tip for tip in result["tips"])
+    resolve = ("resolve", NAME, "--expect", result["token"])
+    cli(home, *resolve, "--choose", "A", reject=True)
+    pick = result["tips"][0]["revision"]
+    assert cli(home, *resolve, "--take", pick)["chosen"] == pick
+
+
 def test_handoff_compact_conflicts_without_divergence(shared):
     home, _, _, _ = shared
     assert cli(home, "conflicts", NAME, "--compact") == {
@@ -251,6 +270,7 @@ def test_forget_conflict_only_checks_all_reviewed_tips(shared, tmp_path):
     sync(newcomer, room)
     fresh = cli(newcomer, "conflicts", NAME)
     assert old["token"] != fresh["token"]
+    cli(newcomer, "resolve", NAME, "--expect", old["token"], "--choose", "A", reject=True)
     cli(newcomer, "forget", NAME, "--expect", old["token"], reject=True)
     cli(newcomer, "forget", NAME, "--expect", fresh["tips"][0]["revision"], reject=True)
     assert cli(newcomer, "conflicts", NAME) == fresh

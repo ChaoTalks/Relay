@@ -81,8 +81,16 @@ def _git(directory, *args, data=b"", error=UNAVAILABLE, protocol="file"):
         ).stdout
     except FileNotFoundError:
         raise Problem("git_required") from None
+    except subprocess.CalledProcessError as exc:
+        # Translate only known non-interactive credential failures. Never echo stderr.
+        if protocol == "https" and re.search(
+            rb"^fatal: (?:could not read (?:username|password) for |authentication failed for )",
+            exc.stderr or b"",
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise Problem("git_https_auth_required") from None
+        raise Problem(error) from None
     except (OSError, subprocess.SubprocessError):
-        # Raw diagnostics can contain URLs, credentials or text from the remote.
         raise Problem(error) from None
 
 

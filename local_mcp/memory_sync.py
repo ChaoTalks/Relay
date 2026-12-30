@@ -64,18 +64,39 @@ def conflict_state(db, name):
 def conflicts(db, opts):
     tips, token, channel = conflict_state(db, opts.name)
     if opts.memory_action == "conflicts":
+        if getattr(opts, "compare", False):
+            # The common ancestor's text may be missing. Compare tips, never infer authorship.
+            fields = [
+                key for key in sorted(memory.FIELDS) if len({tip["brief"][key] for tip in tips}) > 1
+            ]
+            versions = []
+            for index, tip in enumerate(tips):
+                version = {
+                    "revision": tip["revision"],
+                    "untrusted": {key: tip["brief"][key] for key in fields},
+                }
+                if len(tips) == 2:
+                    version["choice"] = "AB"[index]
+                versions.append(version)
+            return {"name": opts.name, "token": token, "differences": fields, "tips": versions}
         if getattr(opts, "compact", False):
             tips = [{"revision": tip["revision"]} for tip in tips]
         return {"name": opts.name, "tips": tips, "token": token}
     if not token or token != opts.expect:
         raise Problem("memory_conflict_changed")
-    chosen = next((p for p in tips if p["revision"] == opts.take), None)
+    choice = getattr(opts, "choose", None)
+    if choice is not None:
+        if len(tips) != 2 or choice not in ("A", "B"):
+            raise Problem("memory_unknown_branch")
+        chosen = tips["AB".index(choice)]
+    else:
+        chosen = next((p for p in tips if p["revision"] == opts.take), None)
     if not chosen:
         raise Problem("memory_unknown_branch")
     merged = memory.make_packet(opts.name, chosen["brief"], _history(tips))
     memory.store(db, merged)
     _write(db, opts.name, channel, [])
-    return {"name": opts.name, "revision": merged["revision"], "chosen": opts.take}
+    return {"name": opts.name, "revision": merged["revision"], "chosen": chosen["revision"]}
 
 
 def _known(current, branches):
@@ -194,6 +215,7 @@ TRANSIENT = {
     "worker_timeout",
     "memory_sync_retry",
     "git_sync_unavailable",
+    "git_https_auth_required",
     "git_sync_not_initialized",
 }
 

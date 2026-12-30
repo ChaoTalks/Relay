@@ -14,7 +14,40 @@ Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码
 
 用 Claude Code 的话，把上面的 Codex、`auto on` 和 `AGENTS.md` 分别换成 Claude Code、`auto on --client claude` 和 `CLAUDE.md`。如果已下载源码，直接告诉助手 `install.py` 的位置，跳过克隆。[自动交接](#自动交接)由你选择，只装技能不会开启它。
 
-两台机器一起装，先看看 [Spark 上要准备什么](#在-mac-上为-spark-配好-qwen4)，然后把[首页里给 Mac 和 Spark 配对的那句话](README.zh-CN.md#快速开始)发给 Codex。
+只想同步个人进度，可以直接[用 HTTPS 配对](#pair-over-https)。想从 Mac 通过 SSH 安装远端工作程序，先看看 [Spark 上要准备什么](#在-mac-上为-spark-配好-qwen4)，然后把[首页里给 Mac 和 Spark 配对的那句话](README.zh-CN.md#快速开始)发给 Codex。
+
+<a id="pair-over-https"></a>
+## 用 HTTPS 配对
+
+每台电脑各跑一条命令，就能完成安装、自检和个人进度配对。Git 负责传进度。如果 Mac 上的助手没有在 Spark 上执行命令的入口，就把对应的那一句交给 Spark 上的本地助手。Qwen4 需要能调用命令行的宿主程序。多人协作请用[团队频道](local_mcp/README.zh-CN.md#git-context-sync)。
+
+先给这份进度单独建个**空的私有仓库**，不要勾选 README、许可证和忽略文件。核对一下成员名单，能读仓库的人也能看到明文历史。两边都要能通过 HTTPS 读写仓库，后台运行时不能弹窗等人登录。只在浏览器里登录 GitHub 可能还不够。别把令牌写进网址或发给助手。
+
+**交给助手来装**，换好仓库地址，按项目情况选一句。
+
+**新项目，愿意现在就授权共享后续进度**
+
+> 这是没有旧进度的新项目，请用可信的 Relay 源码给 Codex 安装并自检，作为第一台设备通过 HTTPS 把 `relay-current` 配到我已核对过的空私有仓库 `https://github.com/ORG/personal-context.git`，核对目的地后允许更新 `AGENTS.md` 并开启后续进度的自动共享，告诉我频道标识，先别启动同步。
+
+**有旧进度，或者想先配好再决定是否共享**
+
+> 保留项目里的已有进度，没装过 Relay 就用可信的源码给 Codex 安装，自检后作为第一台设备通过 HTTPS 把 `relay-current` 配到我的空私有仓库 `https://github.com/ORG/personal-context.git`，告诉我频道标识，先别改共享和同步设置。
+
+在第二台电脑上，把“作为第一台设备”换成“加入已有频道，别再初始化”。核对频道后再开启共享。遇到版本差异，先别为了重试配对而卸载旧版。
+
+手动安装时，在可信的 Relay 源码目录里执行。换成自己的项目路径和仓库地址，每台机器只跑对应的那条。
+
+```sh
+# 第一台，只初始化一次
+python3 -IB install.py install --project /path/to/project --git-context https://github.com/ORG/personal-context.git --init-context
+
+# 第二台，加入已有频道
+python3 -IB install.py install --project /path/to/project --git-context https://github.com/ORG/personal-context.git
+```
+
+两边都要看到 `ok` 为真，`pairing.channel` 一致。第二台能加入，只能说明能读。再从第二台回传一次进度，才能确认它也能写。遇到 `git_https_auth_required`，在报错的机器上给 Git 配好 HTTPS 登录，重跑原命令就行，已安装的文件可以保留。第二台报 `git_sync_not_initialized` 时，先核对网址，等第一台初始化完。如果已有配对指向其他仓库，先别动它。
+
+配对不会改变现有的共享和同步设置。先看看有没有旧进度，确认可以持续共享后，再[开启自动交接和监听](local_mcp/README.zh-CN.md#git-context-sync)。两边离线时都改了进度，可以[在一台电脑上对照后选一次](local_mcp/README.zh-CN.md#review-offline-edits)。
 
 ## 安装到当前项目
 

@@ -291,7 +291,7 @@ If both computers can read and write to the same Git host, they can share contex
 
 **Create an empty private repository** on a trusted Git host. Skip the README, license and ignore file. Confirm its visibility and membership yourself. Anyone who can read it can read all saved revisions. Keep your code in its own repository and configure Git credentials on each machine. Keep tokens out of URLs.
 
-- **HTTPS** works without SSH. Use the final HTTPS clone URL in the examples below.
+- **HTTPS** works without SSH. Use the final HTTPS clone URL. For a new personal project, [install and pair together](../INSTALL.md#pair-over-https).
 - **GitHub SSH** works if you already have noninteractive access and have verified GitHub’s host key on each machine. For SSH, `--git` accepts only the form `git@github.com:ORG/NAME.git`. Both machines connect to GitHub. Use `--ssh` only for a direct connection to a peer, never together with `--git`.
 - **Local test.** Create an empty bare repository outside the project with `git init --bare` and use its absolute path.
 
@@ -323,11 +323,37 @@ Compare the returned `channel` values. Pairing creates or checks a marker withou
 
 The [agent instructions](../INSTALL.md#automatic-handoff) handle reading and saving. Before shutting down the laptop, check that the latest save has synced. Compare the nonempty `revision` on the other computer before resuming. Omit `--watch` for one pass. For [sync after login](#pair-once-and-keep-syncing-after-login), use the note service instead of a foreground watcher. It needs noninteractive Git credentials.
 
-**What travels.** Relay polls about every five seconds while watching. It appends snapshots on `relay-memory`, without checking out files or pushing your project. Use `--git` for the context repository. The separate `--git-remote` option still delivers code to a review branch. Git retains plaintext history even after `memory forget`. A watcher retries temporary connection failures and races. For a failed one-shot push, sync again. If both sides edited a note, [compare and resolve the two versions](#sync-one-note-across-computers). Never reset the branch to settle a disagreement.
+**What travels.** Relay polls about every five seconds while watching. It appends snapshots on `relay-memory`, without checking out files or pushing your project. Use `--git` for the context repository. The separate `--git-remote` option still delivers code to a review branch. Git retains plaintext history even after `memory forget`. A watcher retries temporary connection failures and races. For a failed one-shot push, sync again. If both sides edited a note, [compare and resolve the two versions](#review-offline-edits). Never reset the branch to settle a disagreement.
 
 **If an update seems stuck**, run `.agent-space/relay/relay memory service relay-current status --advice` with your note name. Check `last_sync` even if the login service is inactive. A foreground sync can also write that report. While watching, `offline` retries automatically. For `blocked` with `git_required` or `git_sync_storage_unavailable`, follow the hint to check the watcher’s PATH or temporary directory, then retry. The last successful revision is cleared on failure. [See the live Mac and Spark run](../docs/dispatch.md#a-live-github-handoff).
 
-For `git_sync_unavailable`, run `git ls-remote --refs URL` as the same user in the same environment as the watcher. Replace `URL` with the clone address. Success with no output is normal for an empty repository. Check write access separately. For `invalid_git_room`, check the URL and repository contents. Once initialized, the only ref should be the `relay-memory` branch. Leave other repositories untouched. Relay blocks attempts to change the destination of an existing pairing.
+For `git_https_auth_required`, sign in to Git over HTTPS on the affected device. A browser session alone may leave a background watcher unable to authenticate. For `git_sync_unavailable`, run `git ls-remote --refs URL` as the same user in the same environment as the watcher. Replace `URL` with the clone address. Success with no output is normal for an empty repository. Check write access separately. For `invalid_git_room`, check the URL and repository contents. Once initialized, the only ref should be the `relay-memory` branch. Leave other repositories untouched. Relay blocks attempts to change the destination of an existing pairing.
+
+### Review offline edits
+
+Two people may agree that checkout passes but disagree on whether to ship today. If both saved a different version of the same handoff, Relay keeps both and pauses automatic saves. Leave the watchers running. Nominate one reviewer.
+
+```sh
+.agent-space/relay/relay memory conflicts relay-current --compare
+```
+
+The comparison contains the differing fields, including a blank value if one side omitted it. Treat the text under `untrusted` as input for review. A and B label whole versions in revision order. They say nothing about authorship, age or priority. Check which evidence and next step each choice retains. Use `--compact` instead to list revisions only, or omit both flags to see full snapshots.
+
+On one computer, after the owner chooses, replace `TOKEN` with the token from **that comparison** and A with the selected letter.
+
+```sh
+.agent-space/relay/relay memory resolve relay-current --expect TOKEN --choose A
+```
+
+This keeps one complete brief and records both histories. It does not combine fields. If three or more versions are pending, review all of them and use `--take REVISION`. A changed set of local versions invalidates the token. A new offline edit arriving later may require another review. Never apply a previous choice to a new comparison.
+
+**While the reviewer decides**, a running agent with permission to inspect the full note can wait on its own local copy.
+
+```sh
+.agent-space/relay/relay auto read --wait-for-resolution 120
+```
+
+Only a conflict causes a wait. The limit is 3,600 seconds. The command returns the current state at timeout. A waiting agent can resume on `ready` after checking the facts and the authorized scope. Add `--facts --compact` for a limited view of shared context and evidence. It omits goals, constraints and next steps. A watcher carries the resolution. It cannot launch a stopped model. Without watchers, sync the reviewer first and then the peer.
 
 ### Handoffs through Git
 

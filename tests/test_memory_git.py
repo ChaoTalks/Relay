@@ -1,6 +1,9 @@
 """Real Git exchanges between isolated projects, without SSH or a hosted repository."""
 
+import io
+import json
 import shutil
+import sys
 from types import SimpleNamespace
 
 import pytest
@@ -280,3 +283,133 @@ def test_invalid_remote_tree_blocks_before_publication(cli, sites):
     )
     git(b, "push", "-q", "origin", "relay-memory")
     cli(a, "memory", "sync", "progress", "--paired", error="invalid_git_room")
+
+
+def test_git_pair_after_one_shot_sync_never_initializes_an_unrelated_room(cli, sites):
+    a, b, room = sites
+    paired.create(a, "start")
+    cli(a, "memory", "save", "progress", "--task", "start")
+    active = cli(a, "memory", "sync", "progress", "--git", room, "--init")
+    git(b, "init", "--bare", "-q")
+    pair = ("memory", "pair", "progress", "--init", "--git")
+    cli(a, *pair, b, error="memory_channel_changed")
+    assert git(b, "for-each-ref") == b""
+    assert cli(a, *pair, room)["channel"] == active["channel"]
+
+
+def test_full_wait_returns_a_decision_only_visible_in_next_step(cli, sites, monkeypatch):
+    from local_mcp import automatic_handoff
+
+    a, b, room = sites
+    note = "relay-current"
+    sync = ("memory", "sync", note, "--paired")
+    for site, step in ((a, "Check totals"), (b, "Check rounding")):
+        cli(site, "memory", "pair", note, "--git", room, *(["--init"] if site == a else []))
+        cli(site, "auto", "on", "--shared")
+        brief = {"goal": "Review", "context": "Unit tests passed", "next_step": step}
+        monkeypatch.setattr(
+            sys, "stdin", SimpleNamespace(buffer=io.BytesIO(json.dumps(brief).encode()))
+        )
+        cli(site, "auto", "save", "--expect", "new")
+    cli(a, *sync)
+    cli(b, *sync, code=1)
+    cli(a, *sync, code=1)
+    report = cli(a, "memory", "conflicts", note, "--compare")
+    assert report["differences"] == ["next_step"]
+
+    def decide(_):
+        cli(a, "memory", "resolve", note, "--expect", report["token"], "--choose", "B")
+        cli(a, *sync)
+        cli(b, *sync)
+
+    monkeypatch.setattr(
+        automatic_handoff, "time", SimpleNamespace(monotonic=lambda: 0, sleep=decide)
+    )
+    result = cli(b, "auto", "read", "--wait-for-resolution", "5")
+    assert result["status"] == "ready"
+    assert result["untrusted_brief"]["next_step"] == report["tips"][1]["untrusted"]["next_step"]
+    assert "next_step" not in cli(b, "auto", "read", "--facts")["untrusted_brief"]
+
+
+def test_git_sign_in_hint_for_offline_watcher(cli, sites, monkeypatch):
+    a, _, room = sites
+    channel = cli(a, "memory", "pair", "progress", "--git", room, "--init")["channel"]
+    memory_pair.record(
+        a, "progress", channel, {"status": "offline", "reason": "git_https_auth_required"}
+    )
+    monkeypatch.setattr(memory_service, "manage", lambda *_: {"running": True})
+    status = cli(a, "memory", "service", "progress", "status", "--advice")
+    assert "HTTPS" in status["hint"] and str(room) not in status["hint"]
+
+
+def test_one_review_resumes_both_readers_without_leaking_other_fields(cli, sites, monkeypatch):
+    from local_mcp import automatic_handoff
+
+    a, b, room = sites
+    note = "relay-current"
+    pair = ("memory", "pair", note, "--git", room)
+    sync = ("memory", "sync", note, "--paired")
+    read = ("auto", "read", "--facts", "--compact")
+    preview = ("memory", "conflicts", note)
+    resolve = ("memory", "resolve", note, "--expect")
+    cli(a, *pair, "--init")
+    cli(b, *pair)
+    for site in (a, b):
+        cli(site, "auto", "on", "--shared")
+    paired.create(a, "draft", "Shared starting point")
+    pin = cli(a, "auto", "save", "--task", "draft", "--expect", "new")["revision"]
+    cli(a, *sync)
+    cli(b, *sync)
+    # Same goal, different conclusions, two offline saves.
+    for site, text in ((a, "Keep the receipt"), (b, "Omit the receipt")):
+        if site == b:
+            paired.create(b, "draft", text)
+        else:
+            paired.update(a, "draft", text)
+        cli(site, "auto", "save", "--task", "draft", "--expect", pin)
+    cli(a, *sync)
+    for site in (b, a):
+        assert cli(site, *sync, code=1)["status"] == "conflict"
+        assert cli(site, *read) == {"status": "conflict"}
+        assert all(set(t) == {"revision"} for t in cli(site, *preview, "--compact")["tips"])
+    report = cli(a, *preview, "--compare")
+    assert report == cli(b, *preview, "--compare")
+    assert "context" in report["differences"] and "goal" not in report["differences"]
+    assert [t["choice"] for t in report["tips"]] == ["A", "B"]
+    assert all(set(t["untrusted"]) == set(report["differences"]) for t in report["tips"])
+    keep = next(t for t in report["tips"] if t["untrusted"]["context"] == "Keep the receipt")
+    choice = ("--choose", keep["choice"])
+    cli(a, *resolve, pin, *choice, error="memory_conflict_changed")
+    cli(b, *read, "--wait-for-resolution", "-1", error="invalid_resolution_wait")
+    cli(b, *read, "--wait-for-resolution", "3601", error="invalid_resolution_wait")
+    # A waiting read must release its transaction and never start sync itself.
+    now = 0
+
+    def delay(seconds):
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr(
+        automatic_handoff, "time", SimpleNamespace(monotonic=lambda: now, sleep=delay)
+    )
+    assert cli(b, *read, "--wait-for-resolution", "2") == {"status": "conflict"}
+    assert now == 2
+
+    def resolve_during_wait(seconds):
+        delay(seconds)
+        result = cli(a, *resolve, report["token"], *choice)
+        assert result["chosen"] == keep["revision"]
+        assert cli(a, *sync)["sent"] == 1
+        assert cli(b, *sync)["revision"] == result["revision"]
+
+    automatic_handoff.time.sleep = resolve_during_wait
+    resumed = cli(b, *read, "--wait-for-resolution", "2")
+    assert resumed == cli(a, *read)
+    assert resumed["status"] == "ready"
+    assert cli(b, "auto", "read")["untrusted_brief"]["context"] == "Keep the receipt"
+    cli(b, *resolve, report["token"], *choice, error="memory_conflict_changed")
+    assert cli(b, *preview, "--compare")["tips"] == []
+    paired.create(b, "followup", "Receipt verified")
+    new = cli(b, "auto", "save", "--task", "followup", "--expect", resumed["expect"])
+    cli(b, *sync)
+    assert cli(a, *sync)["revision"] == new["revision"]

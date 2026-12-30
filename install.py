@@ -1,4 +1,4 @@
-"""Install Relay in one project. Offline unless you explicitly request SSH pairing."""
+"""Install Relay in one project. Offline unless you explicitly request pairing."""
 
 import argparse
 import hashlib
@@ -527,12 +527,17 @@ def pairing_runtime(parser, opts):
     sys.dont_write_bytecode = True
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     try:
-        from local_mcp import devices
+        from local_mcp import devices, memory_git
     finally:
         sys.path.pop(0)
         sys.dont_write_bytecode = previous
     try:
-        devices.check_destination(opts.pair, opts.host or opts.pair)
+        if opts.git_context is not None:
+            if not opts.git_context.startswith("https://"):
+                parser.error("--git-context requires an HTTPS clone URL")
+            memory_git.destination(argparse.Namespace(git=opts.git_context))
+        else:
+            devices.check_destination(opts.pair, opts.host or opts.pair)
     except devices.Problem as exc:
         parser.error(str(exc))
     return devices
@@ -540,9 +545,6 @@ def pairing_runtime(parser, opts):
 
 def pair_worker(root, opts, result, devices):
     """Use the installed CLI so source and zipapp installs apply the same SSH checks."""
-    if result["skill_permission_required"]:
-        result.update(ok=False, error="skill_permission_required", network=False)
-        return
     cmd = [str(root / PROGRAM / "relay"), "device", "add"]
     if opts.setup_qwen4:
         try:
@@ -566,6 +568,33 @@ def pair_worker(root, opts, result, devices):
     if opts.test_handoff:
         cmd.append("--test-handoff")
     cmd.extend(["--", opts.pair])
+    run_pairing(root, cmd, opts.test_handoff, result)
+
+
+def pair_context(root, opts, result):
+    """Pin a destination. Never grant sharing, start a watcher or send existing notes."""
+    cmd = [
+        str(root / PROGRAM / "relay"),
+        "memory",
+        "pair",
+        "relay-current",
+        "--git",
+        opts.git_context,
+    ]
+    if opts.init_context:
+        cmd.append("--init")
+    run_pairing(root, cmd, False, result)
+    if result["ok"]:
+        result["next_step"] = "Compare channel IDs before approving shared handoffs and sync."
+    else:
+        result["next_step"] = {
+            "git_https_auth_required": "Sign in to Git over HTTPS on this device, then retry.",
+            "git_sync_not_initialized": "Initialize the empty repository on the first device.",
+            "git_sync_unavailable": "Check connectivity and Git read and write access, then retry.",
+        }.get(result["error"], "Check the destination and existing pairing before retrying.")
+
+
+def run_pairing(root, cmd, test_handoff, result):
     result["network"] = True
     try:
         proc = subprocess.run(
@@ -578,7 +607,7 @@ def pair_worker(root, opts, result, devices):
         pairing = json.loads(proc.stdout)
         handoff = pairing.pop("handoff", None)
         result["pairing"] = pairing
-        if opts.test_handoff:
+        if test_handoff:
             result["handoff"] = handoff
             if not handoff or handoff["status"] not in ("checked", "review"):
                 result.update(ok=False, error="handoff_incomplete")
@@ -596,7 +625,18 @@ def main():
     )
     parser.add_argument("action", choices=["install", "doctor", "uninstall", "worker"])
     parser.add_argument("--project", type=Path, default=Path.cwd())
+    pairing = parser.add_mutually_exclusive_group()
+    pairing.add_argument(
+        "--git-context",
+        metavar="HTTPS_URL",
+        help="Pair relay-current with a dedicated private Git repo. No sync or sharing.",
+    )
     parser.add_argument(
+        "--init-context",
+        action="store_true",
+        help="With --git-context, initialize an empty repo once",
+    )
+    pairing.add_argument(
         "--pair", metavar="NAME", help="After install, pin a pre-trusted SSH worker"
     )
     parser.add_argument("--host", help="Existing SSH destination for --pair (default: NAME)")
@@ -622,6 +662,10 @@ def main():
         "--regression-json", action="store_true", help="Install a separate JSON test-data worker"
     )
     opts = parser.parse_args()
+    if opts.init_context and not opts.git_context:
+        parser.error("--init-context requires --git-context")
+    if opts.git_context is not None and opts.action != "install":
+        parser.error("--git-context requires install")
     if opts.pair is not None and (opts.action != "install" or not opts.pair):
         parser.error("--pair requires install and a nonempty device name")
     if (opts.host is not None or opts.test_handoff) and opts.pair is None:
@@ -648,7 +692,7 @@ def main():
         if opts.action == "worker":
             print(json.dumps(worker(opts)))
             return
-        if opts.pair is not None:
+        if opts.pair is not None or opts.git_context is not None:
             devices = pairing_runtime(parser, opts)
         root = opts.project.resolve(strict=True)
         if not root.is_dir():
@@ -680,8 +724,12 @@ def main():
             result["local_evidence"] = (
                 "Temporary workspace: a separate MCP reader and a local folder reply both matched a random value."
             )
-        if opts.pair is not None:
+        if (opts.pair or opts.git_context) and result["skill_permission_required"]:
+            result.update(ok=False, error="skill_permission_required")
+        elif opts.pair is not None:
             pair_worker(root, opts, result, devices)
+        elif opts.git_context is not None:
+            pair_context(root, opts, result)
         print(json.dumps(result))
         if not result["ok"]:
             raise SystemExit(2)

@@ -208,6 +208,13 @@ def add_auto_parser(cmd):
             sub.add_argument(
                 "--compact", action="store_true", help="With --facts, omit redundant handoff fields"
             )
+            sub.add_argument(
+                "--wait-for-resolution",
+                type=int,
+                default=0,
+                metavar="SECONDS",
+                help="If conflicted, wait locally for a reviewed handoff (up to 3600 seconds)",
+            )
         if action == "begin":
             sub.add_argument("--expect", required=True, help="Current local handoff pin")
             sub.add_argument("--task", required=True, help="Track Python edits for this review")
@@ -498,15 +505,19 @@ def add_memory_parser(cmd):
     service.add_argument("--advice", action="store_true", help="Include sync advice in status")
     conflicts = actions.add_parser("conflicts", help="Inspect divergent snapshots locally")
     conflicts.add_argument("name")
-    conflicts.add_argument(
-        "--compact", action="store_true", help="Show only the revision of each tip"
+    detail = conflicts.add_mutually_exclusive_group()
+    detail.add_argument(
+        "--compare", action="store_true", help="Show only differing fields as untrusted text"
     )
+    detail.add_argument("--compact", action="store_true", help="Show only the revision of each tip")
     resolution = actions.add_parser(
         "resolve", allow_abbrev=False, help="Keep one reviewed branch and acknowledge the others"
     )
     resolution.add_argument("name")
     resolution.add_argument("--expect", required=True, help="Token returned by conflicts")
-    resolution.add_argument("--take", required=True, help="Chosen revision")
+    selection = resolution.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--take", help="Chosen revision")
+    selection.add_argument("--choose", choices=("A", "B"), help="Whole version from --compare")
     for action, help_text in (
         ("save", "Capture five fields from a shareable task"),
         ("compare", "List fields differing from a shareable task without disclosing content"),

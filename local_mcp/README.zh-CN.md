@@ -297,7 +297,7 @@ python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '�
 
 **先建一个空的私有仓库。** 创建时别勾选 README、许可证或忽略文件。自己核实可见范围和成员名单，能读仓库的人都能看到每一版记录。项目代码单独存放，别拿代码仓库配对。两边分别配好 Git 凭据，别把令牌写进地址里。
 
-- **HTTPS** 适合不想配 SSH 的人。把下方示例里的网址换成仓库最终的 HTTPS 克隆地址。
+- **HTTPS** 不需要 SSH。把下方示例里的网址换成仓库最终的 HTTPS 克隆地址。新项目可以[安装时直接配对](../INSTALL.zh-CN.md#pair-over-https)。
 - **GitHub SSH** 适合已经配好密钥的人。先在两台机器上核实 GitHub 的主机密钥，确认读写时无需手动输入密码或确认。用 SSH 访问 Git 仓库时，`--git` 只接受 `git@github.com:ORG/NAME.git` 这种格式。两台电脑各自连接 GitHub。直连另一台电脑才用 `--ssh`，它和 `--git` 不能一起用。
 - **本机试用** 可以在项目外用 `git init --bare` 建个空裸仓库，把示例里的网址换成它的绝对路径。
 
@@ -329,11 +329,38 @@ python3 -IB local_mcp/pair.py --project "$work/second" memory recall --query '�
 
 [自动交接](../INSTALL.zh-CN.md#自动交接)让助手在新会话里读进度、工作后保存结论。合上笔记本前，等最新进度传完。到另一台电脑后，核对两边的 `revision` 都有值而且相同，就可以说“继续”。去掉 `--watch` 只同步一次。想关掉终端后继续同步，可以改用[登录后自动同步](#配对一次登录后自动同步)，记得让后台 Git 也能免交互读取凭据。
 
-**仓库里有什么？** 持续同步时，Relay 约每五秒检查一次，把新版本追加到 `relay-memory` 分支。它不会检出仓库里的文件，也不会上传项目代码。配对用的 `--git` 指向上下文仓库，交付代码用的 `--git-remote` 仍指向评审仓库。Git 会保留明文历史，`memory forget` 只删本机记录。断线或两边同时推送时，监听进程会重试。单次同步失败可以再跑一次。要是两边各改了一版，先[对照内容再选](#让两台电脑同步同一份记录)，别重置分支。
+**仓库里有什么？** 持续同步时，Relay 约每五秒检查一次，把新版本追加到 `relay-memory` 分支。它不会检出仓库里的文件，也不会上传项目代码。配对用的 `--git` 指向上下文仓库，交付代码用的 `--git-remote` 仍指向评审仓库。Git 会保留明文历史，`memory forget` 只删本机记录。断线或两边同时推送时，监听进程会重试。单次同步失败可以再跑一次。要是两边各改了一版，先[对照内容再选](#review-offline-edits)，别重置分支。
 
 **进度没跟上？** 运行 `.agent-space/relay/relay memory service relay-current status --advice`，记得换成自己的记录名。登录服务没开也可以看 `last_sync`，前台同步同样会写这份报告。持续监听时，`offline` 会自动重试。如果看到 `blocked` 和 `git_required` 或 `git_sync_storage_unavailable`，按提示检查监听进程能不能找到 Git、临时目录有没有空间和写权限。排除故障后再同步。启动失败会清掉报告里的旧版本号，本地笔记还在。[看看 Mac 和 Spark 的实测](../docs/dispatch.zh-CN.md#用-github-实测一次跨机交接)。
 
-看到 `git_sync_unavailable`，用运行监听进程的账号和环境执行 `git ls-remote --refs URL`，把 `URL` 换成克隆地址。空仓库执行成功时不会有输出。这个命令只检查能否读取，写权限要另行确认。看到 `invalid_git_room`，核对地址和仓库内容。初始化后只能有 `relay-memory` 分支，别加标签或其他引用。不要为了配对清空已有仓库。配对后，Relay 会拒绝把同一个名字改绑到其他地址。
+看到 `git_https_auth_required`，先在报错的那台电脑上给 Git 配好 HTTPS 登录。浏览器里能打开仓库，后台的 Git 也可能读不到。看到 `git_sync_unavailable`，用运行监听进程的账号和环境执行 `git ls-remote --refs URL`，把 `URL` 换成克隆地址。空仓库执行成功时不会有输出。这个命令只检查能否读取，写权限要另行确认。看到 `invalid_git_room`，核对地址和仓库内容。初始化后只能有 `relay-memory` 分支，别加标签或其他引用。不要为了配对清空已有仓库。配对后，Relay 会拒绝把同一个名字改绑到其他地址。
+
+<a id="review-offline-edits"></a>
+### 两边离线时都改了进度，听谁的？
+
+比如两边都确认了结账测试通过，一边建议今天上线，另一边建议等压测结果。重连后，Relay 会保留两份记录，暂停自动保存。两边的同步都别关，选一人来核对。
+
+```sh
+.agent-space/relay/relay memory conflicts relay-current --compare
+```
+
+这条命令只列出有差异的字段。某一栏留空也会显示。先看两版各自的依据、约束和下一步，再决定保留哪一版。A 和 B 按版本号排序，跟机器、先后、优先级都没关系。`untrusted` 里的内容仅供核对。只想看版本号就改用 `--compact`，要看全文就把两个选项都去掉。
+
+选好后，只在一台电脑上执行。把 `TOKEN` 换成刚才那次对比返回的值，选 B 就把最后的 A 换成 B。
+
+```sh
+.agent-space/relay/relay memory resolve relay-current --expect TOKEN --choose A
+```
+
+新进度会沿用选中那一版的全部内容。两版历史都在，字段不会拼在一起。有三版或更多时，逐一核对后用 `--take 版本号`。如果本机收到新版本，旧选择就会失效。还有设备晚些时候才联网，也可能需要再核对一次。
+
+**等人拍板时**，如果允许查看进度全文，还在运行的助手可以在各自的电脑上等结果。
+
+```sh
+.agent-space/relay/relay auto read --wait-for-resolution 120
+```
+
+只有遇到冲突才会等。上例最多等两分钟，上限一小时。到时仍会返回当前状态。看到 `ready` 后，助手核实进度就能接着做原来获准的工作。只想看共享记录里的背景和依据，可以加 `--facts --compact`。精简视图会省略目标、约束和下一步。同步程序会把决定带到对端，已经退出的助手需要另行启动。如果没开监听，先同步做决定的那台，再同步另一台。
 
 ### 用 Git 交接
 

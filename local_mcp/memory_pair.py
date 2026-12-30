@@ -46,9 +46,23 @@ def pair(root, opts):
         row = _existing(db, opts.name)
         if row and row["target"] != target:
             raise Problem("memory_pair_conflict")
-        # Pairing only opens the channel. Never create another marker on a retry.
-        with _transport(root, opts, opts.init and row is None) as box:
-            channel = box.channel
+        # A one-shot sync can pin a channel before the first formal pairing.
+        # Verify that room read-only rather than initializing a different empty repository.
+        init = opts.init and row is None
+        pinned = (
+            init
+            and getattr(opts, "git", None)
+            and db.execute(
+                "SELECT 1 FROM memory_sync WHERE name=? AND channel IS NOT NULL", (opts.name,)
+            ).fetchone()
+        )
+        try:
+            with _transport(root, opts, init and not pinned) as box:
+                channel = box.channel
+        except Problem as exc:
+            if pinned and exc.details["error"] == "git_sync_not_initialized":
+                raise Problem("memory_channel_changed") from None
+            raise
         with memory.note_lock(board, opts.name), db:
             db.execute("BEGIN IMMEDIATE")
             row = _existing(db, opts.name)
@@ -157,7 +171,11 @@ def service(root, opts):
         if advice:
             result["advice"] = memory_service.sync_advice(result)
             last = result.get("last_sync", {})
-            if last.get("state") == "blocked":
+            if last.get("reason") == "git_https_auth_required":
+                result.setdefault(
+                    "hint", "Sign in to Git over HTTPS as the watcher user on this device."
+                )
+            elif last.get("state") == "blocked":
                 hint = memory_service.GIT_STARTUP_HINTS.get(last.get("reason"))
                 if hint:
                     result.setdefault("hint", hint)

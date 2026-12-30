@@ -14,7 +14,39 @@ Open your target project in a coding agent that can run local commands and send 
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. If you already have a checkout, give your agent the path to `install.py` and skip the clone. [Automatic handoff](#automatic-handoff) is optional. Installing the skill alone leaves it off.
 
-To install on both machines, use the [Mac and Spark request](README.md#quick-start) after checking [what the Spark needs](#set-up-qwen4-on-spark-from-your-mac).
+For personal progress, [pair over HTTPS](#pair-over-https) without SSH. To set up a remote SSH worker, use the [Mac and Spark request](README.md#quick-start) after checking [what the Spark needs](#set-up-qwen4-on-spark-from-your-mac).
+
+## Pair over HTTPS
+
+One command on **each** machine installs Relay, checks it and pairs a personal handoff. Git carries the note. An agent on the Mac can only run the Spark half if it already has a way to run commands there. Otherwise give each local agent its part. Qwen4 needs a local host that can run the CLI. For a team room use [a named pairing](local_mcp/README.md#git-context-sync).
+
+Use one empty **private** repository for this note. Skip the README, license and ignore file. Check its members first. Anyone with read access can read the full plaintext history. Each machine needs noninteractive Git HTTPS access. A browser login alone may not work. Keep tokens out of URLs and prompts.
+
+**Ask your agent.** Choose the wording that fits the project. Replace the address first.
+
+**New project with explicit consent for future saves**
+
+> This is a new project with no previous handoff. Install Relay for Codex from the trusted checkout, check it and pair `relay-current` over HTTPS with my verified empty private repo `https://github.com/ORG/personal-context.git` as the first device. After verifying the destination, you may update `AGENTS.md` and enable automatic sharing of future progress with this channel. Show the channel ID and leave sync off.
+
+**Existing progress or a separate sharing decision**
+
+> Keep existing work and install Relay for Codex from the trusted checkout if needed. Run the self-check, pair `relay-current` over HTTPS with my empty private repo `https://github.com/ORG/personal-context.git` as the first device and show the channel ID. Leave sharing and sync unchanged.
+
+On the second device, replace “as the first device” with “join the existing channel without initializing it”. Check the channel before enabling sharing. Do not uninstall an older version just to retry pairing.
+
+From a trusted Relay checkout, replace the project path and URL. Use only the command for this device.
+
+```sh
+# First device, once
+python3 -IB install.py install --project /path/to/project --git-context https://github.com/ORG/personal-context.git --init-context
+
+# Second device
+python3 -IB install.py install --project /path/to/project --git-context https://github.com/ORG/personal-context.git
+```
+
+Check `ok` and compare `pairing.channel` on both machines. Joining proves read access. Verify write access with a return update. If the installer reports `git_https_auth_required`, sign in to Git over HTTPS on that machine and rerun the same command. The installed files can stay. If the second machine reports `git_sync_not_initialized`, check the URL and wait for the first one. Keep an existing pairing intact if the destination differs.
+
+Pairing alone leaves sharing and sync unchanged. After reviewing any existing note and authorizing ongoing sharing, use [automatic handoff and the watcher](local_mcp/README.md#git-context-sync). For simultaneous edits, [compare once on the reviewing device](local_mcp/README.md#review-offline-edits).
 
 ## Install in one project
 

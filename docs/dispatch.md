@@ -219,6 +219,14 @@ We used a fresh private repository for one engineer’s `relay-current` note. Bo
 
 The private repository ended with one marker and seven snapshots, with no checkout or workspace database. These are two process-level fault injections on one task. We did not switch Wi-Fi networks, reboot the machines or measure a typical GitHub latency. The local HTTPS test used a separate loopback server.
 
+### HTTPS without a remote shell
+
+We ran two separate checks on a Mac. A real GitHub HTTPS attempt completed installation and both local checks, then stopped at `git_https_auth_required`. No Spark agent joined that run. The live GitHub handoff above used GitHub SSH.
+
+For the second check, a local HTTPS Git server used a test identity and a trusted test certificate. A new Codex session received one request covering two empty project directories and an installer. It installed both copies, verified the same channel and enabled the requested sharing. The operator started both watchers. While the server returned HTTP 503, two separate Codex sessions reviewed the installation guide from different perspectives. They saved different advice about when to ask for sharing consent. Both watchers reported the same two differing fields, context and next step, within 14.21 seconds of restoring service.
+
+In a separate regression run, a fixed test choice on one side released both waiting readers in 9.27 seconds. Each side then sent another update without restarting either watcher. Both earlier versions remained in history. The selection was scripted. These single-run timings include polling on one computer. They do not measure GitHub latency, physical network loss or Qwen4 behavior.
+
 ## When the interface changes mid-task
 
 **Two replies can both look right if they answer different versions of a question.** Codex on a Mac was changing CLI entry points while Qwen4 on Spark implemented the consumers. Two requirements changed. Review targets now needed a version and a unique binding. A fresh sync report with a missing or invalid revision could no longer suggest comparing revisions. The third consumer, a compact queue listing, saw the same requirements in both rounds.

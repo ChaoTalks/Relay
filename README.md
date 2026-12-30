@@ -71,7 +71,7 @@ Start on macOS or Linux with Python 3.11+ and access to [ChaoTalks/Relay](https:
 
 For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md` in the request. Open a fresh session after installation and work as usual. Review the project instructions before committing. [Check the settings or turn off automatic handoff](INSTALL.md#automatic-handoff).
 
-**Sharing context across machines?** Use [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if one machine can reach the other. Otherwise, give both machines read and write access to an [empty private Git repository](local_mcp/README.md#git-context-sync). Choose HTTPS to skip SSH setup, or use your existing GitHub SSH keys. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
+**Sharing context across machines?** Use [direct SSH](local_mcp/README.md#pair-once-and-keep-syncing-after-login) if one machine can reach the other. Otherwise, give both machines read and write access to an [empty private Git repository](local_mcp/README.md#git-context-sync). Follow the [HTTPS setup](INSTALL.md#pair-over-https) to install and pair in one command per device, or use your existing GitHub SSH keys. If both sides edit the same note offline, [compare what differs](local_mcp/README.md#review-offline-edits) and choose once on one computer. A [shared folder](local_mcp/README.md#sync-one-note-across-computers) works too. Keep code in its own repository.
 
 **Running Qwen4 on Spark from your Mac?** If [SSH and Qwen4 are ready](INSTALL.md#set-up-qwen4-on-spark-from-your-mac), substitute your Spark paths and send Codex this instead.
 

@@ -579,3 +579,62 @@ def test_uninstall_does_not_leave_authorization_for_a_later_install(project):
     installer(project, "install", "--client", "both")
     for client in ("codex", "claude"):
         assert run(launcher, "auto", "status", "--client", client)["status"] == "off"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ("install", "--git-context", "git@github.com:org/project.git"),
+        ("install", "--git-context", "https://user@example.test/project.git"),
+        ("install", "--git-context", "https://example.test/project.git", "--pair", "spark"),
+        ("install", "--init-context"),
+        ("doctor", "--git-context", "https://example.test/project.git"),
+    ],
+)
+def test_invalid_git_context_stops_before_install(project, args):
+    installer(project, *args, fail=True)
+    assert not any(project.iterdir())
+
+
+def test_https_pairing_redacts_login_failure_and_can_retry(project, monkeypatch):
+    tools = project.parent / "tools"
+    tools.mkdir()
+    git = tools / "git"
+    git.write_text(
+        "#!/bin/sh\n"
+        'test "$GIT_ALLOW_PROTOCOL" = https && test "$GIT_TERMINAL_PROMPT" = 0 || exit 1\n'
+        'case "$*" in\n'
+        "  *'remote get-url'*) echo https://example.test/user/context.git;;\n"
+        "  *'ls-remote'*) if test -z \"$ALLOW_TEST_ACCESS\"; then\n"
+        "    echo 'fatal: could not read Username for PRIVATE-DIAGNOSTIC' >&2; exit 128; fi;;\n"
+        "  *'push --quiet'*) echo marker >> \"$HOME/pushed\";;\n"
+        "esac\n"
+    )
+    git.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
+    monkeypatch.delenv("ALLOW_TEST_ACCESS", raising=False)
+    cmd = [
+        sys.executable,
+        "-IB",
+        INSTALLER,
+        "install",
+        "--project",
+        project,
+        "--client",
+        "generic",
+        "--git-context",
+        "https://example.test/user/context.git",
+    ]
+    result = subprocess.run(cmd, check=False, capture_output=True, timeout=30)
+    assert result.returncode == 2 and not result.stderr
+    report = json.loads(result.stdout)
+    assert report["error"] == "git_https_auth_required" and report["checks"]["mcp_read"]
+    assert b"PRIVATE-DIAGNOSTIC" not in result.stdout and b"example.test" not in result.stdout
+    monkeypatch.setenv("ALLOW_TEST_ACCESS", "1")
+    empty = subprocess.run(cmd, check=False, capture_output=True, timeout=30)
+    assert json.loads(empty.stdout)["error"] == "git_sync_not_initialized"
+    assert not (Path.home() / "pushed").exists()
+    report = run(*cmd, "--init-context")
+    assert report["pairing"]["name"] == "relay-current" and not report["changed"]
+    assert (Path.home() / "pushed").read_text() == "marker\n"
+    assert run(project / LAUNCHER, "auto", "status")["status"] == "off"

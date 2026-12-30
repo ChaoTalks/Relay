@@ -5,6 +5,7 @@
 ## 0.7.0 (Unreleased)
 
 - Sync a team room or your own `relay-current` note through a [dedicated private Git repository](local_mcp/README.md#git-context-sync) using HTTPS or a GitHub SSH clone address. Existing direct SSH and folder pairings stay in place.
+- [Install and pair over HTTPS](INSTALL.md#pair-over-https) with `--git-context`. Compare conflicting fields and select one reviewed version. Running clients can wait for the decision without starting sync.
 - A paired Git watcher that cannot start now reports `blocked` instead of leaving an earlier success on screen.
 
 - Updated the [homepage](README.md) and [product guide](PRODUCT.md) with an Agent Council demo covering parallel reviews, conflicting business rules and human approval before edits.

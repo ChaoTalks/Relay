@@ -3,6 +3,7 @@
 import os
 import stat
 import tempfile
+import time
 from contextlib import closing
 
 from local_mcp import memory, muse
@@ -442,6 +443,22 @@ def _begin(board, opts):
 
 
 def run(root, opts):
+    wait = getattr(opts, "wait_for_resolution", 0)
+    if not wait:
+        return _run(root, opts)
+    if opts.action != "read" or not 0 < wait <= 3600:
+        raise Problem("invalid_resolution_wait")
+    # Reopen the local read transaction after each delay. Never start sync or run peer text.
+    deadline = time.monotonic() + wait
+    while True:
+        result = _run(root, opts)
+        remaining = deadline - time.monotonic()
+        if result["status"] != "conflict" or remaining <= 0:
+            return result
+        time.sleep(min(1, remaining))
+
+
+def _run(root, opts):
     compact = opts.action == "read" and getattr(opts, "compact", False)
     if compact and not opts.facts:
         raise Problem("compact_requires_facts")
