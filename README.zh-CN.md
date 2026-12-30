@@ -11,10 +11,10 @@
 
 **Relay 把两边的建议、理由和待确认的验收用例放到一起。** 用哪条规则，两个服务分别能改什么，由你们决定。
 
-[![Mac 上的 Codex 和 Spark 上的 Qwen4 并行评审折扣规则。点击查看完整演示。](https://github.com/ChaoTalks/Relay/blob/main/assets/council/preview-zh-CN.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4)
+[![Mac 上的 Codex 和 Spark 上的 Qwen4 并行评审折扣规则。完整回放，共 75 秒。](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif)
 
 <p align="center">
-  <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4"><strong>▶ 查看 75 秒演示</strong></a> · <a href="https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-zh-CN.mp4">下载 MP4</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.srt">中文字幕</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4">English video</a>
+  <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif"><strong>75 秒完整回放</strong></a> · <a href="https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-zh-CN.mp4">下载带配乐的 MP4</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.srt">中文字幕</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif">English video</a>
 </p>
 
 ## 8 个单测都过了，怎么还差 1 美分？

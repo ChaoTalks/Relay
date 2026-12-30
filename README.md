@@ -11,10 +11,10 @@ You own checkout. A teammate owns invoicing. When the discount rule changes, you
 
 **Relay brings both recommendations, their reasoning and the proposed tests into one review.** You decide which rule to use and what each agent can edit.
 
-[![Codex on Mac and Qwen4 on Spark review the same discount rule in parallel. Open the full demo.](https://github.com/ChaoTalks/Relay/blob/main/assets/council/preview-en.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4)
+[![Codex on Mac and Qwen4 on Spark review the same discount rule in parallel. Full 75-second replay.](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif?raw=true)](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif)
 
 <p align="center">
-  <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4"><strong>▶ Watch the 75-second demo</strong></a> · <a href="https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-en.mp4">Download MP4</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.srt">English captions</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4">中文视频</a>
+  <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif"><strong>75-second replay</strong></a> · <a href="https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-en.mp4">Download MP4 with sound</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.srt">English captions</a> · <a href="https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif">中文视频</a>
 </p>
 
 ## Eight passing tests, one missing cent

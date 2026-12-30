@@ -6,7 +6,7 @@
 
 我们把这种跨服务实时协作叫作 **Agent Council**。两个 Agent 同时评审同一次变更，各自从负责的服务出发，给出建议和理由。Relay 把这些意见和待确认的验收用例放在一起，方便你们决定怎么改。
 
-[观看 75 秒演示](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.mp4) · [中文字幕](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.srt) · [和同事一起评审](#和同事一起评审一次变更)
+[观看 75 秒演示](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-zh-CN.gif) · [下载 MP4](https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-zh-CN.mp4) · [中文字幕](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-zh-CN.srt) · [和同事一起评审](#和同事一起评审一次变更)
 
 ## 同一笔订单，怎么差了 1 美分？
 

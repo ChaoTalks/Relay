@@ -6,7 +6,7 @@ You own checkout. Your teammate owns invoicing. A new discount rule lands upstre
 
 **Agent Council** is how two service owners review a change together in real time. Their agents work in parallel, each with its own service’s constraints. Relay puts their recommendations, reasoning and proposed tests side by side. Your team decides what to change.
 
-[Watch the 75-second demo](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.mp4) · [English captions](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.srt) · [Run a joint review](#run-a-joint-review)
+[Watch the 75-second demo](https://github.com/ChaoTalks/Relay/blob/main/assets/council/demo-en.gif) · [Download MP4](https://github.com/ChaoTalks/Relay/raw/refs/heads/main/assets/council/relay-en.mp4) · [English captions](https://github.com/ChaoTalks/Relay/blob/main/assets/council/relay-en.srt) · [Run a joint review](#run-a-joint-review)
 
 ## One order, two totals
 
