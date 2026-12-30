@@ -31,6 +31,7 @@ FILES = (
     "docs/dispatch.md",
     "docs/dispatch.zh-CN.md",
     "local_mcp/automatic_handoff.py",
+    "local_mcp/completion.py",
     "local_mcp/continuity.py",
     "local_mcp/devices.py",
     "local_mcp/discovery.py",

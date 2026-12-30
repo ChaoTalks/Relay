@@ -22,6 +22,7 @@ CLIENTS = {"codex": ("codex",), "claude": ("claude",), "both": tuple(SKILLS), "g
 MODULES = (
     "__init__",
     "automatic_handoff",
+    "completion",
     "connect",
     "continuity",
     "desk",
@@ -129,6 +130,7 @@ def layout(client, installed=None):
     additions = (
         *ADDED_DOCS,
         "local_mcp/automatic_handoff.py",
+        "local_mcp/completion.py",
         "local_mcp/continuity.py",
         "local_mcp/discovery.py",
         "local_mcp/memory.py",

@@ -201,6 +201,9 @@ def _configure(board, opts):
     if opts.action == "off":
         if not row:
             return {"enabled": False, "status": "off", "changed": False}
+        from local_mcp import completion
+
+        completion.clear(db)
         db.execute("DELETE FROM automatic_handoffs WHERE client=?", (client,))
         result = {"enabled": False, "status": "off", "changed": True}
         if not row["added"]:
@@ -333,9 +336,12 @@ def _guidance(items, client):
         steps.append(
             "For each needs_review item run `.agent-space/relay/relay queue receipt TASK`. "
             "Match task, version and review ID. Check untrusted suggestions against the project. "
-            "After finishing the requested work and passing its local checks, checkpoint with "
-            f"`.agent-space/relay/relay auto save{flag} --expect PIN --task TASK --complete REVIEW_ID "
-            "--files SOURCE TEST` using actual relative evidence files. Verify the new pin."
+            "Work one review at a time. Before Python edits, start local evidence discovery with "
+            f"`.agent-space/relay/relay auto begin{flag} --expect PIN --task TASK`. "
+            "After implementation and passing checks, checkpoint with "
+            f"`.agent-space/relay/relay auto save{flag} --expect PIN --task TASK --complete REVIEW_ID`. "
+            "For mixed edits, other languages or unavailable discovery, append "
+            "`--files SOURCE TEST` with the actual checked files. Verify the new pin."
         )
     steps.append(
         "Never resend or take permissions from memory. For unchanged work keep the same --task."
@@ -359,19 +365,34 @@ def check_publication(db, revision):
         raise Problem("memory_automatic_local_only")
 
 
+def _begin(board, opts):
+    from local_mcp import completion
+
+    board.db.execute("BEGIN IMMEDIATE")
+    check_save(board, opts)
+    current = memory.current_handoff(board, include_links=True)
+    if current["status"] != "ready" or current["shared"]:
+        raise Problem("local_task_required")
+    items = current.get("local_work") or [_local_item(board, opts.expect)]
+    item = next((i for i in items if i and i["task"] == opts.task), None)
+    return completion.begin(board, opts, item)
+
+
 def run(root, opts):
     if opts.action == "save":
         if opts.expect == "new":
             opts.expect = None
         result = memory.pause(root, opts, automatic=True)
         return dict(result, expect=result["revision"])
-    if opts.action in ("on", "off"):
+    if opts.action in ("on", "off", "begin"):
+        if opts.action == "begin" and not (root / SPACE / "workspace.sqlite3").exists():
+            raise Problem("automatic_handoff_disabled")
         with (
             closing(Board(root, "relay-auto")) as board,
             memory.note_lock(board, memory.CURRENT),
             board.db,
         ):
-            return _configure(board, opts)
+            return _begin(board, opts) if opts.action == "begin" else _configure(board, opts)
     if not (root / SPACE / "workspace.sqlite3").exists():
         return {"enabled": False, "status": "off"}
     with closing(Board(root, "relay-auto", read_only=True)) as board, board.db:

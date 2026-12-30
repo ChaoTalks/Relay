@@ -194,7 +194,7 @@ def add_auto_parser(cmd):
     actions = cmd.add_parser("auto", help="Let a project assistant handle progress").add_subparsers(
         dest="action", required=True
     )
-    for action in ("on", "off", "status", "read", "save"):
+    for action in ("on", "off", "status", "read", "begin", "save"):
         sub = actions.add_parser(action, allow_abbrev=False)
         sub.add_argument("--client", choices=("codex", "claude"), default="codex")
         if action == "on":
@@ -203,6 +203,9 @@ def add_auto_parser(cmd):
             sub.add_argument(
                 "--facts", action="store_true", help="Show only historical context and evidence"
             )
+        if action == "begin":
+            sub.add_argument("--expect", required=True, help="Current local handoff pin")
+            sub.add_argument("--task", required=True, help="Track Python edits for this review")
         if action == "save":
             sub.add_argument("--expect", required=True, help="Pin from auto read, or new if empty")
             source = sub.add_mutually_exclusive_group()

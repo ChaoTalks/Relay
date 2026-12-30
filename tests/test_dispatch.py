@@ -1101,3 +1101,150 @@ def test_late_reply_does_not_bypass_local_guards(lab, case):
         assert "The two samples" not in details and "[[9,8],[17]]" not in details
     assert tuple(board.db.iterdump()) == before
     assert not lab.calls and not any(lab.lookups)
+
+
+@pytest.fixture
+def code_review(lab, continuity):
+    root = lab.board.root
+    source = root / "src" / "total.py"
+    test = root / "tests" / "test_total.py"
+    source.parent.mkdir()
+    test.parent.mkdir()
+    source.write_text("result = 16\n")
+    other = source.with_name("other.py")
+    other.write_text("previous_work = True\n")
+    pin = continuity("save", expect="new", task=TASK, split=["left", "right"])["expect"]
+    lab.queue("run", "--task", "left")
+    review = lab.queue("receipt", "left")["review"]
+    return SimpleNamespace(source=source, test=test, other=other, pin=pin, review=review)
+
+
+def _edit_total(code):
+    code.source.write_text("result = 17\n")
+    code.test.write_text("import total\n\ndef test_total():\n    assert total.result == 17\n")
+
+
+def test_evidence_tracks_only_this_reviews_changes(lab, continuity, code_review):
+    from hashlib import sha256
+
+    from local_mcp import memory
+
+    code = code_review
+    started = continuity("begin", expect=code.pin, task="left")
+    assert (started["task"], started["review"], started["expect"]) == (
+        "left",
+        code.review,
+        code.pin,
+    )
+    _edit_total(code)
+    with pytest.raises(Problem):  # Restarting would discard the edits we need to track.
+        continuity("begin", expect=code.pin, task="left")
+    done = continuity("save", expect=code.pin, task="left", complete=code.review)
+    assert done["expect"] != code.pin
+    code.other.write_text("previous_work = False\n")
+    facts = continuity()
+    assert [item["phase"] for item in facts["local_work"]] == ["completed", "waiting"]
+    with pytest.raises(Problem):
+        continuity("begin", expect=done["expect"], task="left")
+    for path in (code.source, code.test):
+        original = path.read_bytes()
+        path.write_bytes(original + b"# changed\n")
+        assert continuity()["local_work"][0]["phase"] == "needs_review"
+        path.write_bytes(original)
+        assert continuity()["local_work"][0]["phase"] == "completed"
+    packet = memory.get_packet(lab.board.db, memory.CURRENT)
+    public = json.dumps([started, done, facts, packet])
+    for path in (code.source, code.test, code.other):
+        assert path.name not in public
+        assert sha256(path.read_bytes()).hexdigest() not in public
+    assert "result = 17" not in public and EXPECTED not in public
+    assert code.review not in json.dumps(packet)
+    assert len(lab.calls) == 1
+
+
+def test_evidence_requires_the_active_task_and_review(lab, continuity, code_review):
+    code = code_review
+    with pytest.raises(Problem):  # Waiting on the worker.
+        continuity("begin", expect=code.pin, task="right")
+    with pytest.raises(Problem):
+        continuity("begin", expect="0" * 64, task="left")
+    lab.queue("run", "--task", "right")
+    right = lab.queue("receipt", "right")["review"]
+    continuity("begin", expect=code.pin, task="left")
+    _edit_total(code)
+    with pytest.raises(Problem):
+        continuity("save", expect=code.pin, task="right", complete=right)
+    with pytest.raises(Problem):
+        continuity("save", expect=code.pin, task="left", complete=right)
+    updated = continuity("save", expect=code.pin, task="left", rewrite="focused")["expect"]
+    lab.queue("run", "--task", "focused")
+    revised = lab.queue("receipt", "focused")["review"]
+    with pytest.raises(Problem):
+        continuity("save", expect=code.pin, task="left", complete=code.review)
+    with pytest.raises(Problem):  # The replacement cannot inherit the old task's edits.
+        continuity("save", expect=updated, task="focused", complete=revised)
+    assert continuity("begin", expect=updated, task="focused")["review"] == revised
+
+
+@pytest.mark.parametrize(
+    "case", ["no-change", "no-test", "no-source", "unrelated", "two-pairs", "symlink", "too-many"]
+)
+def test_evidence_refuses_incomplete_or_ambiguous_changes(continuity, code_review, case):
+    code = code_review
+    continuity("begin", expect=code.pin, task="left")
+    if case != "no-change":
+        _edit_total(code)
+    if case == "no-test":
+        code.test.unlink()
+    elif case == "no-source":
+        code.source.write_text("result = 16\n")
+    elif case == "unrelated":
+        code.other.write_text("unrelated_work = True\n")
+    elif case == "two-pairs":
+        code.other.write_text("independent = True\n")
+        code.test.with_name("test_other.py").write_text(
+            "import other\n\ndef test_other():\n    assert other.independent\n"
+        )
+    elif case == "symlink":
+        code.test.unlink()
+        code.test.symlink_to(code.source)
+    elif case == "too-many":
+        for n in range(7):
+            code.test.with_name(f"test_more_{n}.py").write_bytes(code.test.read_bytes())
+    before = continuity()
+    with pytest.raises(Problem) as failure:
+        continuity("save", expect=code.pin, task="left", complete=code.review)
+    assert code.test.name not in json.dumps(failure.value.details)
+    assert continuity() == before
+    assert before["local_work"][0]["phase"] == "needs_review"
+
+
+def test_restoring_original_evidence_releases_the_interval(lab, continuity, code_review):
+    code = code_review
+    continuity("begin", expect=code.pin, task="left")
+    _edit_total(code)
+    done = continuity("save", expect=code.pin, task="left", complete=code.review)
+    code.source.write_text("result = 18\n")
+    code.test.write_text("# a different test\n")
+    continuity("begin", expect=done["expect"], task="left")
+    _edit_total(code)
+    again = continuity("save", expect=done["expect"], task="left", complete=code.review)
+    assert not again["changed"]
+    lab.queue("run", "--task", "right")
+    assert continuity("begin", expect=again["expect"], task="right")["task"] == "right"
+
+
+def test_rediscovery_cannot_drop_an_earlier_dependency(continuity, code_review):
+    code = code_review
+    _edit_total(code)
+    checked = ["src/total.py", "tests/test_total.py", "src/other.py"]
+    done = continuity("save", expect=code.pin, task="left", complete=code.review, files=checked)
+    code.other.write_text("updated_input = True\n")
+    continuity("begin", expect=done["expect"], task="left")
+    for path in (code.source, code.test):
+        path.write_bytes(path.read_bytes() + b"# use new input\n")
+    with pytest.raises(Problem):
+        continuity("save", expect=done["expect"], task="left", complete=code.review)
+    assert continuity()["local_work"][0]["phase"] == "needs_review"
+    continuity("save", expect=done["expect"], task="left", complete=code.review, files=checked)
+    assert continuity()["local_work"][0]["phase"] == "completed"

@@ -19,6 +19,9 @@ def _exists(db):
 
 
 def clear(db):
+    from local_mcp import completion
+
+    completion.clear(db)
     if _exists(db):
         db.execute("DELETE FROM automatic_work")
 
@@ -109,18 +112,29 @@ def requested(opts):
     )
 
 
-def _complete(board, group, task, review, files):
+def _complete(board, group, opts):
     """A local attestation, never a substitute for a required verification receipt."""
+    from local_mcp import completion
+
+    task, review, files = opts.task, opts.complete, getattr(opts, "files", None)
     pin = next(p for p in group["active"] if p["task"] == task)
     item = single(board, task, pin["offer"])
     if not review or review != item["review"]:
         raise Problem("review_mismatch")
-    if not files or len(files) > 8 or len(files) != len(set(files)):
-        raise Problem("completion_files_required")
-    evidence = snapshot(board.root, files)
+    if files is None:
+        evidence = completion.discover(board, opts)
+        # A second pass should not silently drop evidence from a prior review.
+        previous = group.get("completed", {}).get(task, {}).get("files", {})
+        if previous.keys() - evidence.keys():
+            raise Problem("completion_files_required")
+    else:
+        if not files or len(files) > 8 or len(files) != len(set(files)):
+            raise Problem("completion_files_required")
+        evidence = snapshot(board.root, files)
     if not all(evidence.values()):
         raise Problem("missing_completion_file")
     group.setdefault("completed", {})[task] = {"review": review, "files": evidence}
+    completion.clear(board.db)
     return group
 
 
@@ -151,7 +165,7 @@ def prepare(board, opts, shared):
         if source not in active:
             raise Problem("inactive_branch")
         if complete is not None:
-            return _complete(board, group, source, complete, files)
+            return _complete(board, group, opts)
         if split is None and rewrite is None:
             return group
     else:
@@ -171,7 +185,7 @@ def prepare(board, opts, shared):
         active, retired = [source], []
         if complete is not None:
             first = {"active": [_inspect(board, source)[0]], "retired": []}
-            return _complete(board, first, source, complete, files)
+            return _complete(board, first, opts)
     if split is not None and len(split) < 2:
         raise Problem("invalid_split")
     if not retry:
