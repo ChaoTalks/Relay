@@ -202,6 +202,31 @@ def test_history_never_repeats_the_current_version(team, version, before, prior,
     assert item["more_before"] == more
 
 
+def test_cli_read_history(tmp_path, team, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    writer = team[0]
+    invoke(writer, "work_create", NEW)
+    for rev in range(1, 8):
+        claim(writer, rev)
+
+    def page(*args):
+        monkeypatch.setattr(sys, "argv", ["relay", "read", "case", *args])
+        pair.main()
+        item = json.loads(capsys.readouterr().out)
+        assert item["version"] == 8
+        return [row["version"] for row in item["history"]], item["more_before"]
+
+    assert page() == ([7, 6, 5, 4, 3], 3)
+    assert page("--before", "7") == ([6, 5, 4, 3, 2], 2)
+    assert page("--before", "2") == ([1], None)
+    assert page("--before", "1") == ([], None)
+    assert page("--before", str(2**53 - 1)) == page()
+    for invalid in ("0", str(2**53), "abc"):
+        with pytest.raises(SystemExit) as error:
+            page("--before", invalid)
+        assert error.value.code == 2
+
+
 def test_concurrent_cold_boot_and_one_winner(tmp_path):
     gate = threading.Barrier(4, timeout=10)
 

@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from local_mcp.muse import SENSITIVE
-from local_mcp.server import BODY, KEY, valid
+from local_mcp.server import BODY, KEY, strict_json, valid
 from local_mcp.store import Problem
 
 VERSIONS = ("2025-11-25", "2025-06-18")
@@ -211,17 +211,6 @@ class Bridge:
         return 200, {"jsonrpc": "2.0", "id": rid, "result": result}
 
 
-def unique_fields(pairs):
-    obj = dict(pairs)
-    if len(obj) != len(pairs):
-        raise ValueError("Duplicate JSON field")
-    return obj
-
-
-def invalid_constant(_):
-    raise ValueError("Non-JSON number")
-
-
 class LoopbackServer(HTTPServer):
     def handle_error(self, request, client_address):
         # The default traceback can include request or board data.
@@ -301,11 +290,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(raw) != size:
             return self.send(400)
         try:
-            msg = json.loads(
-                raw.decode("utf-8"),
-                object_pairs_hook=unique_fields,
-                parse_constant=invalid_constant,
-            )
+            msg = strict_json(raw.decode("utf-8"))
         except (ValueError, RecursionError):
             return self.send(400, error(None, -32700, "Invalid JSON"))
         bridge = self.server.bridge

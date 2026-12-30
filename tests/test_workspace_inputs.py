@@ -65,9 +65,29 @@ def team(tmp_path):
         yield boards
 
 
+@pytest.mark.parametrize(
+    "value", ["", " ", "a" * 63, "a" * 65, "A" * 64, "g" * 64, "a" * 64 + "\n"]
+)
+def test_check_rejects_invalid_expect_before_project_lookup(tmp_path, monkeypatch, capsys, value):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["pair.py", "--project", str(tmp_path / "missing"), "check", "impl", "--expect", value],
+    )
+    with pytest.raises(SystemExit) as exc:
+        pair.main()
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert not output.out
+    assert "--expect: expected 64 lowercase hexadecimal characters" in output.err
+
+
 def test_preflight_works_before_bytes_change_and_after_silent_change(team, tmp_path):
     a, b, _ = team
     old = read(b, "impl")
+    assert json.loads(cli(tmp_path, "check", "impl"))["decision"] == "current"
+    matched = cli(tmp_path, "check", "impl", "--expect", old["input_digest"])
+    assert json.loads(matched)["decision"] == "current"
     claim(a, "spec")
     assert read(b, "impl")["input_digest"] == old["input_digest"]
     update(a, "spec", 2, publication="hold")
@@ -228,3 +248,59 @@ def test_directed_review_shortcut_validates_before_launch(team, tmp_path, monkey
     with pytest.raises(SystemExit):
         pair.main()
     assert not command
+
+
+def run_create(root, payload):
+    return subprocess.run(
+        [sys.executable, "-IB", str(ROOT / "local_mcp/pair.py"), "--project", str(root), "create"],
+        check=False,
+        input=payload,
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+
+
+@pytest.mark.parametrize(
+    "payload, error",
+    [
+        ("  ", "invalid_json"),
+        ('{"task":', "invalid_json"),
+        ('{"task":"a","\\u0074ask":"b","goal":"g","context":"c","next_step":"n"}', "invalid_json"),
+        ('{"goal":NaN}', "invalid_json"),
+        ('{"goal":{"x":1,"x":2}}', "invalid_json"),
+        ("{}", "invalid_arguments"),
+        ("[]", "invalid_arguments"),
+    ],
+)
+def test_create_rejects_input_before_workspace(tmp_path, payload, error):
+    result = run_create(tmp_path, payload)
+    assert result.returncode == 2
+    assert not result.stdout
+    assert json.loads(result.stderr)["error"] == error
+    assert not list(tmp_path.iterdir())
+
+
+def test_create_preserves_chinese(tmp_path):
+    args = {"task": "demo", "goal": "目标", "context": "上下文", "next_step": "继续"}
+    result = run_create(tmp_path, json.dumps(args, ensure_ascii=False))
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["goal"] == args["goal"]
+
+
+@pytest.mark.parametrize(
+    "command,minimum", [(("read", "spec", "--before"), 1), (("status", "--after"), 0)]
+)
+def test_invalid_cursor_leaves_project_empty(tmp_path, command, minimum):
+    for value in (minimum - 1, 2**53):
+        assert cli(tmp_path, *command, str(value), code=2) == ""
+        assert not list(tmp_path.iterdir())
+
+
+def test_status_cursor_bounds(tmp_path, team):
+    first = json.loads(cli(tmp_path, "status", "--after", "0"))
+    assert {item["task"] for item in first["tasks"]} == {"spec", "impl"}
+    maximum = 2**53 - 1
+    last = json.loads(cli(tmp_path, "status", "--after", str(maximum)))
+    assert last["cursor"] == maximum
+    assert last["tasks"] == []

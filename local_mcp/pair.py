@@ -15,7 +15,7 @@ if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from local_mcp import connect, desk, exchange, muse
-from local_mcp.server import GUIDE, KEY, invoke, serve, valid
+from local_mcp.server import GUIDE, KEY, REV, invoke, serve, strict_json, valid, validate_arguments
 from local_mcp.store import Board, Problem
 from local_mcp.verification import run_check
 
@@ -129,7 +129,7 @@ def preflight(item, expected=None):
         item["dependency_status"] == "review"
         or item["changed_files"]
         or item["missing_files"]
-        or (expected and expected != item["input_digest"])
+        or (expected is not None and expected != item["input_digest"])
     ):
         decision = "review"
     elif (
@@ -325,6 +325,32 @@ def add_memory_parser(cmd):
         sub.add_argument("--expect", required=action == "forget", help="Current local revision")
 
 
+def input_digest(value):
+    if not valid(value, REV["observed"]):
+        raise argparse.ArgumentTypeError("expected 64 lowercase hexadecimal characters")
+    return value
+
+
+def workspace_request(root, opts):
+    """Check CLI input against the MCP schema before opening a workspace."""
+    if opts.cmd == "create":
+        name = "work_create"
+        try:
+            args = strict_json(sys.stdin.read())
+        except (ValueError, RecursionError) as exc:
+            raise Problem("invalid_json") from exc
+    elif opts.cmd == "status":
+        name, args = "workspace_brief", {"after": opts.after}
+    else:
+        name, args = "work_read", {"task": opts.task}
+        if opts.cmd == "read" and opts.before is not None:
+            args["before"] = opts.before
+    validate_arguments(name, args)
+    with closing(Board(root, "user")) as board:
+        result = board.call(name, args)
+    return preflight(result, opts.expect) if opts.cmd == "check" else result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", type=Path, default=Path.cwd())
@@ -353,13 +379,15 @@ def main():
         action.add_argument("--review", help="Request review and return to the sending agent")
         client.add_argument("args", nargs=argparse.REMAINDER)
     cmd.add_parser("status").add_argument("--after", type=int, default=0)
-    cmd.add_parser("read").add_argument("task")
+    read = cmd.add_parser("read")
+    read.add_argument("task")
+    read.add_argument("--before", type=int, help="Show history strictly before this version")
     cmd.add_parser("inbox", help="Rescan open work and out-of-date completions").add_argument(
         "--agent"
     )
     check = cmd.add_parser("check", help="Check input freshness before running a branch")
     check.add_argument("task")
-    check.add_argument("--expect", help="Previous input_digest for this task")
+    check.add_argument("--expect", type=input_digest, help="Previous input_digest for this task")
     discover = cmd.add_parser(
         "discover", allow_abbrev=False, help="Find relevant local pytest files without running them"
     )
@@ -566,26 +594,20 @@ def main():
             len(opts.task) > 128 or any(not valid(t, KEY["task"]) for t in opts.task)
         ):
             parser.error("Expected 1 to 128 valid task IDs")
-        board = Board(root, opts.agent, visible_tasks=opts.task)
-    else:
-        board = Board(root, "user")
     try:
         if opts.cmd == "serve":
-            return serve(board, opts.access or ("reader" if opts.task else "participant"))
+            with closing(Board(root, opts.agent, visible_tasks=opts.task)) as board:
+                return serve(board, opts.access or ("reader" if opts.task else "participant"))
         if opts.cmd == "inbox":
-            return inbox(board, opts.agent)
-        if opts.cmd == "status":
-            result = invoke(board, "workspace_brief", {"after": opts.after})
-        elif opts.cmd == "check":
-            result = preflight(invoke(board, "work_read", {"task": opts.task}), opts.expect)
-        elif opts.cmd == "verify":
+            with closing(Board(root, "user")) as board:
+                return inbox(board, opts.agent)
+        if opts.cmd == "verify":
             if not valid(opts.task, KEY["task"]):
                 parser.error("Invalid task ID")
-            result = run_check(board, opts.task, opts.command)
-        elif opts.cmd == "create":
-            result = invoke(board, "work_create", json.load(sys.stdin))
+            with closing(Board(root, "user")) as board:
+                result = run_check(board, opts.task, opts.command)
         else:
-            result = invoke(board, "work_read", {"task": opts.task})
+            result = workspace_request(root, opts)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if (opts.cmd == "check" and result["decision"] != "current") or (
             opts.cmd == "verify" and result["status"] != "passed"
@@ -594,8 +616,6 @@ def main():
     except Problem as exc:
         print(json.dumps(exc.details, ensure_ascii=False), file=sys.stderr)
         raise SystemExit(2) from exc
-    finally:
-        board.close()
 
 
 if __name__ == "__main__":

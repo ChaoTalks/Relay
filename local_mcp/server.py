@@ -188,7 +188,20 @@ def valid(value, spec):
     )
 
 
-def invoke(board, name, args):
+def strict_json(text):
+    def unique_fields(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError("Duplicate JSON field")
+        return obj
+
+    def invalid_constant(_):
+        raise ValueError("Non-JSON number")
+
+    return json.loads(text, object_pairs_hook=unique_fields, parse_constant=invalid_constant)
+
+
+def validate_arguments(name, args):
     if not isinstance(name, str) or name not in SPECS:
         raise Problem("unknown_tool")
     _, props, required = SPECS[name]
@@ -199,6 +212,10 @@ def invoke(board, name, args):
             raise Problem("invalid_field", field=k)
     if name == "work_update" and args.get("state") == "done" and "evidence" not in args:
         raise Problem("evidence_required")
+
+
+def invoke(board, name, args):
+    validate_arguments(name, args)
     return board.call(name, args)
 
 
