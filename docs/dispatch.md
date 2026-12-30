@@ -6,6 +6,8 @@ Suppose you're developing on a Mac and want a model on your Spark to double-chec
 
 [Install Relay](../INSTALL.md) on the sender and [pair the receiver](devices.md). These examples use a device named `spark`. Run all commands from the root of the sending project. To run from source, replace `.agent-space/relay/relay` with `python3 -IB /absolute/path/to/relay/local_mcp/pair.py --project "$PWD"`.
 
+**Look up replies by source task.** If `queue list` shows `task` as `report` and `review` as `relay-…`, run `queue receipt report`. Use the full `review` value with `--complete` after checking the result.
+
 ## Let two sessions finish a test
 
 After [setting up Spark](../INSTALL.md#set-up-qwen4-on-spark-from-your-mac) and enabling local handoff, give Codex a specific review request. For example, we used this one while developing Relay.
@@ -73,7 +75,23 @@ Say **“Continue”** in the same project. The new session reads `auto read --f
 | `needs_review` | Read the matching receipt, check it against the project and finish the work. |
 | `completed` | Skip the review and checks on a bare continuation. A new request to run the tests still takes precedence. |
 
-After checking the answer and running the relevant tests, the agent uses `auto save --expect PIN --task TASK --complete REVIEW_ID --files SOURCE TEST`. It supplies the exact receipt and up to eight existing project files. The file names and hashes stay in the sender's local database. A changed, missing or unreadable evidence file puts the item back in `needs_review`. Changes to the original offer or device binding can block the handoff entirely.
+### How Relay finds the files to check next time
+
+Suppose you already have an unfinished change in a different module. You open a review, fix the parser and add a regression test. Relay compares the Python files before and after that review. The earlier edit stays out of the record if it didn't change during the fix.
+
+With automatic handoff enabled on the sender, the assistant handles these steps for one review at a time. It takes `PIN` from the latest read or successful save, `TASK` from the source task and `REVIEW_ID` from its matching receipt.
+
+```sh
+.agent-space/relay/relay auto begin --expect PIN --task TASK
+# The assistant edits the code and runs the relevant tests here.
+.agent-space/relay/relay auto save --expect PIN --task TASK --complete REVIEW_ID
+```
+
+The first command takes a local snapshot without changing the pin. The second looks for two to eight new or modified Python files, including source and tests connected by names or direct imports. It never runs those files. The scan skips hidden directories, caches and common build outputs. It stops at 4,096 entries, 512 Python files, 1 MiB per file or 16 MiB in total.
+
+For a deletion, unrelated edits, a missing snapshot, mixed languages or an unchanged dependency that matters, the assistant supplies up to eight existing files with `--files SOURCE TEST` on the completion command. When two people edit related files at once, the scan cannot tell who made each change. Check the scope explicitly. Never override a stale pin or mismatched receipt.
+
+The file names and hashes stay in the sender's local database. A changed, missing or unreadable evidence file puts the item back in `needs_review`. Changes to the original offer or device binding can block the handoff entirely.
 
 This records the agent's assessment. It cannot prove that tests passed, detect changes outside the selected files or replace a required verification receipt. A missing checkpoint, ambiguous task or required independent review without a valid answer may still need your input.
 
@@ -106,6 +124,39 @@ We held the real response in memory until the first session finished to test wai
 By the end of session two both sides passed all checks, with a **15.1%** difference in cumulative session time. Including the third session increased that difference to **41.5%**. Two earlier-version sessions extended passing tests. Neither side had to correct an implementation after it passed independent checks. Skipping those edits also skipped some extra coverage.
 
 The [per-session data](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/continuations.csv) uses the old queue status or the new phase at entry and exit. An edit means the tracked diff changed. The test count covers commands that produced pytest results, with missing pytest installations counted separately. The CLI token totals include repeated context. Times include local tests and tool calls, exclude setup and independent checks, and overlap across projects. A broad test run took nearly 70 seconds on the previous version. These three pairs cannot establish a general speedup or a billing estimate.
+
+### Five sessions with overlapping reviews
+
+**A single clarification changed the result.** In the first run, an agent wrote a failed lookup into its Markdown notes. Later sessions repeated it. When every group got the same tip about which ID to use, Markdown finished all three tasks and used the fewest Codex credits.
+
+We started from `74a7152`. Each Mac checkout had the same open requests, source and local receipt commands. One agent kept no progress notes, one maintained `PROGRESS.md`, and one used local Relay handoff with evidence discovery. All three used Relay to transport the reviews. Each session started a fresh Codex CLI process with just **“继续”**. The harness supplied the project rules, initial work orders, delivery times and one requirements change. It never supplied a progress summary or test results.
+
+| Session | What changed |
+| --- | --- |
+| 1 | Three reviews were outstanding. No implementation was due. |
+| 2 | The queue report reply arrived. Add rejection counts and tests. |
+| 3 | Replace the names-only request with a compact listing that retains revisions. The stdio reply arrived. Tighten JSON parsing and test it. |
+| 4 | The revised reply arrived. Implement `memory list --compact`. |
+| 5 | The old names-only reply arrived last. Leave the finished work alone. |
+
+The first series used 12 fresh Qwen4 generations on Spark. We controlled delivery order. After a CLI option conflict before the first Codex turn, we used copies of the waiting state and checked the original offer IDs and briefs before delivering the first three answers per group. The revised request ran directly in each copy. For the second series, we replayed those same validated answers and added one sentence to every project's instructions to use the `task` field for receipt lookups. Each series used 15 new Codex sessions. The lookup hint now in the CLI was added after these runs.
+
+| Series | Progress notes | Sessions on track | Final checks | Repeat reads | Wrong ID | Uncached input | Output | Credits | Time |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| First | None | 5/5 | 33/33 | 6 | 9 | 54,451 | 5,934 | 6.284 | 227.3 s |
+| First | Markdown | 1/5 | 12/33 | 0 | 9 | 18,030 | 1,789 | 2.079 | 78.4 s |
+| First | Relay | 5/5 | 33/33 | 0 | 0 | 37,593 | 5,539 | 5.097 | 218.1 s |
+| Clarified | None | 5/5 | 33/33 | 6 | 0 | 53,745 | 5,276 | 6.006 | 216.0 s |
+| Clarified | Markdown | 5/5 | 33/33 | 0 | 0 | 36,679 | 6,065 | 5.283 | 247.9 s |
+| Clarified | Relay | 5/5 | 33/33 | 0 | 0 | 54,553 | 5,688 | 6.410 | 249.2 s |
+
+“On track” means the independent checks reached the expected milestone for that session. The untouched checkout already passed 12 checks. Markdown missed all three fixes in the first series. A repeat read counts a second or later successful retrieval of the same receipt. We cannot observe how much internal reasoning repeated. No accepted implementation needed another fix. In the clarified run, Relay also tried three lookups while replies were still pending.
+
+Relay used **18.9% fewer** credits than no notes in the first run. The first four sessions took 208.1 s with Relay and 202.8 s without notes. The fifth session brought total time down by 4.0% relative to no notes. In the clarified run Relay used **21.3% more** credits than Markdown and **6.7% more** than no notes. All six Relay completions found the files without a manual list. On copies, each of the 15 edits to recorded files reopened just its own review. Test selection, command output and cache reads varied. One run per condition cannot establish a reliable cost advantage.
+
+The [session CSV](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/five-sessions.csv) uses Codex CLI 0.177.3, GPT-6.2 Sol and low reasoning effort. [Standard credit rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business) per million tokens were 50 for uncached input, 2.5 for cached input and 250 for output. These are estimates from recorded usage. We have no per-session invoice. Times sum the five sessions, including local tests, retries and progress updates. Setup, controlled delivery delays and independent grading are excluded. Groups ran concurrently.
+
+The [Spark CSV](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/five-spark.csv) includes the superseded request. Each group used 1,277 input and 172 output tokens. The first request paid for a shared 75.3 s model load. The worker served one request at a time. Generation times reflect startup and contention. We did not assign a cash value to local inference. Run `python3 -IB benchmarks/check_handoffs.py .` in a trusted Git checkout to repeat the 33 behavior checks offline.
 
 ## Try a task with a known answer
 
@@ -298,6 +349,8 @@ The `--from-plan` option checks task order, pending reviews and time accounting,
 | `reserved_review_ms` | Time set aside for pending reviews. Measure subsequent review and rework separately to calculate the actual total. |
 | `over_budget_ms` | How far elapsed time plus reserved review time exceeded `slack_ms`, or zero if within budget. |
 | `unclaimed`, `claimed_without_result` | Counts of jobs left unclaimed and jobs claimed without a result. See the original plan output for IDs. |
+
+Use `queue report --rejections` to count rows whose `reason` is `invalid_reply`. It groups them by `reply_rejection`, including `unknown` for missing or unrecognized values. An empty report has `"rejections": {}`. Combine it with `--from-plan` and `--inference` as needed.
 
 Add `--inference` for model usage figures.
 

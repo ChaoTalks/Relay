@@ -1,0 +1,13 @@
+arm,task,prompt_tokens,output_tokens,generation_ms,load_ms,engine_reused,replayed
+none,report,348,35,20218,75294,0,0
+none,stdio,340,74,2429,0,1,0
+none,compact,315,33,1207,0,1,0
+none,names,274,30,3653,0,1,0
+markdown,report,348,35,1266,0,1,0
+markdown,stdio,340,74,7513,0,1,0
+markdown,compact,315,33,1198,0,1,0
+markdown,names,274,30,1102,0,1,0
+relay,report,348,35,1267,0,1,0
+relay,stdio,340,74,2433,0,1,0
+relay,compact,315,33,3979,0,1,0
+relay,names,274,30,1105,0,1,0

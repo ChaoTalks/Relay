@@ -4,6 +4,9 @@
 
 ## 0.7.0 (Unreleased)
 
+- [Find completion evidence locally](docs/dispatch.md#how-relay-finds-the-files-to-check-next-time). The assistant can track Python edits for a single review. Mixed or unrelated changes still need an explicit file list.
+- `memory list --compact` keeps names and revisions while searching the full brief. `queue report --rejections` counts rejection categories. A failed receipt lookup now explains which ID to use.
+- The stdio MCP reader rejects duplicate fields, invalid UTF-8 and non-JSON numbers before calling a tool. It continues with the next line.
 - [Continue through several sessions](docs/dispatch.md#continue-more-than-once). A local review can be waiting, uncertain, ready for review or completed. A change to the files recorded at completion prompts another check.
 - Qwen4 now gets a shorter review prompt. When a reply fails validation, the queue can show a category without retaining rejected text. The same safety rules apply.
 - Fixed test discovery for Python package entry points and a rounding error at the 90% recall boundary. `serve` and `inbox` now reject invalid agent labels before opening the project.
