@@ -29,7 +29,18 @@ relay-space --help
 4. 同步修改中英文指南和[更新记录](CHANGELOG.zh-CN.md)。英文用 `.md`，简体中文用 `.zh-CN.md`。除了语言切换入口，链接都指向同一种语言。新增文件要登记在 `scripts/package_relay.py`，安装到项目里的文件还要登记在 `install.py`。别忘了检查旧版安装能否继续自检。
 5. 在 Pull Request 里写明跑过哪些命令、结果如何、还有哪些情况没验证。只提交你有权按 [MIT 许可证](LICENSE)分享的内容。
 
+## 提交邮箱和 CI
+
+第一次提交前，在本机分别运行 `git var GIT_AUTHOR_IDENT` 和 `git var GIT_COMMITTER_IDENT`，看看 Git 会写入哪个邮箱。想隐藏个人邮箱，可以从 [GitHub 邮箱设置](https://github.com/settings/emails)复制自己的 noreply 地址，把它填进 `git config --local user.email "YOUR_NOREPLY_ADDRESS"`。别把检查结果贴到公开讨论里。
+
+如果你在这次清理提交历史前就克隆了 Relay，请把旧副本留在私有目录，另找一个目录重新克隆，只把需要保留的改动核对后移过去。直接合并旧分支会把清理过的记录带回来。
+
+工作流里的 Action 要用官方仓库的完整提交编号，旁边注释对应的版本号。保留只读权限，检出代码后不要保存凭据。
+
 ## 私有仓库转为公开之前
+
+- 查一下早期 Actions 运行记录和日志里还有没有指向旧提交的链接。[仓库转为公开时，GitHub 也会公开这些记录](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)。如果这些内容必须保密，先征得仓库所有者同意，再用新仓库发布清理过的版本。
+- 确认准备发布的提交在各个测试环境下都通过了。仓库一旦支持，就核实分支保护、密钥扫描、推送保护和私密漏洞报告是否生效。
 
 - 扫描所有分支和标签的完整历史，解开每个发行包也查一遍。留意密钥和个人信息，别把原文写进报告或日志。旧提交里也有作者和提交者的邮箱，请先确认本人同意公开。
 - 核对谁能批准合并、合并前必须通过哪些 CI 检查。还要检查外部 Pull Request 触发的工作流有哪些权限、能读取哪些密钥。

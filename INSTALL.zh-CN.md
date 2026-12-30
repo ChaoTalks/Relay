@@ -114,6 +114,18 @@ python3 -IB /path/to/Relay/install.py install --project . --client codex \
 
 更想自己在 Spark 上装？给下面的 `worker` 命令加上 `--qwen4`。回到 Mac [指定接收程序配对](docs/devices.zh-CN.md#项目里的名字可以和-ssh-别名不同)时，填 `~/.relay-worker-qwen4/worker` 的完整路径，记得把 `~` 换成 Spark 上该用户的主目录。
 
+## 第一次请另一台机器复核代码
+
+找一个带分页循环的示例项目，把什么时候该停止翻页写进项目说明。先确认能从 GitHub 拉取源码，再按[上面的说明](#在-mac-上为-spark-配好-qwen4)检查 SSH 和模型环境。在 Mac 上打开示例项目，把主机名和两条路径换成自己的，给 Codex 发这一句。
+
+> 请把 `git@github.com:ChaoTalks/Relay.git` 克隆到临时目录，给当前项目的 Codex 和已核验的 SSH 主机 `spark` 上的 Qwen4 安装并配对 Relay，Spark 用独立临时目录和现有的 `/srv/Qwen4-35B-A3B-FP8`、`/srv/q4env/bin/python`，保留已有安装和配置，开启本机自动交接但不开同步，只通过 Relay 把这个示例的分页规则和实现摘要发给 Qwen4 复核一次，收到后请你在 Mac 上核实、修复并补测试。
+
+这句话只同意发这份摘要。换成公司项目，先确认哪些内容可以发出去。临时目录适合试用，长期使用请把接收端装在固定位置。项目里已经配过名叫 `spark` 的设备，试用时请另取一个设备名。
+
+- **技能装好了没？** 运行 `python3 -IB .agent-space/relay/install.py doctor --project .`，看 `skills` 里有没有 `codex`。如果 `skill_permission_required` 为真，在客户端允许写入技能目录，再单独跑一次本机安装，别带配对和试发参数。
+- **Qwen4 回了什么？** 先用 `.agent-space/relay/relay queue list --compact` 找到原任务编号，再把编号填到 `.agent-space/relay/relay queue receipt TASK` 里。配对时核对指纹不会加载模型。如果不确定上一次有没有发出去，先[查队列](docs/dispatch.zh-CN.md)，别急着重发。
+- **问题修好了吗？** 用同一条回归测试先复现问题，再验证修复。Codex 记下验收结果后，用 `.agent-space/relay/relay auto read --facts --compact` 查看 `local_work`，对应任务应该显示 `phase: completed`。原来的回件还会留在队列里，看到 `review` 不用再做一遍。
+
 ## 可选的 SSH 接收端
 
 只在本机切换助手的话，可以跳过这一节。要让另一台机器上的模型帮忙复核，先在**跑模型的机器上**准备好离线权重和装有 vLLM 的 Python 3.11+ 环境。下面两个参数都用绝对路径。

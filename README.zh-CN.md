@@ -58,6 +58,8 @@ Relay 不翻聊天记录。自动交接靠助手照着项目说明做，中途�
 
 > 请把 `git@github.com:ChaoTalks/Relay.git` 克隆到临时目录，在当前项目给 Codex 装好 Relay，更新 `AGENTS.md` 开启本机自动交接，再用已核验的 SSH 主机 `spark` 上的 `/srv/Qwen4-35B-A3B-FP8` 和 `/srv/q4env/bin/python` 安装并配对 Qwen4 接收端，只试发内置测试题，别开同步。
 
+想顺便试一次代码复核？选一个可以分享的小例子，照着[这句话](INSTALL.zh-CN.md#第一次请另一台机器复核代码)提需求。Spark 只复核一次，改代码和跑测试都留在 Mac 上。
+
 **先在临时项目里试试。** 在终端运行 `git clone https://github.com/ChaoTalks/Relay.git && cd Relay`。已有源码就直接进入放着 `install.py` 的目录。接下来的自检可以离线运行，只用 Python 标准库，不需要 GPU 或模型账号。
 
 ```sh

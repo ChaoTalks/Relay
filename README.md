@@ -58,6 +58,8 @@ For Claude Code, use “Claude Code”, `auto on --client claude` and `CLAUDE.md
 
 > Clone `git@github.com:ChaoTalks/Relay.git` in a temporary directory, install Relay for Codex here, enable local handoff in `AGENTS.md`, and set up and pair the Qwen4 worker on my verified SSH host `spark` using `/srv/Qwen4-35B-A3B-FP8` and `/srv/q4env/bin/python`, sending only the built-in test and leaving sync off.
 
+Want a first code review too? Use the [one-request example](INSTALL.md#first-code-review) with a sample you can share. It limits the Spark to one review and leaves the edit and tests on your Mac.
+
 **Try the CLI in a temporary project.** Run `git clone https://github.com/ChaoTalks/Relay.git && cd Relay` in your terminal. If you already have the source, open the directory containing `install.py`. The check below runs offline using only the Python standard library. You can try it without a GPU or a model account.
 
 ```sh

@@ -4,6 +4,8 @@
 
 ## 0.7.0 (Unreleased)
 
+- Document a [first Mac–Spark review](INSTALL.md#first-code-review), including skill permissions, receipt checks and local acceptance. Pin both GitHub Actions to full release commits.
+
 - Ask both read-only advisors to draft shared checks with `team decide --draft-cases`. Identify failures in local tests separately from shared checks. Verify Git delivery receipts against the approved destination and base.
 - With `--mark-review`, remove one leading BOM and reject reviews containing only whitespace or the documented invisible characters. Keep internal text intact.
 - Add optional `[[cases]]` to a two-service decision. With `--probe` on both hosts, Relay checks the selected examples before branch delivery. A mismatch can guide one local retry when approved.

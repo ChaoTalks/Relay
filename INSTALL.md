@@ -113,6 +113,18 @@ Look for `pairing.verified: true` and, if requested, [check the test reply](#tes
 
 Prefer to install on the Spark yourself? Add `--qwen4` to the `worker` command below. When [pairing a custom path](docs/devices.md#use-a-different-name-or-worker-path), pass the full path to `~/.relay-worker-qwen4/worker` on the Spark, expanding `~` to the remote home directory.
 
+## First code review
+
+Start in a sample project with a pagination loop and a written rule for when to stop. Check GitHub access, SSH and the Spark paths [above](#set-up-qwen4-on-spark-from-your-mac). Replace the host and paths, then send one request from the project root.
+
+> Clone `git@github.com:ChaoTalks/Relay.git` into a temporary directory, install Relay for Codex here and pair Qwen4 on my verified SSH host `spark` using a separate temporary worker with `/srv/Qwen4-35B-A3B-FP8` and `/srv/q4env/bin/python`, preserve existing installations, enable local handoff with sync off, send only this sample’s pagination rule and implementation summary through Relay for one Qwen4 review, then verify the reply, fix the code on my Mac and add tests.
+
+This request authorizes just that summary. For a private project, first agree on what may leave the Mac. A temporary worker is for a trial. For repeat use, install at a stable path. If the project already has a device called `spark`, choose a different name for the trial.
+
+- **Check the install.** Run `python3 -IB .agent-space/relay/install.py doctor --project .`. Look for `codex` in `skills`. If `skill_permission_required` is true, approve the skill write in your client and repeat only the local install. Leave out pairing and test flags.
+- **Check the review.** Run `.agent-space/relay/relay queue list --compact`, then `.agent-space/relay/relay queue receipt TASK` with the source task ID. A fingerprint check alone never loads the model. If delivery is uncertain, [check the queue](docs/dispatch.md) before sending anything again.
+- **Check the fix.** Run the regression test against the original code and the fix. After Codex records completion, `.agent-space/relay/relay auto read --facts --compact` should show `phase: completed` in `local_work`. The original receipt can still say `review`. Keep it as evidence.
+
 ## Optional SSH worker
 
 **On the receiving machine**, install the worker only when requested. Use absolute paths to existing offline model weights and a trusted Python 3.11+ environment with vLLM installed.
