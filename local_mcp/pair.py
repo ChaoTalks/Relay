@@ -201,6 +201,11 @@ def add_auto_parser(cmd):
         sub.add_argument("--client", choices=("codex", "claude"), default="codex")
         if action == "on":
             sub.add_argument("--shared", action="store_true", help="Allow the current sync channel")
+            sub.add_argument(
+                "--if-empty",
+                action="store_true",
+                help="With --shared, stop if a local handoff already exists or needs review",
+            )
         if action == "read":
             sub.add_argument(
                 "--facts", action="store_true", help="Show only historical context and evidence"
@@ -511,13 +516,18 @@ def add_memory_parser(cmd):
     )
     detail.add_argument("--compact", action="store_true", help="Show only the revision of each tip")
     resolution = actions.add_parser(
-        "resolve", allow_abbrev=False, help="Keep one reviewed branch and acknowledge the others"
+        "resolve", allow_abbrev=False, help="Keep a reviewed version or record one approved brief"
     )
     resolution.add_argument("name")
     resolution.add_argument("--expect", required=True, help="Token returned by conflicts")
     selection = resolution.add_mutually_exclusive_group(required=True)
     selection.add_argument("--take", help="Chosen revision")
     selection.add_argument("--choose", choices=("A", "B"), help="Whole version from --compare")
+    selection.add_argument(
+        "--reviewed-brief",
+        action="store_true",
+        help="Read a complete, approved five-field JSON brief from stdin for this shared note",
+    )
     for action, help_text in (
         ("save", "Capture five fields from a shareable task"),
         ("compare", "List fields differing from a shareable task without disclosing content"),

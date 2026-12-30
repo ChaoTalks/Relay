@@ -144,7 +144,7 @@ def _apply(board, opts, incoming=None, *, brief=None, new_links=False):
     if action in ("conflicts", "resolve"):
         from local_mcp.memory_sync import conflicts
 
-        return conflicts(db, opts)
+        return conflicts(db, opts, incoming)
     current = get_packet(db, name)
     rev = current["revision"] if current else None
     guard = rev
@@ -388,6 +388,11 @@ def run(root, opts):
     incoming = None
     if opts.memory_action == "import":
         incoming = _read(opts.name, sys.stdin.buffer.read(LIMIT + 1))
+    elif opts.memory_action == "resolve" and opts.reviewed_brief:
+        # Read before acquiring the note lock. The conflict token is checked under lock.
+        incoming = _decode(sys.stdin.buffer.read(LIMIT + 1))
+        if not isinstance(incoming, dict):
+            raise Problem("invalid_memory")
     with closing(Board(root, "relay-memory")) as board:
         mutate = opts.memory_action in ("save", "import", "resolve", "forget")
         with note_lock(board, opts.name) if mutate else nullcontext(), board.db:

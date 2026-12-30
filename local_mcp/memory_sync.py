@@ -61,7 +61,7 @@ def conflict_state(db, name):
     return tips, token, channel
 
 
-def conflicts(db, opts):
+def conflicts(db, opts, reviewed=None):
     tips, token, channel = conflict_state(db, opts.name)
     if opts.memory_action == "conflicts":
         if getattr(opts, "compare", False):
@@ -85,18 +85,30 @@ def conflicts(db, opts):
     if not token or token != opts.expect:
         raise Problem("memory_conflict_changed")
     choice = getattr(opts, "choose", None)
-    if choice is not None:
+    if reviewed is not None:
+        # Record a single approved rule without publishing an intermediate A or B.
+        chosen = None
+    elif choice is not None:
         if len(tips) != 2 or choice not in ("A", "B"):
             raise Problem("memory_unknown_branch")
         chosen = tips["AB".index(choice)]
     else:
         chosen = next((p for p in tips if p["revision"] == opts.take), None)
-    if not chosen:
-        raise Problem("memory_unknown_branch")
-    merged = memory.make_packet(opts.name, chosen["brief"], _history(tips))
+        if not chosen:
+            raise Problem("memory_unknown_branch")
+    if opts.name == memory.CURRENT:
+        from local_mcp.automatic_handoff import check_publication
+
+        for tip in [chosen] if chosen else tips:
+            check_publication(db, tip["revision"])
+    merged = memory.make_packet(opts.name, chosen["brief"] if chosen else reviewed, _history(tips))
     memory.store(db, merged)
     _write(db, opts.name, channel, [])
-    return {"name": opts.name, "revision": merged["revision"], "chosen": chosen["revision"]}
+    return {
+        "name": opts.name,
+        "revision": merged["revision"],
+        "chosen": chosen["revision"] if chosen else None,
+    }
 
 
 def _known(current, branches):

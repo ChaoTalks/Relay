@@ -252,6 +252,12 @@ def _configure(board, opts):
         raise Problem("memory_shared_confirmation_required")
     if opts.shared and not channel:
         raise Problem("memory_not_paired")
+    if getattr(opts, "if_empty", False):
+        if not opts.shared:
+            raise Problem("if_empty_requires_shared")
+        # The note lock and transaction cover both the check and the grant.
+        if memory._handoff_state(db)[0] or memory.get_packet(db, memory.CURRENT):
+            raise Problem("memory_shared_confirmation_required")
     body, info = _read_file(path)
     original = body or b""
     installed = _installed_block(original, client)

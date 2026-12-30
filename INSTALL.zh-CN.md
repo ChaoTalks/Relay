@@ -23,17 +23,21 @@ Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码
 
 先给这份进度单独建个**空的私有仓库**，不要勾选 README、许可证和忽略文件。核对一下成员名单，能读仓库的人也能看到明文历史。两边都要能通过 HTTPS 读写仓库，后台运行时不能弹窗等人登录。只在浏览器里登录 GitHub 可能还不够。别把令牌写进网址或发给助手。
 
-**交给助手来装**，换好仓库地址，按项目情况选一句。
+**交给助手来装**，先换好仓库地址。新项目想直接授权共享，用 A。已有项目用 B，哪怕刚换了一台新电脑。拿不准也用 B。
 
-**新项目，愿意现在就授权共享后续进度**
+**A · 新项目**
 
 > 这是没有旧进度的新项目，请用可信的 Relay 源码给 Codex 安装并自检，作为第一台设备通过 HTTPS 把 `relay-current` 配到我已核对过的空私有仓库 `https://github.com/ORG/personal-context.git`，核对目的地后允许更新 `AGENTS.md` 并开启后续进度的自动共享，告诉我频道标识，先别启动同步。
 
-**有旧进度，或者想先配好再决定是否共享**
+**B · 已有项目**
 
 > 保留项目里的已有进度，没装过 Relay 就用可信的源码给 Codex 安装，自检后作为第一台设备通过 HTTPS 把 `relay-current` 配到我的空私有仓库 `https://github.com/ORG/personal-context.git`，告诉我频道标识，先别改共享和同步设置。
 
-在第二台电脑上，把“作为第一台设备”换成“加入已有频道，别再初始化”。核对频道后再开启共享。遇到版本差异，先别为了重试配对而卸载旧版。
+**第二台电脑**即使刚克隆项目，也用下面这句话。
+
+> 如果还没装 Relay，请用可信源码安装并自检，通过 HTTPS 把 `relay-current` 加入我的私有仓库 `https://github.com/ORG/personal-context.git` 已有的频道，不要再初始化，先告诉我频道标识，别改共享设置。
+
+遇到版本差异，先别为了重试配对而卸载旧版。
 
 手动安装时，在可信的 Relay 源码目录里执行。换成自己的项目路径和仓库地址，每台机器只跑对应的那条。
 
@@ -47,7 +51,11 @@ python3 -IB install.py install --project /path/to/project --git-context https://
 
 两边都要看到 `ok` 为真，`pairing.channel` 一致。第二台能加入，只能说明能读。再从第二台回传一次进度，才能确认它也能写。遇到 `git_https_auth_required`，在报错的机器上给 Git 配好 HTTPS 登录，重跑原命令就行，已安装的文件可以保留。第二台报 `git_sync_not_initialized` 时，先核对网址，等第一台初始化完。如果已有配对指向其他仓库，先别动它。
 
-配对不会改变现有的共享和同步设置。先看看有没有旧进度，确认可以持续共享后，再[开启自动交接和监听](local_mcp/README.zh-CN.md#git-context-sync)。两边离线时都改了进度，可以[在一台电脑上对照后选一次](local_mcp/README.zh-CN.md#review-offline-edits)。
+**配好以后，助手还会做什么？**
+
+- 选 A 并明确授权后，助手执行 `.agent-space/relay/relay auto on --shared --if-empty`。Relay 会在开启共享前检查本机的交接记录。发现旧进度、遗忘标记或未解决的冲突，就停下来，改走 B。这一步只查本机的进度，不会判断项目新旧，也不检查远端有没有旧记录。
+- 选 B，配对会保留旧进度。如果之前开了本机自动交接，第一次配对后它会暂停，`auto status` 会显示 `channel_changed`。用 `continue` 在本机查看旧进度。核对频道，确认这份记录和后续更新都可以共享，再执行 `.agent-space/relay/relay auto on --shared`。
+- [启动同步监听](local_mcp/README.zh-CN.md#git-context-sync)要另外授权。如果监听已经在运行，开启共享后就可能马上发出进度。两边离线时都改了记录，可以[在一台电脑上核对后做一次决定](local_mcp/README.zh-CN.md#review-offline-edits)。
 
 ## 安装到当前项目
 

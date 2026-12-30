@@ -347,6 +347,16 @@ On one computer, after the owner chooses, replace `TOKEN` with the token from **
 
 This keeps one complete brief and records both histories. It does not combine fields. If three or more versions are pending, review all of them and use `--take REVISION`. A changed set of local versions invalidates the token. A new offline edit arriving later may require another review. Never apply a previous choice to a new comparison.
 
+**What if the decision uses parts of both versions?** For example, the owner may approve a shorter setup for new projects and require a separate review for existing ones. Record the approved rule once. Use the token from the original comparison. The full brief replaces the current text and keeps both histories. No intermediate choice is published. This does not grant access or start work.
+
+```sh
+.agent-space/relay/relay memory resolve relay-current --expect TOKEN --reviewed-brief <<'JSON'
+{"goal":"Onboarding","context":"New projects can request future sharing upfront. Existing projects need separate review.","constraints":"Keep sync separate.","evidence":"Owner reviewed both options.","next_step":"Check the installation guide."}
+JSON
+```
+
+Supply all five strings. Review the text for disclosure before submitting it. The token checks the versions you reviewed. It does not authenticate the reviewer. Restrict write access to trusted operators.
+
 **While the reviewer decides**, a running agent with permission to inspect the full note can wait on its own local copy.
 
 ```sh

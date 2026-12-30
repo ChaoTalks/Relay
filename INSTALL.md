@@ -22,17 +22,21 @@ One command on **each** machine installs Relay, checks it and pairs a personal h
 
 Use one empty **private** repository for this note. Skip the README, license and ignore file. Check its members first. Anyone with read access can read the full plaintext history. Each machine needs noninteractive Git HTTPS access. A browser login alone may not work. Keep tokens out of URLs and prompts.
 
-**Ask your agent.** Choose the wording that fits the project. Replace the address first.
+**Ask your agent.** Replace the URL. Use A for a new project only when you want to grant sharing now. Use B for an existing project, even on a new computer. If in doubt, use B.
 
-**New project with explicit consent for future saves**
+**A · New project**
 
 > This is a new project with no previous handoff. Install Relay for Codex from the trusted checkout, check it and pair `relay-current` over HTTPS with my verified empty private repo `https://github.com/ORG/personal-context.git` as the first device. After verifying the destination, you may update `AGENTS.md` and enable automatic sharing of future progress with this channel. Show the channel ID and leave sync off.
 
-**Existing progress or a separate sharing decision**
+**B · Existing project**
 
 > Keep existing work and install Relay for Codex from the trusted checkout if needed. Run the self-check, pair `relay-current` over HTTPS with my empty private repo `https://github.com/ORG/personal-context.git` as the first device and show the channel ID. Leave sharing and sync unchanged.
 
-On the second device, replace “as the first device” with “join the existing channel without initializing it”. Check the channel before enabling sharing. Do not uninstall an older version just to retry pairing.
+**On the second device** use this request, even when the checkout is fresh.
+
+> Install Relay from the trusted checkout if needed, run the self-check and join my existing private channel for `relay-current` at `https://github.com/ORG/personal-context.git` over HTTPS without initializing it. Show the channel ID before changing any sharing settings.
+
+Do not uninstall an older version just to retry pairing.
 
 From a trusted Relay checkout, replace the project path and URL. Use only the command for this device.
 
@@ -46,7 +50,11 @@ python3 -IB install.py install --project /path/to/project --git-context https://
 
 Check `ok` and compare `pairing.channel` on both machines. Joining proves read access. Verify write access with a return update. If the installer reports `git_https_auth_required`, sign in to Git over HTTPS on that machine and rerun the same command. The installed files can stay. If the second machine reports `git_sync_not_initialized`, check the URL and wait for the first one. Keep an existing pairing intact if the destination differs.
 
-Pairing alone leaves sharing and sync unchanged. After reviewing any existing note and authorizing ongoing sharing, use [automatic handoff and the watcher](local_mcp/README.md#git-context-sync). For simultaneous edits, [compare once on the reviewing device](local_mcp/README.md#review-offline-edits).
+**What happens after pairing?**
+
+- For A, with explicit permission, run `.agent-space/relay/relay auto on --shared --if-empty`. The check and the grant happen together. If a local handoff already exists, was forgotten or has a conflict, stop and follow B. This check covers the local handoff only. It does not classify the project or inspect remote notes.
+- For B, pairing keeps the note. If local automatic handoff was on, the first pairing pauses it. Check `auto status` for `channel_changed` and use `continue` locally to inspect the handoff. Only after the owner verifies the channel and approves sharing that note and future updates, run `.agent-space/relay/relay auto on --shared`.
+- Start [the watcher](local_mcp/README.md#git-context-sync) separately when authorized. An existing watcher may send a note immediately after approval. If two offline edits conflict, [review them on one device](local_mcp/README.md#review-offline-edits).
 
 ## Install in one project
 

@@ -413,3 +413,76 @@ def test_one_review_resumes_both_readers_without_leaking_other_fields(cli, sites
     new = cli(b, "auto", "save", "--task", "followup", "--expect", resumed["expect"])
     cli(b, *sync)
     assert cli(a, *sync)["revision"] == new["revision"]
+
+
+def test_new_project_grant_stops_before_overwriting_existing_progress(cli, sites):
+    a, b, room = sites
+    note = "relay-current"
+    grant = ("auto", "on", "--shared", "--if-empty")
+    cli(a, "auto", "on", "--if-empty", error="if_empty_requires_shared")
+    cli(a, *grant, error="memory_not_paired")
+    cli(a, "memory", "pair", note, "--git", room, "--init")
+    assert cli(a, *grant)["shared"]
+    assert not cli(a, *grant)["changed"]
+    cli(b, "auto", "on")
+    paired.create(b, "private", "Keep this local")
+    pin = cli(b, "auto", "save", "--task", "private", "--expect", "new")["revision"]
+    guide = (b / "AGENTS.md").read_bytes()
+    cli(b, "memory", "pair", note, "--git", room)
+    cli(b, *grant, error="memory_shared_confirmation_required")
+    assert (b / "AGENTS.md").read_bytes() == guide
+    assert not cli(b, "auto", "status")["enabled"]
+    cli(b, "memory", "sync", note, "--paired", error="memory_automatic_local_only")
+    assert b"Keep this local" not in git(room, "log", "--all", "-p")
+    assert cli(b, "auto", "on", "--shared")["shared"]
+    assert cli(b, "auto", "read")["expect"] == pin
+
+
+def test_one_approved_brief_reconciles_both_histories_without_an_intermediate_choice(
+    cli, sites, monkeypatch
+):
+    a, b, room = sites
+    note = "relay-current"
+    sync = ("memory", "sync", note, "--paired")
+    preview = ("memory", "conflicts", note, "--compare")
+    for s, task in ((a, "new"), (b, "existing")):
+        cli(s, "memory", "pair", note, "--git", room, *(["--init"] if s == a else []))
+        cli(s, "auto", "on", "--shared", "--if-empty")
+        paired.create(s, task, task)
+        cli(s, "auto", "save", "--expect", "new", "--task", task)
+    cli(a, *sync)
+    cli(b, *sync, code=1)
+    cli(a, *sync, code=1)
+    report = cli(a, *preview)
+    resolve = ("memory", "resolve", note, "--reviewed-brief", "--expect")
+    brief = {
+        "goal": "Onboarding",
+        "context": "Confirm existing notes separately",
+        "constraints": "Private only",
+        "evidence": "Owner reviewed both proposals",
+        "next_step": "Check both guides",
+    }
+
+    def submit(data, token=report["token"], error=None):
+        monkeypatch.setattr(
+            sys, "stdin", SimpleNamespace(buffer=io.BytesIO(json.dumps(data).encode()))
+        )
+        return cli(a, *resolve, token, error=error)
+
+    submit(brief, "0" * 64, error="memory_conflict_changed")
+    submit(None, error="invalid_memory")
+    submit({"context": "incomplete"}, error="invalid_memory")
+    submit(dict(brief, context="/private/key"), error="invalid_memory_field")
+    assert cli(a, *preview) == report
+    start = git(room, "rev-list", "--count", "relay-memory")
+    result = submit(brief)
+    assert result["chosen"] is None
+    assert cli(a, *sync)["sent"] == 1
+    assert int(git(room, "rev-list", "--count", "relay-memory")) == int(start) + 1
+    assert cli(b, *sync)["status"] == "current"
+    for site in a, b:
+        packet = cli(site, "memory", "export", note)
+        assert packet["brief"] == brief and packet["revision"] == result["revision"]
+        assert set(packet["parents"]) == {tip["revision"] for tip in report["tips"]}
+        assert not cli(site, *preview)["tips"]
+    submit(brief, error="memory_conflict_changed")
