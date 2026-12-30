@@ -5,6 +5,7 @@ import json
 import os
 import re
 import secrets
+import selectors
 import shlex
 import signal
 import subprocess
@@ -149,17 +150,41 @@ def receipt(board, task, fingerprint):
     return result
 
 
-def bounded_process(root, argv, timeout, *, prompt=None):
+def bounded_output(proc, timeout):
+    # Bound both memory and disk use, even when the command is very noisy.
+    deadline = time.monotonic() + timeout
+    tail = bytearray()
+    with selectors.DefaultSelector() as selector:
+        selector.register(proc.stdout, selectors.EVENT_READ)
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not selector.select(remaining):
+                raise subprocess.TimeoutExpired(proc.args, timeout)
+            chunk = os.read(proc.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            tail.extend(chunk)
+            del tail[:-131072]
+    code = proc.wait(timeout=max(0, deadline - time.monotonic()))
+    return code, tail.decode("utf-8", errors="replace")
+
+
+def bounded_process(root, argv, timeout, *, prompt=None, diagnostic=None):
     """Run an explicit local command without a shell. Bound the whole process group."""
     with subprocess.Popen(
         argv,
         cwd=root,
         start_new_session=True,
         stdin=subprocess.PIPE if prompt is not None else subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
+        stdout=subprocess.PIPE if diagnostic else subprocess.DEVNULL,
+        stderr=subprocess.STDOUT if diagnostic else subprocess.DEVNULL,
     ) as proc:
         try:
+            if diagnostic:
+                code, output = bounded_output(proc, timeout)
+                if code == 1:
+                    diagnostic(output)
+                return code
             proc.communicate(input=prompt, timeout=timeout)
         except BaseException:
             with suppress(ProcessLookupError):
@@ -168,7 +193,7 @@ def bounded_process(root, argv, timeout, *, prompt=None):
         return proc.returncode
 
 
-def run_check(board, task, argv, *, timeout=None):
+def run_check(board, task, argv, *, timeout=None, diagnostic=None):
     """Publish a running marker before execution. Only the latest run can finish it."""
     from local_mcp.store import Problem
 
@@ -212,7 +237,7 @@ def run_check(board, task, argv, *, timeout=None):
 
     try:
         if timeout is not None:
-            result["exit_code"] = bounded_process(board.root, argv, timeout)
+            result["exit_code"] = bounded_process(board.root, argv, timeout, diagnostic=diagnostic)
         else:
             result["exit_code"] = subprocess.run(
                 argv,

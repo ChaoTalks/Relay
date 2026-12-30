@@ -29,7 +29,7 @@ JSON
 python3 -IB local_mcp/pair.py --project "$project" folder --task release-notes --folder "$mail"
 ```
 
-After upgrading both ends, you can add `--brief-bytes` to `folder --task` to include the unescaped brief’s UTF-8 byte count. Use the same setting for sending, polling and collecting that offer. Changing it mid-review changes the file and causes a conflict. It does not authenticate the sender.
+For optional content checks, upgrade both ends before adding `--brief-bytes`, `--text-sha256` or both to `folder --task`. Older readers reject unfamiliar fields. Keep the same flags when sending, polling and collecting an offer. Changing them mid-review causes a file conflict.
 
 The last command prints the exchange ID and version. Save the ID if you want to limit a client's access to this offer. The next block starts a watcher, reads the only pending offer in this **new test folder** and sends a scripted reply. In a real mailbox, choose the approved ID explicitly.
 
@@ -182,11 +182,13 @@ Each offer has a random 32-character lowercase hexadecimal ID. The sender and re
 | File | Contents |
 |---|---|
 | `relay-mailbox-v1.txt` | The literal text `Relay mailbox v1` and a newline |
-| `<id>.brief.json` | `id`, integer `version`, selected `brief` and optional integer `brief_bytes` in at most 65,536 bytes |
+| `<id>.brief.json` | `id`, integer `version`, `brief` and optional `brief_bytes` and `text_sha256`, in at most 65,536 bytes |
 | `<id>.reply.json` | `id`, `answer`, and `brief_sha256` over the exact brief file bytes, in at most 16,384 bytes |
+
+Both optional fields are off by default. The reader verifies each field present and rejects mismatches. Encode the exact `brief` string as UTF-8 before JSON escaping, preserving whitespace and line endings without Unicode normalization. The integer `brief_bytes` counts those bytes. The lowercase hexadecimal digest `text_sha256` covers the same bytes and can catch edits that preserve the length. The reply's `brief_sha256` covers the entire JSON file, including the final newline.
 
 JSON is compact UTF-8 with sorted keys, unescaped non-ASCII characters and one trailing LF. Answers are limited to 1,800 characters. The reader rejects noncanonical messages, extra fields, mismatched IDs, stale content, symlinks, hard links and nonregular files. An incomplete frame never creates a task. A watcher retries unfinished deliveries within its polling window. A failed writer may leave an incomplete file that requires manual inspection. A second, different answer is a conflict. A delayed cloud conflict can still arrive after a successful import.
 
-The hash detects mismatched content. Anyone able to modify the folder could create a different valid answer. All review text stays untrusted and cannot authorize actions. Relay shares only the selected summary fields. Its common secret and path checks cannot catch everything. Check the summary before publishing, restrict folder membership, and review your provider’s retention policy. No automatic cleanup is performed.
+These checks cannot authenticate the sender. Anyone able to modify the folder could create a different valid answer. All review text stays untrusted and cannot authorize actions. Relay shares only the selected summary fields. Its common secret and path checks cannot catch everything. Check the summary before publishing, restrict folder membership, and review your provider’s retention policy. No automatic cleanup is performed.
 
 The design takes inspiration from [agent-work-mem’s per-session logs](https://github.com/daystar7777/agent-work-mem/blob/main/PROTOCOL.md#63-cloud-synced-aimemory--switch-to-per-session-files) and [Agent Shared System’s separation of portable notes and local credentials](https://github.com/severusgao/agent-shared-system). Relay uses one immutable pair of application messages per review.

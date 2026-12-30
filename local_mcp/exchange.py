@@ -60,11 +60,15 @@ def _packet(row, view):
     }
 
 
-def wire(offer, *, brief_bytes=False):
-    """Expose only the approved fields. Count the brief before JSON escaping."""
+def wire(offer, *, brief_bytes=False, text_sha256=False):
+    """Measure the exact UTF-8 text before JSON escaping or transport framing."""
     packet = {key: offer[key] for key in ("id", "version", "brief")}
-    if brief_bytes:
-        packet["brief_bytes"] = len(packet["brief"].encode("utf-8"))
+    if brief_bytes or text_sha256:
+        raw = packet["brief"].encode("utf-8")
+        if brief_bytes:
+            packet["brief_bytes"] = len(raw)
+        if text_sha256:
+            packet["text_sha256"] = hashlib.sha256(raw).hexdigest()
     return packet
 
 

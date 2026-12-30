@@ -40,6 +40,9 @@ def add_parser(cmd):
         "--brief-bytes", action="store_true", help="Include the UTF-8 brief length with --task"
     )
     parser.add_argument(
+        "--text-sha256", action="store_true", help="Include the UTF-8 brief SHA-256 with --task"
+    )
+    parser.add_argument(
         "--watch",
         type=float,
         default=0,
@@ -199,7 +202,7 @@ def _brief(fd, key):
         _read(fd, key + ".brief.json", MAX_BRIEF),
         {"brief", "version", "id"},
         key,
-        optional=("brief_bytes",),
+        optional=("brief_bytes", "text_sha256"),
     )
     if (
         type(item["version"]) is not int
@@ -211,6 +214,10 @@ def _brief(fd, key):
                 type(item["brief_bytes"]) is not int
                 or item["brief_bytes"] != len(item["brief"].encode("utf-8"))
             )
+        )
+        or (
+            "text_sha256" in item
+            and item["text_sha256"] != hashlib.sha256(item["brief"].encode("utf-8")).hexdigest()
         )
     ):
         raise Problem("folder_invalid_packet")
@@ -300,6 +307,9 @@ def run(root, opts):
     brief_bytes = getattr(opts, "brief_bytes", False)
     if brief_bytes and opts.task is None:
         raise Problem("folder_invalid_brief_bytes")
+    text_sha256 = getattr(opts, "text_sha256", False)
+    if text_sha256 and opts.task is None:
+        raise Problem("folder_invalid_text_sha256")
     if opts.pending:
         return {"pending": pending(opts.folder)}
     if opts.read is not None:
@@ -313,7 +323,7 @@ def run(root, opts):
         raise Problem("invalid_task")
     with _box(opts.folder, sender=root) as fd:
         issued = exchange.issue(root, opts.task)
-        brief = exchange.wire(issued, brief_bytes=brief_bytes)
+        brief = exchange.wire(issued, brief_bytes=brief_bytes, text_sha256=text_sha256)
         key = brief["id"]
         _check_id(key)
         raw = _encode(brief)
@@ -327,7 +337,7 @@ def run(root, opts):
         deadline = time.monotonic() + opts.watch
         while True:
             state = exchange.read(root, opts.task, key)
-            if exchange.wire(state, brief_bytes=brief_bytes) != brief:
+            if exchange.wire(state, brief_bytes=brief_bytes, text_sha256=text_sha256) != brief:
                 raise Problem("folder_source_changed")
             try:
                 _names(fd)

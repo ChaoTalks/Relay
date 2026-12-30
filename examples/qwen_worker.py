@@ -1,6 +1,7 @@
 """One offline Qwen review. Install on the GPU host alongside a compatible vLLM."""
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -42,7 +43,9 @@ def read_offer(stream):
     item = json.loads(raw.decode("utf-8"))
     if (
         not isinstance(item, dict)
-        or not {"id", "version", "brief"} <= set(item) <= {"id", "version", "brief", "brief_bytes"}
+        or not {"id", "version", "brief"}
+        <= set(item)
+        <= {"id", "version", "brief", "brief_bytes", "text_sha256"}
         or not isinstance(item["id"], str)
         or not re.fullmatch("[a-f0-9]{32}", item["id"])
         or type(item["version"]) is not int
@@ -54,6 +57,12 @@ def read_offer(stream):
     if "brief_bytes" in item and (
         type(item["brief_bytes"]) is not int
         or item["brief_bytes"] != len(item["brief"].encode("utf-8"))
+    ):
+        raise ValueError("Invalid offer")
+    if "text_sha256" in item and (
+        not isinstance(item["text_sha256"], str)
+        or not re.fullmatch("[a-f0-9]{64}", item["text_sha256"])
+        or item["text_sha256"] != hashlib.sha256(item["brief"].encode("utf-8")).hexdigest()
     ):
         raise ValueError("Invalid offer")
     return item

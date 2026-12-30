@@ -472,6 +472,14 @@ def run(root, opts):
         raise Problem("team_dedicated_pair_required")
     if hasattr(opts, "task"):
         memory.check_name(opts.task)
+    if opts.action == "discover":
+        from local_mcp import team_discover
+
+        return team_discover.run(root, opts)
+    if opts.action == "integrate":
+        from local_mcp import team_integrate
+
+        return team_integrate.run(root, opts)
     if opts.action in ("wake", "receive"):
         from local_mcp import team_wake
 

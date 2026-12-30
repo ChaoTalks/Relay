@@ -69,7 +69,7 @@ SH
 Send with `--worker /opt/relay/qwen-warm --timeout 460`. Allow enough time for the first model load in your client as well. The worker handles one request at a time and exits after 90 idle seconds in this example. You can set the idle interval to 1–600 seconds. The process also exits after 32 distinct offers and has a 30-minute lifetime limit.
 
 - **If a reply seems missing**, check locally first. When Relay already has a reply for this offer, it returns that review without starting SSH. Create a separate task for an independent opinion.
-- **If the answer was generated but never reached the sender**, resubmitting the same ID, version and text can retrieve it while the original process is still alive. That process rejects changes to the version or text under an existing ID. Successful IDs, request digests and answers live only in memory. After an exit or crash, retrying can trigger new inference.
+- **If the answer was generated but never reached the sender**, retrying the same request can retrieve it while the original process is still alive. Keep the ID, version, text and optional fields identical. Changing any field under an existing ID causes the worker to reject the request. Successful IDs, request digests and answers live only in memory. After an exit or crash, retrying can trigger new inference.
 - **Before changing the model or idle interval**, confirm the previous process has stopped. Loading two copies on one GPU can leave other tasks short of memory. An SSH timeout can leave computation running on the receiver.
 - Keep worker state on local storage. Avoid shared drives and accounts shared with untrusted users. Use a separate serving deployment for multi-user queues or continuous service.
 
@@ -147,7 +147,12 @@ The worker reads one UTF-8 JSON object from standard input until EOF, up to 65,5
 {"id":"0123456789abcdef0123456789abcdef","version":1,"brief":"Review the release claim"}
 ```
 
-Upgrade the worker first. Direct `ssh --brief-bytes` adds an optional integer `brief_bytes`. Both example workers check it against the UTF-8 byte length of the unescaped brief. The total limit stays the same. The Codex and MCP modes keep the original request.
+Upgrade the worker before enabling either check. Older workers reject unknown fields. For direct `ssh` dispatch, use either flag or both. Both are off by default. The flags are unavailable with `--codex`, `--mcp-config` and `--serve-offer`.
+
+- `--brief-bytes` adds `brief_bytes`, the integer UTF-8 byte count of `brief`.
+- `--text-sha256` adds `text_sha256`, the lowercase hexadecimal SHA-256 digest of the same bytes. This catches changes that preserve the byte count.
+
+Both example workers check every supplied field and reject mismatches. For a custom worker, decode JSON and encode the exact `brief` string as UTF-8. Preserve whitespace, line endings and Unicode code points. Normalizing text to NFC can change the digest even when the text looks identical. The optional fields count toward the 65,536-byte limit. These checks cannot authenticate the sender.
 
 Write exactly one UTF-8 JSON object to standard output, up to 32,768 bytes. Send logs to standard error. Echo the original `id` and supply a nonempty `answer` of at most 1,800 characters.
 

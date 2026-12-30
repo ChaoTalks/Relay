@@ -284,6 +284,25 @@ The reviewer used `team receive` to verify both parent commits, file lists and i
 
 **What still needed setup.** We registered dependencies and test commands, provided a common base containing the sender change, started the model and armed one listener per consumer. Spark’s default configuration hit a CUDA toolchain error. We reused the working text-only setup and compatible tokenizer. The table excludes setup, waiting for publication, human review, integration and merging. This was a single rollout with no sequential control. See the [paired records](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-fanout.json).
 
+### When two green branches disagree
+
+We added an optional `text_sha256` check to Relay’s own brief protocol. Codex on Mac changed the shared-folder sender and receiver. Qwen4 on Spark changed the standalone worker. Both agents discovered the same verified provider from registered JSON contracts. We ran the standard CLI listeners and a separate integration checkout against a private test Git remote.
+
+**We deliberately gave the two clients conflicting assumptions.** The worker expected NFC normalization. The sender hashed the original UTF-8 bytes. A name like “café” can contain either a single é or an e followed by a combining accent. The acceptance test sent the second form through the real mailbox and into the worker parser. The configured hint described the expected bytes. It named no service. Each local suite used ordinary text and tested corruption separately.
+
+| Stage of the final run | Observed result |
+| --- | --- |
+| Mac and Spark worked in parallel | Codex took 16.48 s and passed 29 checks. Qwen4 took 15.50 s and passed 28. |
+| First combined run | The worker rejected the brief. The error pointed to line 68 of the changed parser. Relay routed one repair to Spark. |
+| Second delivery | Qwen4 removed normalization and kept digest validation. Editing took 5.19 s. The Mac branch stayed identical. |
+| Fresh integration | The round trip passed. A separate regression invocation passed 229 tests including that round trip. The producer received both final pins. Restarting returned `unchanged`. |
+
+On the Mac clock, **40.43 s** elapsed from the producer’s passing check to the final integration event. This includes sync, Git delivery, waiting for both agents and rechecking. The last **13.08 s** ran from failure report to passing report. The model was already running. Setup, authoring the test, final review and promotion are outside this interval. Three review branches were published. The test remote’s main branch did not move.
+
+**Two earlier runs needed intervention.** The first stopped at `inspect` because macOS reported a different absolute path for the same temporary checkout. Resolving that alias identified the worker. In the next run Qwen4 changed its outgoing answer instead of the input parser. Local checks rejected both attempts. For the final run we named the receiving function in the assignment, clarified message direction in the wake prompt and added bounded failure locations for local retries. We kept the conflicting specification and the same acceptance tests. No one had to relay messages, choose a repair owner or launch tests after publication in that run.
+
+This is one controlled edge case across components in the same repository. It does not measure general repair reliability, savings or support for independent repositories. A developer still owns service declarations, the common base, integration tests, agent access and the release decision. [Configure the listeners](../local_mcp/README.md#test-downstream-branches-together) · [Inspect all three runs](https://github.com/ChaoTalks/Relay/blob/main/benchmarks/team-integration.json).
+
 ## Try a task with a known answer
 
 Two batches contain nine and eight records with no overlap. The answer is 17, so you can check both delivery and automatic verification. Pick an unused task ID.

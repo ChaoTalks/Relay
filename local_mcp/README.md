@@ -455,7 +455,7 @@ The orders API serves a client on a Mac and an exporter on Spark. Pair each chec
   --git-remote review --watch 600 --timeout 300 --attempts 2
 ```
 
-- **One assignment per invocation.** Omit `--watch` to check once. Here Relay waits up to 600 seconds for work (maximum 86,400). Each agent or check gets its own `--timeout` of 1–300 seconds (default 300). The default is one attempt. `--attempts 2` allows one repair after a failed check. Inspect interrupted work before continuing.
+- **One assignment per invocation by default.** Omit `--watch` to check once. Here Relay waits up to 600 seconds for work (maximum 86,400). Each agent or check gets its own `--timeout` of 1–300 seconds (default 300). The default is one attempt. `--attempts 2` allows one repair after a failed check. Inspect interrupted work before continuing.
 - **Review the result.** After a fresh passing check and version checks, Relay pushes `codex/relay-<result revision>` and reports the result through the room. The branch suffix is the full downstream result `revision`. Check the returned `git.branch`, `git.base` and `git.commit`. The checkout stays on its original branch with the edits unstaged. Review the diff and run integration tests before merging. Omit `--git-remote` to keep the code local.
 - **If delivery stalls**, check the remote branch and the latest task revision. A push may have succeeded before an upstream change or a sync failure. For `sync: pending`, rerun `team sync orders` and compare both sides before considering another run.
 
@@ -469,6 +469,67 @@ After reviewing the reported result, use a **separate checkout at the same base 
 Relay syncs the room, fetches the review commit and verifies its single parent, complete tree, file modes and digest against the reported check. This creates a local review branch without switching your checkout or executing downloaded code. Inspect the diff and run integration tests in isolation. The digest binds files to the peer’s report. It cannot prove who ran the check or whether the check was adequate.
 
 Use team dependencies for this Git workflow. Local board dependencies add inputs the receiver cannot reconstruct. If the project uses executable commit or push hooks or requires signing, use its normal delivery process. Relay will stop automated publication.
+
+### Test downstream branches together
+
+Use this workflow when two clients share a repository and a common Git base. A change can pass both local suites and still break pagination when the client hands an order to the exporter. Write that round trip as a test on the common base. Keep a separate checkout for integration, paired to the same room. Only enable automatic checks in a trusted, restricted environment.
+
+**1. Discover before tracking.** For a new client task, register its code, client declaration and tests. The API owner must already have published a verified `--provides` declaration. Use these commands instead of manually entering `--needs` and `--accepts` for the client. Repeat for `exporter`. Skip this step for tasks already tracked.
+
+```sh
+.agent-space/relay/relay team sync orders
+.agent-space/relay/relay team discover orders client
+.agent-space/relay/relay team discover orders client --apply
+.agent-space/relay/relay team sync orders
+```
+
+Check `matches` and `compatibility` in the preview. Relay looks at the task’s registered JSON declarations and matches each `semantics` label to a single verified provider in the local room snapshot. It never crawls a network or infers calls from arbitrary code. Missing, conflicting or ambiguous providers leave all bindings untouched. Check `applied` after the second call. For ambiguous names, resolve the declaration or use explicit pins.
+
+**2. Choose the participants and the test.** Save this as `$HOME/orders.toml` on the integration host. Pick an unused report task name. Each service name is the downstream task ID. List **all registered inputs** in `files` and only writable code or declarations in `edit`. Services can share tests. Give each edited file one owner. Include only the services expected to deliver for this rollout. A compatible client with no branch will otherwise leave the gate waiting.
+
+```toml
+task = "gate"
+remote = "review"
+
+[services.client]
+files = ["client.py", "client.json", "tests/test_orders.py"]
+edit = ["client.py", "client.json"]
+
+[services.exporter]
+files = ["exporter.py", "exporter.json", "tests/test_exporter.py"]
+edit = ["exporter.py", "exporter.json"]
+
+[[checks]]
+id = "pagination"
+argv = ["python3", "-IB", "-m", "pytest", "-q", "--tb=line", "--color=no", "tests/test_pagination.py"]
+hint = "Verify that both consumers stop when the last page has a null cursor."
+```
+
+Add further `[[checks]]` blocks in execution order. Each command runs directly in a disposable clone. Use an absolute interpreter path when needed. Check IDs and hints can reach peers, so keep them free of secrets, paths and commands.
+
+**3. Start the listeners.** In the two `team wake` examples above, replace `--watch 600` with `--listen --repair-from gate` and keep `--git-remote review`. On the integration host run the following command from the paired checkout.
+
+```sh
+.agent-space/relay/relay team integrate orders --config "$HOME/orders.toml" --listen
+```
+
+These are foreground processes. Use a supervisor for unattended operation or press Ctrl+C to stop. Add `--watch 600` alongside `--listen` to limit polling to ten minutes. Running jobs have their own timeouts. Without `--listen`, the command returns after one poll or the first actionable result within `--watch`. Restart after changing the configuration. A restart with identical inputs and configuration returns `unchanged` and the prior outcome.
+
+**4. Read the JSON events.** Use `team sync orders` followed by `team read orders gate` on another machine. Look at the result and pins before accepting the code.
+
+| Result | What happens next |
+| --- | --- |
+| `waiting` | Check the pending tasks with `team list orders`, the delivery logs and availability of the Git branches. |
+| `repair` | One failure location matches one changed file. Only its owner may act, and only with an explicit `--repair-from gate`. |
+| `inspect` | Review the code locally. The location was inconclusive or the correction failed integration. |
+| `superseded` | The inputs changed during verification. Relay discarded the obsolete result. |
+| `passed` | All configured commands exited successfully. Review the exact branches before merging into your project. |
+
+Relay checks each branch against its reported digest, tracked paths and common parent. It combines disjoint edits in a temporary Git index, leaving your branch and project files alone. It rejects changed test files, overlapping edit scopes, mixed bases and trees containing symlinks or submodules. A fresh home and a limited environment reduce accidental exposure. **The clone provides no OS sandbox.** Run this on an isolated runner without production credentials or network privileges.
+
+Automatic routing uses one recognizable pytest `--tb=line` exception site in a changed file. The location identifies a candidate for repair. Reviewers still need to confirm the cause. Assertions in the test alone, ambiguous sites and truncated output require review. The report shares the check ID, line and configured hint, never raw test output or local argv. One repair is allowed per service and upstream input set. The listener verifies the prior delivery still matches local edits, reruns the local suite and publishes a new sibling branch. Integration then starts from the first check. An interrupted agent or exhausted local retries need inspection. Relay never promotes a branch to main.
+
+[See the Mac and Spark run](../docs/dispatch.md#when-two-green-branches-disagree).
 
 ## Open the desktop demo
 

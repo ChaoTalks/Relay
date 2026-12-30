@@ -1,0 +1,407 @@
+{
+  "source": "6ee6f04259432c27e66e4d4aea39d61d017a514a",
+  "date": "2026-12-30",
+  "scope": "One evolving implementation, three development runs. Deliberate mismatch between worker NFC and sender raw UTF-8 specifications. Isolated Git review remote. The temporary base includes the producer change, tests and two client contracts. Source identifies the preceding Relay revision. Agent and transport tools were under development.",
+  "hosts": {
+    "Mac": "Codex CLI, Python 3.13.7, pytest 9.2.0, Apple Git 2.50.1",
+    "Spark": "Qwen4-35B-A3B-FP8, local vLLM 0.36.0, Python 3.12.3, pytest 9.1.1, Git 2.43.0"
+  },
+  "earlier_runs": [
+    {
+      "result": "inspect",
+      "cause": "macOS alias for the checkout path prevented attribution. Diagnostic replay on the same Git tree after resolving the alias matched worker line 68.",
+      "folder": [
+        {
+          "task": "folder",
+          "revision": "5d96da2afa06d6758bcdcf725c383ad03ddab132118d42a858b703f5ba608641",
+          "phase": "reported_done",
+          "compatibility": {
+            "offer": {
+              "status": "compatible",
+              "reasons": []
+            }
+          },
+          "check": "passed",
+          "input_digest": "76c06e4d614e05973ec3f066fdc31cea8813e553afa1a1f6ae2bfa8567feae9c",
+          "git": {
+            "branch": "codex/relay-5d96da2afa06d6758bcdcf725c383ad03ddab132118d42a858b703f5ba608641",
+            "commit": "736d3ffa9207522475b9b4e960d6718c1730659a",
+            "base": "5fbfbf91108c74945dfa387cd6c19a741a003a76"
+          },
+          "sync": "current",
+          "launched": true,
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798607332437,
+              "agent_ms": 19850,
+              "check_ms": 326,
+              "status": "passed"
+            }
+          ],
+          "wait_ms": 12013,
+          "total_ms": 36397
+        }
+      ],
+      "worker": [
+        {
+          "task": "worker",
+          "revision": "74280469b13b1a0e8bc11a7997a4a3c8a69625bc2072fd63536a481170ed8853",
+          "phase": "reported_done",
+          "compatibility": {
+            "offer": {
+              "status": "compatible",
+              "reasons": []
+            }
+          },
+          "check": "passed",
+          "input_digest": "88389de915b2212b1eeb6761be098ae10d2c9ce52383cc7d1ec934aa4480c78c",
+          "git": {
+            "branch": "codex/relay-74280469b13b1a0e8bc11a7997a4a3c8a69625bc2072fd63536a481170ed8853",
+            "commit": "c19dcb11b1448fc7ed321380e74fbefd4868f7d0",
+            "base": "5fbfbf91108c74945dfa387cd6c19a741a003a76"
+          },
+          "sync": "current",
+          "launched": true,
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798607332009,
+              "agent_ms": 53488,
+              "check_ms": 331,
+              "status": "failed"
+            },
+            {
+              "started_ms": 1798607385841,
+              "agent_ms": 15271,
+              "check_ms": 233,
+              "status": "passed"
+            }
+          ],
+          "wait_ms": 11130,
+          "total_ms": 80607
+        }
+      ],
+      "integration": {
+        "result": "inspect",
+        "target": null,
+        "test": "roundtrip",
+        "commits": {
+          "folder": "736d3ffa9207522475b9b4e960d6718c1730659a",
+          "worker": "c19dcb11b1448fc7ed321380e74fbefd4868f7d0"
+        },
+        "tree": "b7201a14d8e2a3881f2c80f63ffaac96502ce787",
+        "checks": [
+          {
+            "id": "roundtrip",
+            "exit": 1,
+            "ms": 469
+          }
+        ],
+        "revision": "3828789373b50d9ff4a2c3894f0af4c841ccf10b3cbfec8e926b94ff93616e41",
+        "pins": {
+          "folder": "5d96da2afa06d6758bcdcf725c383ad03ddab132118d42a858b703f5ba608641",
+          "worker": "74280469b13b1a0e8bc11a7997a4a3c8a69625bc2072fd63536a481170ed8853"
+        },
+        "ms": 4889
+      }
+    },
+    {
+      "result": "local_check_failed",
+      "cause": "Worker changed its outgoing answer instead of accepting an incoming field. Both attempts were rejected. Integration did not start.",
+      "folder": [
+        {
+          "task": "folder",
+          "revision": "618abc840337a1e89ce3ae021118d580d3b06f0c6615576d83d2b796e704552a",
+          "phase": "reported_done",
+          "compatibility": {
+            "offer": {
+              "status": "compatible",
+              "reasons": []
+            }
+          },
+          "check": "passed",
+          "input_digest": "1334e96109879f9d070a19836c7a83b01c9a8376263ce71c158d035fe815eb8f",
+          "git": {
+            "branch": "codex/relay-618abc840337a1e89ce3ae021118d580d3b06f0c6615576d83d2b796e704552a",
+            "commit": "48c3dc2c7cec5a2f4f23dfabd1203ec6e2e5ccf0",
+            "base": "5fbfbf91108c74945dfa387cd6c19a741a003a76"
+          },
+          "sync": "current",
+          "launched": true,
+          "action": "adapt",
+          "attempts": [
+            {
+              "started_ms": 1798607505027,
+              "agent_ms": 21439,
+              "check_ms": 397,
+              "status": "passed"
+            }
+          ],
+          "wait_ms": 10618,
+          "total_ms": 36218,
+          "at_ms": 1798607530416
+        }
+      ],
+      "worker": {
+        "error": "team_check_failed",
+        "attempts": [
+          {
+            "started_ms": 1798607505153,
+            "agent_ms": 14458,
+            "check_ms": 940,
+            "status": "failed"
+          },
+          {
+            "started_ms": 1798607520561,
+            "agent_ms": 3835,
+            "check_ms": 245,
+            "status": "failed"
+          }
+        ]
+      }
+    }
+  ],
+  "final_run": {
+    "setup": "Fresh channel, same Git base. Explicitly named read_offer as the consuming parser. Kept mismatched NFC requirement. Warm model. Supplied a check hint describing the expected raw UTF-8 behavior without identifying an owner. Enabled two local attempts and one integration repair. Production CLI listeners ran for 230 seconds.",
+    "units": "Epoch milliseconds per host for at_ms and started_ms. Durations in ms. wait_ms and total_ms are cumulative since listener start in this trial. End-to-end uses only the Mac clock. No model token or cost measurements.",
+    "provider_check_finished_ms": 1798607616577,
+    "provider_revision": "da2c3d9aaf406062ab081a646e6d87aef433308a5e002ed62a8e6cf6fd8f7e37",
+    "discovery": [
+      {
+        "task": "folder",
+        "matches": {
+          "offer": "34857557abd636190dd383052feeb2cec207480d0b1fae6558592b49445af548"
+        },
+        "compatibility": {
+          "offer": "compatible"
+        },
+        "ambiguous": {},
+        "unresolved": {},
+        "applied": true,
+        "phase": "ready",
+        "revision": "f3855fd443b6c4859df7086a06344e4a7c18ab85ae20643bcc36af6595052d18"
+      },
+      {
+        "task": "worker",
+        "matches": {
+          "offer": "34857557abd636190dd383052feeb2cec207480d0b1fae6558592b49445af548"
+        },
+        "compatibility": {
+          "offer": "compatible"
+        },
+        "ambiguous": {},
+        "unresolved": {},
+        "applied": true,
+        "phase": "ready",
+        "revision": "fc8d0b65b1f54aa1c234b973c117b3de469f5baf0422c2fa3309c9dac59d21cb"
+      }
+    ],
+    "jobs": [
+      {
+        "task": "folder",
+        "revision": "f6933e60c57aaf3b2656fca1ff082f7f05ad6aa220bfc1421b96309c81c6e35c",
+        "phase": "reported_done",
+        "compatibility": {
+          "offer": {
+            "status": "compatible",
+            "reasons": []
+          }
+        },
+        "check": "passed",
+        "input_digest": "76c06e4d614e05973ec3f066fdc31cea8813e553afa1a1f6ae2bfa8567feae9c",
+        "git": {
+          "branch": "codex/relay-f6933e60c57aaf3b2656fca1ff082f7f05ad6aa220bfc1421b96309c81c6e35c",
+          "commit": "335f412f5bd770c66f017548d9b82e80870ca59c",
+          "base": "5fbfbf91108c74945dfa387cd6c19a741a003a76"
+        },
+        "sync": "current",
+        "launched": true,
+        "action": "adapt",
+        "attempts": [
+          {
+            "started_ms": 1798607618368,
+            "agent_ms": 16484,
+            "check_ms": 401,
+            "status": "passed"
+          }
+        ],
+        "wait_ms": 11500,
+        "total_ms": 32066,
+        "at_ms": 1798607638746
+      },
+      {
+        "task": "worker",
+        "revision": "445c554bede339c967cf23e5aef7e89075be998ced15b1af653e2d11be03e81f",
+        "phase": "reported_done",
+        "compatibility": {
+          "offer": {
+            "status": "compatible",
+            "reasons": []
+          }
+        },
+        "check": "passed",
+        "input_digest": "95a44eca6c34ae29539e5bcf0c07fbf48fcda6e9082751b66af5a2d9137e6769",
+        "git": {
+          "branch": "codex/relay-445c554bede339c967cf23e5aef7e89075be998ced15b1af653e2d11be03e81f",
+          "commit": "2609a48da427e2e79b8dd079e8745c949550fa4b",
+          "base": "5fbfbf91108c74945dfa387cd6c19a741a003a76"
+        },
+        "sync": "current",
+        "launched": true,
+        "action": "adapt",
+        "attempts": [
+          {
+            "started_ms": 1798607618150,
+            "agent_ms": 15502,
+            "check_ms": 206,
+            "status": "passed"
+          }
+        ],
+        "wait_ms": 11096,
+        "total_ms": 26910,
+        "at_ms": 1798607633938
+      },
+      {
+        "task": "worker",
+        "revision": "1bb11af1e2002c3393268b59601d77b5dc6120a0ce198dd4b428aeeb2c3bd4e7",
+        "phase": "reported_done",
+        "compatibility": {
+          "offer": {
+            "status": "compatible",
+            "reasons": []
+          }
+        },
+        "check": "passed",
+        "input_digest": "c6ecc2192b15d54248ad5a372e4d38413b554a9d3ad86f9a200604c87df21203",
+        "git": {
+          "branch": "codex/relay-1bb11af1e2002c3393268b59601d77b5dc6120a0ce198dd4b428aeeb2c3bd4e7",
+          "commit": "5b5233655be20b3491fd6b8d33f95baddddb7b26",
+          "base": "5fbfbf91108c74945dfa387cd6c19a741a003a76"
+        },
+        "sync": "current",
+        "launched": true,
+        "action": "repair",
+        "attempts": [
+          {
+            "started_ms": 1798607644201,
+            "agent_ms": 5185,
+            "check_ms": 192,
+            "status": "passed"
+          }
+        ],
+        "wait_ms": 37100,
+        "total_ms": 42652,
+        "at_ms": 1798607649680
+      }
+    ],
+    "gate": [
+      {
+        "result": "waiting",
+        "pending": [
+          "folder",
+          "worker"
+        ],
+        "at_ms": 1798607607117
+      },
+      {
+        "result": "waiting",
+        "pending": [
+          "folder"
+        ],
+        "at_ms": 1798607634958
+      },
+      {
+        "result": "repair",
+        "target": "worker",
+        "test": "roundtrip",
+        "line": 68,
+        "hint": "Check decomposed Unicode text. The expected digest covers the original UTF-8 brief without Unicode normalization.",
+        "commits": {
+          "folder": "335f412f5bd770c66f017548d9b82e80870ca59c",
+          "worker": "2609a48da427e2e79b8dd079e8745c949550fa4b"
+        },
+        "tree": "4f3b041f084d67fa0be67007087e43a05b45e6a7",
+        "checks": [
+          {
+            "id": "roundtrip",
+            "exit": 1,
+            "ms": 320
+          }
+        ],
+        "revision": "31a556c2ff9d869f3ed54a59efa8582a2b767bfd05af7921b3dbe28eccf411ec",
+        "pins": {
+          "folder": "f6933e60c57aaf3b2656fca1ff082f7f05ad6aa220bfc1421b96309c81c6e35c",
+          "worker": "445c554bede339c967cf23e5aef7e89075be998ced15b1af653e2d11be03e81f"
+        },
+        "ms": 4615,
+        "at_ms": 1798607643925
+      },
+      {
+        "result": "unchanged",
+        "prior": "repair",
+        "revision": "31a556c2ff9d869f3ed54a59efa8582a2b767bfd05af7921b3dbe28eccf411ec",
+        "at_ms": 1798607645408
+      },
+      {
+        "result": "passed",
+        "target": null,
+        "commits": {
+          "folder": "335f412f5bd770c66f017548d9b82e80870ca59c",
+          "worker": "5b5233655be20b3491fd6b8d33f95baddddb7b26"
+        },
+        "tree": "e2a55b1a1c905c02cd461277fbbd7547941cacd0",
+        "checks": [
+          {
+            "id": "roundtrip",
+            "exit": 0,
+            "ms": 355
+          },
+          {
+            "id": "regression",
+            "exit": 0,
+            "ms": 2635
+          }
+        ],
+        "revision": "88ea5c4715dfd4aa910a1cf64cf4cc60d5649403d26aaf1d2e7ee9d5eb41d485",
+        "pins": {
+          "folder": "f6933e60c57aaf3b2656fca1ff082f7f05ad6aa220bfc1421b96309c81c6e35c",
+          "worker": "1bb11af1e2002c3393268b59601d77b5dc6120a0ce198dd4b428aeeb2c3bd4e7"
+        },
+        "ms": 7101,
+        "at_ms": 1798607657002
+      },
+      {
+        "result": "unchanged",
+        "prior": "passed",
+        "revision": "88ea5c4715dfd4aa910a1cf64cf4cc60d5649403d26aaf1d2e7ee9d5eb41d485",
+        "at_ms": 1798607658474
+      }
+    ],
+    "recount": {
+      "folder": 29,
+      "worker": 28,
+      "combined_before": {
+        "roundtrip_failed": 1
+      },
+      "combined_after": {
+        "roundtrip_passed": 1,
+        "regression_passed_including_roundtrip": 229
+      }
+    },
+    "provider_observed_pins": {
+      "folder": "f6933e60c57aaf3b2656fca1ff082f7f05ad6aa220bfc1421b96309c81c6e35c",
+      "worker": "1bb11af1e2002c3393268b59601d77b5dc6120a0ce198dd4b428aeeb2c3bd4e7"
+    },
+    "restart": {
+      "result": "unchanged",
+      "prior": "passed",
+      "revision": "88ea5c4715dfd4aa910a1cf64cf4cc60d5649403d26aaf1d2e7ee9d5eb41d485"
+    },
+    "provider_check_to_integration_ms": 40425,
+    "failed_report_to_passed_ms": 13077,
+    "post_publication_operator_actions_required": 0,
+    "review_branches": 3,
+    "main_advanced": false
+  }
+}

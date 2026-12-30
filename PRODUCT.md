@@ -73,6 +73,8 @@ The orders team changes the last page’s cursor from an empty string to `null`.
 
 The export owner starts [a local listener](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) for that task and chooses an agent, editable files and a test command. Once the verified API update arrives, Relay wakes the export agent and leaves the dashboard alone. If “cursor” takes on a different meaning, the API owner should flag that in the declaration so both teams can check the new behavior.
 
+For clients on a common Git base, [test their branches together](local_mcp/README.md#test-downstream-branches-together). Your team chooses the services and the acceptance tests. Relay can use a failing source location to send one correction back to the owner, then retest both branches. [See the real mailbox handoff](docs/dispatch.md#when-two-green-branches-disagree).
+
 With Git delivery enabled, the change goes to a review branch. The reviewer can fetch it with `team receive` and check the exact files against the reported test result before integration. [See the Mac and Spark trial](docs/dispatch.md#one-change-two-agents-in-parallel).
 
 ## Find the work again next week

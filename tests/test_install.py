@@ -166,6 +166,12 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
     # the manifest also matches the corresponding older installation.
     for additions in (
         (
+            "local_mcp/team_discover.py",
+            "local_mcp/team_integrate.py",
+            "local_mcp/team_listen.py",
+            "local_mcp/team_merge.py",
+        ),
+        (
             "local_mcp/team.py",
             "local_mcp/team_contract.py",
             "local_mcp/team_git.py",

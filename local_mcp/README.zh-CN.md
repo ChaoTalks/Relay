@@ -459,7 +459,7 @@ Relay 顺着数据传递的方向检查。客户端可能发出的请求，接�
   --git-remote review --watch 600 --timeout 300 --attempts 2
 ```
 
-- **一次只接一项。** 省略 `--watch` 就只查一次。上例最多等 600 秒，最长可以设为 86,400 秒。每次启动助手或跑测试都单独计时，`--timeout` 可设 1 到 300 秒，默认 300 秒。默认只试一次。加上 `--attempts 2`，测试失败后助手可以再修一次。任务中断后先检查现场。
+- **默认一次只接一项。** 省略 `--watch` 就只查一次。上例最多等 600 秒，最长可以设为 86,400 秒。每次启动助手或跑测试都单独计时，`--timeout` 可设 1 到 300 秒，默认 300 秒。默认只试一次。加上 `--attempts 2`，测试失败后助手可以再修一次。任务中断后先检查现场。
 - **到哪里看代码？** 测试通过、版本核对无误后，Relay 把改动推到 `codex/relay-<result revision>`，再通过频道回传结果。分支名末尾是下游回件完整的 `revision`。可以核对返回的 `git.branch`、`git.base` 和 `git.commit`。本机仍在原来的分支，改动留在工作区，未暂存。看过差异、跑过集成测试再合并。只想把代码留在本机，就去掉 `--git-remote`。
 - **没收到回件怎么办？** 先查远端分支和最新任务版本。可能代码已经推上去，上游又改了需求，或者最后一次同步没成功。看到 `sync: pending` 时，先用 `team sync orders` 补一次同步，比对两端版本，别急着再叫助手改一遍。
 
@@ -473,6 +473,67 @@ Relay 顺着数据传递的方向检查。客户端可能发出的请求，接�
 Relay 会同步频道，取回评审提交，核对它是否只基于约定的父提交、有没有夹带改动、文件模式和验收指纹是否一致。核对后才在本机建评审分支。当前分支不会变，取回的代码也不会自动运行。看过差异，再到隔离环境里跑集成测试。指纹能帮你确认代码和回件对得上，至于谁跑了测试、测得够不够，仍要另行核实。
 
 这种交付方式请用团队任务之间的依赖。本机任务板上的额外依赖会影响指纹，另一台机器无法还原。如果项目有需要执行的提交或推送钩子，或要求签名，Relay 会停下自动推送，请走团队原有流程。
+
+### 分支到齐后一起验收
+
+订单客户端和导出服务各自都过了测试，串起来却可能漏掉最后一页。要让 Relay 发现这种问题，先在共同的基础提交里放一条从读取订单到导出末页的测试。两个下游各用一份代码，验收机再准备一份，三份都从同一个 Git 提交开始，配到同一个频道。
+
+**第一步，找出客户端依赖哪个服务。** 先把客户端代码、接口声明和测试文件登记到本机任务。等上游用 `--provides` 发布了验过的声明，在客户端运行下面几条命令。导出服务把 `client` 换成 `exporter`。已经用 `team track` 关联过的任务可以跳过这一步。
+
+```sh
+.agent-space/relay/relay team sync orders
+.agent-space/relay/relay team discover orders client
+.agent-space/relay/relay team discover orders client --apply
+.agent-space/relay/relay team sync orders
+```
+
+先看预览里的 `matches` 和 `compatibility`。Relay 只读任务里登记的 JSON 声明，按 `semantics` 到本机已同步的频道记录里找上游，不扫描网络，也不分析源码里的调用关系。每份声明都能找到唯一且验过的上游，才会一次性登记全部依赖。核对 `applied` 是否为真。遇到同名服务、分叉或缺少验收记录时，先核对声明，也可以手动指定上游和版本。
+
+**第二步，写清楚这次要等谁，怎么验。** 在验收机上把下面的配置存为 `$HOME/orders.toml`。给验收报告选一个没用过的任务名，例如 `gate`。每个服务的名字就是下游任务名。`files` 要列全任务登记过的文件，`edit` 只列允许改的源码和声明。测试可以共用，同一个文件只能由一个服务修改。只列本次要交分支的服务。兼容旧接口的客户端可能根本不会交分支，把它列进去就会一直等。
+
+```toml
+task = "gate"
+remote = "review"
+
+[services.client]
+files = ["client.py", "client.json", "tests/test_orders.py"]
+edit = ["client.py", "client.json"]
+
+[services.exporter]
+files = ["exporter.py", "exporter.json", "tests/test_exporter.py"]
+edit = ["exporter.py", "exporter.json"]
+
+[[checks]]
+id = "pagination"
+argv = ["python3", "-IB", "-m", "pytest", "-q", "--tb=line", "--color=no", "tests/test_pagination.py"]
+hint = "Verify that both consumers stop when the last page has a null cursor."
+```
+
+要多跑几项检查，就按执行顺序继续写 `[[checks]]`。命令直接在临时副本里运行。用虚拟环境时，可以写解释器的绝对路径。`id` 和 `hint` 可能发给其他机器，写清楚预期行为就好，不要放路径、命令或凭据。
+
+**第三步，启动监听。** 上面两条 `team wake` 命令保留 `--git-remote review`，把 `--watch 600` 换成 `--listen --repair-from gate`。然后在验收机的项目根目录运行下面这条命令。
+
+```sh
+.agent-space/relay/relay team integrate orders --config "$HOME/orders.toml" --listen
+```
+
+三个进程都在前台运行，按 Ctrl+C 停止。需要长期运行时可以交给进程管理器。给 `--listen` 加上 `--watch 600`，就只监听十分钟，已经开始的任务按各自的超时设置执行。不加 `--listen` 时，默认只查一次，也可以用 `--watch` 等到第一份结果。改过配置要重启。配置和分支都没变，重启后会返回 `unchanged` 和上次的结果。
+
+**第四步，看验收结果。** 监听进程按行输出 JSON。在其他机器上，先运行 `team sync orders`，再用 `team read orders gate` 核对结论和对应的两个版本。
+
+| 结果 | 接下来会怎样 |
+| --- | --- |
+| `waiting` | 还没收齐。用 `team list orders` 看缺哪项，再查那台机器的交付日志和 Git 分支。 |
+| `repair` | 报错位置只对应一份改动。只有负责这份改动、且开启了 `--repair-from gate` 的助手才会动手。 |
+| `inspect` | 无法可靠定位，或改过一次仍没通过。请开发者看一下差异和失败用例。 |
+| `superseded` | 测试期间输入变了，旧结果作废。 |
+| `passed` | 配置里的命令都成功退出。团队审过对应的分支，再决定是否合入主线。 |
+
+Relay 会核对每个分支的父提交、文件范围和回件指纹，把改动合到临时副本的 Git 暂存区。原来的分支和工作文件不动。基础提交不同、编辑范围交叉、分支改了测试文件，或代码树里有符号链接和子模块时，自动验收会停下。临时副本有独立的主目录，继承的环境变量也很少。**Git 副本隔离不了系统权限。** 请在受控的机器或容器里跑验收，隔开生产凭据和网络。
+
+自动定位看的是 pytest `--tb=line` 报出的异常位置。它能指向一份改动，具体原因还得通过代码和测试核实。只定位到测试里的断言、位置不唯一、输出被截断时，留给人看。回传内容包括检查名、行号和配置里的提示，不带原始日志或本地命令。对同一组上游版本，每个服务最多自动返修一次。Relay 先确认工作区仍是上次交付的内容，再让助手改代码、跑本地测试、交新分支。验收机收到后从第一项开始重跑。助手中断或本地重试用完，需要检查现场。Relay 不会自动合入主分支。
+
+[看 Mac 和 Spark 这次怎么修复跨端问题](../docs/dispatch.zh-CN.md#两边都通过合起来却失败了)。
 
 ## 打开桌面演示
 

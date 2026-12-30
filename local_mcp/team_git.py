@@ -319,3 +319,18 @@ def receive(root, remote, base, revision, files, digest):
     if not local:
         _git(root, "update-ref", "--no-deref", ref, commit, "", error="git_branch_collision")
     return {"branch": name, "commit": commit, "base": base}
+
+
+def resume(root, remote, files, revision, digest):
+    """Only reopen the exact tracked bytes from this checkout's prior Git delivery."""
+    _publication_policy(root)
+    base, modes, changed, actual = _state(root, files, clean=False)
+    ref = "refs/heads/" + branch(revision)
+    local = _git(root, "for-each-ref", "--format=%(objectname)", ref).strip()
+    _require(local and content_id([content_id(actual), {}]) == digest, "git_inputs_changed")
+    prior = receive(root, remote, base, revision, files, digest)
+    tree = _tree(root, base, modes, changed, actual)
+    _require(
+        tree == _git(root, "rev-parse", prior["commit"] + "^{tree}").strip(), "git_inputs_changed"
+    )
+    return base

@@ -255,14 +255,57 @@ def add_team_parser(cmd):
         "reviewed",
         "serve",
         "wake",
+        "discover",
+        "integrate",
         "receive",
         "sync",
         "follow",
     ):
         p = verbs.add_parser(action, allow_abbrev=False)
         p.add_argument("name", help="Dedicated memory pairing name")
-        if action in ("track", "rebase", "read", "reviewed", "untrack", "serve", "wake", "receive"):
+        if action in (
+            "track",
+            "rebase",
+            "read",
+            "reviewed",
+            "untrack",
+            "serve",
+            "wake",
+            "receive",
+            "discover",
+        ):
             p.add_argument("task")
+        if action == "discover":
+            p.add_argument(
+                "--apply",
+                action="store_true",
+                help="Bind all unambiguous registered client contracts",
+            )
+        if action == "integrate":
+            p.add_argument(
+                "--config", required=True, help="Trusted local TOML with service scopes and checks"
+            )
+            p.set_defaults(init=False)
+        if action in ("wake", "integrate"):
+            p.add_argument(
+                "--listen",
+                action="store_true",
+                help="Keep polling after results, emitting JSON lines",
+            )
+            p.add_argument(
+                "--watch",
+                type=int,
+                default=0,
+                metavar="SECONDS",
+                help="Wait for work. With --listen, limit polling time (default unlimited)",
+            )
+            p.add_argument(
+                "--timeout",
+                type=int,
+                default=300,
+                metavar="SECONDS",
+                help="Time limit for each agent or check run",
+            )
         if action == "receive":
             p.add_argument("--expect", required=True, help="Exact reported team revision")
             p.add_argument("--git-remote", required=True, metavar="REMOTE")
@@ -300,18 +343,9 @@ def add_team_parser(cmd):
                 help="Push a verified review branch to this local Git remote",
             )
             p.add_argument(
-                "--watch",
-                type=int,
-                default=0,
-                metavar="SECONDS",
-                help="Poll until the first actionable change, at most one assignment",
-            )
-            p.add_argument(
-                "--timeout",
-                type=int,
-                default=300,
-                metavar="SECONDS",
-                help="Time limit for each agent or check run",
+                "--repair-from",
+                metavar="TASK",
+                help="Allow one targeted integration repair per upstream revision with Git delivery",
             )
             p.add_argument(
                 "--attempts",

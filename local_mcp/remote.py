@@ -1,5 +1,6 @@
 """One host-initiated round trip over an existing, trusted OpenSSH connection."""
 
+import argparse
 import fcntl
 import json
 import os
@@ -29,14 +30,26 @@ class RejectedReply(Problem):
         self.accounting = accounting
 
 
+class _WireFlag(argparse.Action):
+    """Both flags select direct dispatch, so they share one entry in the mode group."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, option_string[2:].replace("-", "_"), True)
+
+
 def add_parser(cmd):
     sub = cmd.add_parser("ssh", help="Send one brief to a trusted, preinstalled SSH worker")
     sub.add_argument("--host", required=True)
     sub.add_argument("--worker", required=True, help="Absolute executable path without arguments")
     sub.add_argument("--task", required=True)
+    sub.set_defaults(brief_bytes=False, text_sha256=False)
     mode = sub.add_mutually_exclusive_group()
     mode.add_argument(
-        "--brief-bytes", action="store_true", help="Send the UTF-8 byte count to an upgraded worker"
+        "--brief-bytes",
+        "--text-sha256",
+        action=_WireFlag,
+        nargs=0,
+        help="Send the UTF-8 byte count, SHA-256 digest, or both to an upgraded worker",
     )
     mode.add_argument(
         "--mcp-config", action="store_true", help="Pin this offer and print stdio config only"
@@ -214,7 +227,11 @@ def _dispatch(root, opts, offer_id):
                 if state.get("id") != offer_id or state["status"] != "answered":
                     raise Problem("workspace_changed")
                 return {"dispatched": False, "status": "answered", "task": state["review"]}
-        wire = exchange.wire(offer, brief_bytes=getattr(opts, "brief_bytes", False))
+        wire = exchange.wire(
+            offer,
+            brief_bytes=getattr(opts, "brief_bytes", False),
+            text_sha256=getattr(opts, "text_sha256", False),
+        )
         payload = (json.dumps(wire, ensure_ascii=False) + "\n").encode()
         if len(payload) > 65536:
             raise Problem("brief_too_large")
