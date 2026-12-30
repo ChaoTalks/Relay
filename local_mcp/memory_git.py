@@ -23,7 +23,12 @@ def destination(opts):
     url = opts.git
     if not isinstance(url, str) or any(ord(c) < 32 or ord(c) == 127 for c in url):
         raise Problem("invalid_git_destination")
-    # No inline authentication, remote helpers, query tokens or scp syntax.
+    # Only GitHub's canonical SSH clone form. No custom user, port or command.
+    if re.fullmatch(
+        r"git@github\.com:[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.git", url
+    ):
+        return url
+    # No inline authentication, remote helpers or query tokens.
     if re.fullmatch(r"https://[a-zA-Z0-9.-]+(?::[0-9]+)?/[\w./~-]+", url):
         if {"", ".", ".."} & set(url.split("/")[3:]):
             raise Problem("invalid_git_destination")
@@ -34,10 +39,14 @@ def destination(opts):
     return url
 
 
-def _git(directory, *args, data=b"", error=UNAVAILABLE):
+def _git(directory, *args, data=b"", error=UNAVAILABLE, protocol="file"):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(
-        GIT_ALLOW_PROTOCOL="file:https",
+        GIT_ALLOW_PROTOCOL=protocol,
+        GIT_SSH_COMMAND=(
+            "ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ForwardAgent=no "
+            "-o ClearAllForwardings=yes -o ConnectTimeout=8"
+        ),
         GIT_TERMINAL_PROMPT="0",
         GIT_ASKPASS="/usr/bin/false",
         GCM_INTERACTIVE="never",
@@ -82,6 +91,9 @@ class _Room:
         self.root = Path(root).resolve()
         self.name = opts.name
         self.url = destination(opts)
+        self.protocol = "file" if self.url.startswith("/") else self.url.split(":", 1)[0]
+        if self.protocol == "git@github.com":
+            self.protocol = "ssh"
         self.directory = directory
         self.tip = ""
         self.entries = {}
@@ -90,7 +102,7 @@ class _Room:
         self.git("remote", "add", "room", self.url)
 
     def git(self, *args, **kwargs):
-        return _git(self.directory, *args, **kwargs)
+        return _git(self.directory, *args, protocol=self.protocol, **kwargs)
 
     def _check_destination(self):
         # Reject implicit fetch/push URL rewrites and additional push destinations.

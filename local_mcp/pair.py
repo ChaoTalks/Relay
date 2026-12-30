@@ -453,7 +453,7 @@ def add_memory_parser(cmd):
     )
     sync.add_argument("name")
     target = sync.add_mutually_exclusive_group(required=True)
-    git_help = "Dedicated private Git repository (HTTPS URL or absolute bare repository path)"
+    git_help = "Dedicated private repository (HTTPS, GitHub SSH clone URL or absolute bare path)"
     target.add_argument("--folder")
     target.add_argument("--git", metavar="REPO", help=git_help)
     target.add_argument("--paired", action="store_true", help="Use the saved channel and address")

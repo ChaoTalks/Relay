@@ -124,6 +124,10 @@ def test_git_team_sync_only_shares_tracked_tasks(cli, sites):
         "https://host.test/a?token=secret",
         "https://host.test/one/../another",
         "https://host.test/room#main",
+        "git@somewhere.test:org/room.git",
+        "git@github.com:org/room.git --upload-pack=override",
+        "user@github.com:org/room.git",
+        "git@github.com:org/../room.git",
         "ext::remote",
         "origin",
         "./room.git",
@@ -132,6 +136,25 @@ def test_git_team_sync_only_shares_tracked_tasks(cli, sites):
 def test_reject_unsafe_git_addresses(target):
     with pytest.raises(Problem, match="invalid_git_destination"):
         memory_git.destination(SimpleNamespace(git=target))
+
+
+def test_github_ssh_is_git_only(sites, monkeypatch):
+    a, _, _ = sites
+    url = "git@github.com:org/room.git"
+    opts = SimpleNamespace(git=url, name="review")
+    monkeypatch.setenv("GIT_SSH_COMMAND", "untrusted")
+    with memory_git.session(a, opts) as repo:
+        assert repo.git("remote", "get-url", "room").strip() == url.encode()
+
+        def check(args, *, env, **kwargs):
+            assert env["GIT_ALLOW_PROTOCOL"] == "ssh"
+            assert "StrictHostKeyChecking=yes" in env["GIT_SSH_COMMAND"]
+            assert "ForwardAgent=no" in env["GIT_SSH_COMMAND"]
+            assert "BatchMode=yes" in env["GIT_SSH_COMMAND"]
+            return SimpleNamespace(stdout=b"")
+
+        monkeypatch.setattr(memory_git.subprocess, "run", check)
+        repo.git("ls-remote", "--refs", "room")
 
 
 def test_https_choice_without_git_login_or_network():
