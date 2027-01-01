@@ -1,5 +1,6 @@
 """Local, advisory queue economics. No client launch, transport or task mutation."""
 
+import json
 from collections import Counter
 
 
@@ -212,23 +213,64 @@ def compact_jobs(items):
     return result
 
 
-def review_targets(items):
-    """Require a one-to-one task and review binding within a single report."""
+def _review_identity(item):
     from local_mcp.server import REV, valid
 
+    task, review, version = (item.get(k) for k in ("task", "review", "version"))
+    if (
+        item.get("intent") == "private"
+        or not valid(task, REV["task"])
+        or not valid(review, REV["task"])
+        or not valid(version, REV["version"])
+    ):
+        raise ValueError("invalid review target")
+    return task, review, version
+
+
+def deduplicate(items):
+    """Within one project a task may have only one immutable review receipt."""
+    from local_mcp import devices
+    from local_mcp.store import Problem
+
+    kept, by_task, owners = [], {}, {}
+    for row in items:
+        # A receipt is a read, not a dispatch row. The original row is under usage.
+        if "usage" in row or "untrusted_reply" in row or "evidence" in row:
+            raise ValueError("expected an exported queue item")
+        if row.get("review") is None:
+            if row.get("status") in ("review", "checked"):
+                raise ValueError("missing receipt")
+            # Failed attempts can have identical counters but no receipt to identify them.
+            kept.append(row)
+            continue
+        task, review, _ = _review_identity(row)
+        try:
+            devices._name(row.get("device"))
+        except Problem as exc:
+            raise ValueError("invalid receipt device") from exc
+        if (
+            row.get("status") not in ("review", "checked")
+            or owners.setdefault(review, task) != task
+        ):
+            raise ValueError("ambiguous receipt")
+        # Dict equality alone would equate True, 1 and 1.0, including nested counters.
+        record = json.dumps(row, sort_keys=True, allow_nan=False)
+        if task not in by_task:
+            by_task[task] = record
+            kept.append(row)
+        elif by_task[task] != record:
+            raise ValueError("conflicting receipts")
+    return kept
+
+
+def review_targets(items):
+    """Require a one-to-one task and review binding within a single report."""
     targets = {}
     owners = {}
     for item in items:
         if item.get("status") != "review" or item.get("route") != "codex":
             continue
-        task, review, version = (item.get(k) for k in ("task", "review", "version"))
-        if (
-            item.get("intent") == "private"
-            or not valid(task, REV["task"])
-            or not valid(review, REV["task"])
-            or not valid(version, REV["version"])
-        ):
-            raise ValueError("invalid review target")
+        task, review, version = _review_identity(item)
         target = {"task": task, "version": version, "review": review}
         if targets.setdefault(task, target) != target or owners.setdefault(review, task) != task:
             raise ValueError("ambiguous review target")

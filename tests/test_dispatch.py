@@ -1,6 +1,7 @@
 """Offline queue tests with real project state and no access to external workers."""
 
 import argparse
+import hashlib
 import json
 import subprocess
 import sys
@@ -663,6 +664,73 @@ def test_receipt_explains_which_id_to_use_without_resolving_other_tasks(lab):
     assert len(lab.calls) == 1
 
 
+def test_receipt_pins_and_source_evidence_do_not_expose_text_or_approve_work(lab):
+    from local_mcp.verification import run_check
+
+    def digest(text):
+        return hashlib.sha256(text.encode()).hexdigest()
+
+    create(
+        lab.board,
+        "proof",
+        evidence="Prior check",
+        constraints="Only whole units",
+        files=["counts.txt"],
+    )
+    lab.queue("add", "proof", "--device", "spark")
+    [item] = lab.queue("run", "--task", "proof")["items"]
+    plain = read_receipt(lab, "proof")
+    flags = ("--expect-version", "1", "--expect-review", item["review"])
+    assert read_receipt(lab, "proof", *flags) == plain
+    for bad in (("--expect-version", "2"), ("--expect-review", "other")):
+        with pytest.raises(Problem, match="receipt_mismatch"):
+            read_receipt(lab, "proof", "--usage", "--evidence", *bad)
+
+    # Simulate a receipt imported by a legacy client or another transport.
+    def details():
+        return read_receipt(lab, "proof", "--usage", "--evidence", *flags)
+
+    result = details()
+    assert result["usage"] is None
+    assert result["evidence"] == {
+        "format": "relay-receipt-evidence-v1",
+        "input_digest": invoke(lab.board, "work_read", {"task": "proof"})["input_digest"],
+        "brief_sha256": digest(plain["brief"]),
+        "constraints_sha256": digest("Only whole units"),
+        "evidence_sha256": digest("Prior check"),
+        "reply_sha256": digest(EXPECTED),
+        "source_check": None,
+    }
+    assert "brief" not in result and "untrusted_reply" not in result
+    for text in ("Prior check", "Only whole units", "counts.txt", EXPECTED, "The two samples"):
+        assert text not in json.dumps(result)
+
+    for code, status in [(0, "passed"), (1, "failed")]:
+        proof = run_check(lab.board, "proof", [sys.executable, "-c", f"exit({code})"])
+        checked = details()
+        assert checked["status"] == "review" and checked["answer_matches"] is None
+        assert checked["evidence"]["source_check"] == {
+            "status": status,
+            "argv_sha256": proof["argv_sha256"],
+            "input_digest": proof["input_digest"],
+        }
+    for key, value in (("version", 2), ("input_digest", "0" * 64), ("task", "other")):
+        lab.board.db.execute(
+            "UPDATE local_checks SET body=? WHERE task='proof'",
+            (json.dumps(proof | {key: value}),),
+        )
+        assert details()["evidence"]["source_check"] is None
+
+
+def test_receipt_options_do_not_initialize_a_workspace(tmp_path):
+    parser = argparse.ArgumentParser()
+    dispatch.add_parser(parser.add_subparsers(required=True))
+    opts = parser.parse_args(["queue", "receipt", TASK, "--usage", "--evidence"])
+    with pytest.raises(Problem, match="not_queued"):
+        dispatch.run(tmp_path, opts)
+    assert not (tmp_path / SPACE).exists()
+
+
 @pytest.mark.parametrize(("answer", "matches"), [("17", True), ("17 records", False)])
 def test_receipt_selects_only_the_bound_sample_even_after_another_job(lab, answer, matches):
     lab.answer = answer
@@ -719,6 +787,9 @@ def test_receipt_rejects_missing_or_stale_replies_without_echoing_text(lab, chan
         read_receipt(lab, TASK)
     details = json.dumps(error.value.details)
     assert lab.answer not in details and "The two samples" not in details
+    with pytest.raises(Problem) as compact:
+        read_receipt(lab, TASK, "--usage", "--evidence")
+    assert compact.value.details == error.value.details
 
 
 def test_receipt_never_uses_an_old_sample_after_device_replacement(lab):

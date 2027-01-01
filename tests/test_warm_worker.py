@@ -435,3 +435,86 @@ def test_cli_reuses_one_engine_then_removes_the_idle_socket(isolated_cli):
     restarted = review(first)
     assert (restarted["engine_reused"], restarted["replayed"]) == (0, 0)
     assert len(events.read_text().splitlines()) == 5
+
+
+def test_listener_reports_bounded_counts_across_rotation_without_replay_cost(tmp_path):
+    events = []
+    generate = Mock(return_value=generated())
+
+    def run(items):
+        path = tmp_path / "listener"
+        path.touch()
+        listener = MagicMock()
+        clients = []
+        for item in items:
+            conn = MagicMock()
+            conn.makefile.return_value = io.BytesIO(json.dumps(item).encode())
+            clients.append(conn)
+        listener.accept.side_effect = [*((c, None) for c in clients), TimeoutError()]
+        serve(listener, path, lambda: generate, 90, on_event=events.append)
+        assert not path.exists()
+        return [json.loads(c.sendall.call_args.args[0]) for c in clients]
+
+    replies = run([offer(1), *(offer(i) for i in range(1, 33))])
+    assert replies[1]["metrics"]["replayed"] == 1
+    assert events == [
+        {"event": "start", "remaining": 32},
+        *({"event": "generated", "remaining": n} for n in reversed(range(32))),
+        {"event": "limit", "remaining": 0},
+    ]
+    run([offer(33)])
+    assert events[34:] == [
+        {"event": "start", "remaining": 32},
+        {"event": "generated", "remaining": 31},
+        {"event": "idle", "remaining": 31},
+    ]
+    assert generate.call_count == 33
+
+
+def test_listener_abort_has_no_diagnostic_payload_and_sink_errors_are_nonfatal(tmp_path):
+    path = tmp_path / "listener"
+    path.touch()
+    listener = MagicMock()
+    listener.accept.side_effect = RuntimeError("private details")
+    sink = Mock(side_effect=OSError("sink unavailable"))
+    with pytest.raises(RuntimeError, match="private details"):
+        serve(listener, path, None, 90, on_event=sink)
+    assert not path.exists()
+    assert sink.call_args_list == [
+        call({"event": "start", "remaining": 32}),
+        call({"event": "error", "remaining": 32}),
+    ]
+
+
+def test_check_state_is_local_read_only_and_rejects_execution_flags(tmp_path):
+    state = tmp_path / "private-work-directory"
+    argv = [
+        sys.executable,
+        "-IB",
+        ROOT / "examples/warm_worker.py",
+        "--check-state",
+        "--state-dir",
+        state,
+    ]
+
+    def check(*extra):
+        return subprocess.run(
+            [*argv, *extra], check=False, capture_output=True, input=b"", timeout=10
+        )
+
+    missing = check()
+    assert (
+        missing.returncode == 2 and not missing.stdout and state.name.encode() not in missing.stderr
+    )
+    assert not state.exists()
+    state.mkdir(mode=0o500)
+    readonly = check()
+    assert readonly.returncode == 2 and b"0700" in readonly.stderr
+    state.chmod(0o700)
+    ok = check()
+    assert ok.returncode == 0 and not ok.stderr
+    assert json.loads(ok.stdout) == {"state_directory": "ok"}
+    for flags in (["--listener", "0"], ["--idle-seconds", "90"], ["--model", state], ["--qwen4"]):
+        invalid = check(*flags)
+        assert invalid.returncode == 2 and not invalid.stdout
+    assert not list(state.iterdir())

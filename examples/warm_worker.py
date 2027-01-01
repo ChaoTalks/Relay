@@ -61,9 +61,14 @@ class Session:
         return {"id": key, "answer": answer, "metrics": metrics}
 
 
-def private_directory(path):
+def private_directory(path, *, require_owner_access=False):
     info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+    if (
+        not stat.S_ISDIR(info.st_mode)
+        or info.st_uid != os.getuid()
+        or info.st_mode & 0o077
+        or (require_owner_access and info.st_mode & 0o700 != 0o700)
+    ):
         raise ValueError("Use a dedicated private directory with mode 0700")
     return path.resolve(strict=True)
 
@@ -82,16 +87,27 @@ def address(directory, model, idle, *, regression_json=False, qwen4=False):
     return directory / (tag.hexdigest()[:16] + ".sock")
 
 
-def serve(listener, path, load, idle):
+def serve(listener, path, load, idle, *, on_event=None):
+    """An optional local observer gets bounded counts, never offers, answers or paths."""
     session = Session(load)
+
+    def record(event):
+        if on_event is not None:
+            # A broken diagnostic sink must not lose a reply or trigger another generation.
+            with suppress(Exception):
+                on_event({"event": event, "remaining": session.limit - len(session.receipts)})
+
+    reason = "error"
     with listener:
         identity = path.lstat()
         try:
+            record("start")
             while len(session.receipts) < session.limit:
                 listener.settimeout(idle)
                 try:
                     conn, _ = listener.accept()
                 except TimeoutError:
+                    reason = "idle"
                     return
                 with conn:
                     conn.settimeout(10)
@@ -99,6 +115,8 @@ def serve(listener, path, load, idle):
                         with conn.makefile("rb") as stream:
                             item = read_offer(stream)
                         result = session.review(item)
+                        if not result["metrics"]["replayed"]:
+                            record("generated")
                         conn.sendall(json.dumps(result).encode() + b"\n")
                     except (ValueError, ConnectionError, TimeoutError):
                         # Keep a completed answer even if the caller disconnected.
@@ -108,7 +126,9 @@ def serve(listener, path, load, idle):
                         # Signal EOF now instead of waiting for the engine to exit.
                         with suppress(OSError):
                             conn.shutdown(socket.SHUT_WR)
+            reason = "limit"
         finally:
+            record(reason)
             if path.exists() and os.path.samestat(identity, path.lstat()):
                 path.unlink()
 
@@ -196,9 +216,13 @@ def echo_version(raw, item):
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--model", type=Path, required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--model", type=Path)
+    action.add_argument(
+        "--check-state", action="store_true", help="Only check state directory ownership and mode"
+    )
     parser.add_argument("--state-dir", type=Path, required=True)
-    parser.add_argument("--idle-seconds", type=int, default=90)
+    parser.add_argument("--idle-seconds", type=int)
     parser.add_argument(
         "--echo-version", action="store_true", help="Include the offer version in the reply"
     )
@@ -207,7 +231,23 @@ def main():
     mode.add_argument("--qwen4", action="store_true", help="Spark FP8 review with tokenizer-compat")
     parser.add_argument("--listener", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
-    directory = private_directory(args.state_dir)
+    if args.check_state and (
+        args.listener is not None
+        or args.idle_seconds is not None
+        or args.echo_version
+        or args.regression_json
+        or args.qwen4
+    ):
+        parser.error("--check-state accepts only --state-dir")
+    try:
+        directory = private_directory(args.state_dir, require_owner_access=args.check_state)
+    except (OSError, ValueError, RuntimeError):
+        parser.error("Worker state directory unavailable. Use a private directory with mode 0700.")
+    if args.check_state:
+        print(json.dumps({"state_directory": "ok"}))
+        return
+    if args.idle_seconds is None:
+        args.idle_seconds = 90
     model = args.model.resolve(strict=True)
     if not model.is_dir() or not 1 <= args.idle_seconds <= 600:
         parser.error("Supply a local model directory and idle timeout of 1–600 seconds")

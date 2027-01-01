@@ -181,6 +181,15 @@ def _unique(pairs):
     return dict(pairs)
 
 
+def valid_metrics(metrics):
+    return (
+        isinstance(metrics, dict)
+        and metrics.keys() <= METRICS
+        and all(metrics[k] in (0, 1) for k in FLAGS & metrics.keys())
+        and all(planner.worker_counter(v) for v in metrics.values())
+    )
+
+
 def _parse(raw, offer_id, offer_version=None):
     if len(raw) > LIMIT:
         raise Problem("worker_response_too_large")
@@ -192,10 +201,7 @@ def _parse(raw, offer_id, offer_version=None):
         if (
             data.get("id") != offer_id
             or not isinstance(data.get("answer"), str)
-            or not isinstance(metrics, dict)
-            or metrics.keys() - METRICS
-            or any(metrics[k] not in (0, 1) for k in FLAGS & metrics.keys())
-            or any(not planner.worker_counter(v) for v in metrics.values())
+            or not valid_metrics(metrics)
         ):
             raise Problem("invalid_worker_response")
 
@@ -245,7 +251,16 @@ def _dispatch(root, opts, offer_id):
             "request_bytes": len(payload),
         }
         try:
-            receipt = exchange.reply(root, task, offer_id, answer)
+            if getattr(opts, "queue_device", None) is None:
+                receipt = exchange.reply(root, task, offer_id, answer)
+            else:
+                receipt = exchange.reply(
+                    root,
+                    task,
+                    offer_id,
+                    answer,
+                    _usage=(opts.queue_device, opts.fingerprint, accounting),
+                )
         except Problem as exc:
             if exc.details["error"] == "invalid_reply":
                 if isinstance(exc, exchange.InvalidReply):

@@ -485,6 +485,22 @@ JSON
 
 自动核对只会去掉两端空白，再逐字比较，区分大小写。即便匹配，也不代表推理过程正确或原任务已经完成。`--expect` 仅适用于 `check`。队列在本机保存期望值的哈希，发给对方的简报里没有这个参数。简单的值很容易猜出，原文也可能出现在终端历史和进程列表里，请勿填写密钥等敏感信息。
 
+### 换个会话，查上次用了多少 token
+
+假设上次发出的是 `count-review`。从交接记录或之前保存的队列结果中找到工单版本和回件编号，替换下面的 `1` 和 `REVIEW_ID`。
+
+```sh
+.agent-space/relay/relay queue receipt count-review --usage --evidence \
+  --expect-version 1 --expect-review REVIEW_ID
+```
+
+两个 `--expect-…` 参数都可选。填了就会核对，对不上就停。查询只读本机记录，不刷新队列，也不会再请模型算一遍。想看原来的简报和答复，直接运行 `queue receipt count-review`。
+
+- `--usage` 把当时那条派发记录放在 `usage` 里。里面的 `dispatched` 和 `metrics.replayed` 说的是上次派发。队列第一次成功收件时，回件和用量一起写入本机数据库。老版本留下的回件，或已由其他渠道先收下的答复，会显示 `usage: null`。没报的数字不能按零算。答复被拒收时，仍要靠原始运行记录核算用量。
+- `--evidence` 省去简报和回复正文，改为返回 `relay-receipt-evidence-v1`。里面有输入摘要，以及按当前模板还原的简报、约束、已有依据和回件的 SHA-256。选填项没内容时返回 `null`。`source_check` 只显示与当前工单版本和输入相符的本机检查，可能早于回件。原工单通过检查，不代表这份答复已经验收。复核时若有人提出反例，先用项目里的输入规则确认这个例子能否成立。
+
+这份摘要不含文件路径、命令、设备指纹或回件原文，不用再建一张跟踪工单，也不会写进共享笔记或团队消息。短答案仍可能被人拿来比对哈希，请把记录留在本机。
+
 ## 哪些任务可以自动核对
 
 | 手头的任务 | 怎么入队 | 收到回复后 |
@@ -607,6 +623,14 @@ JSON
 .agent-space/relay/relay queue report --inference < run.json
 .agent-space/relay/relay queue report --from-plan --inference < plan.json
 ```
+
+**两次导出的记录有重叠怎么办？** 把同一项目的派发记录放进一个 `{"items":[...]}` 对象。从回件恢复的记录只取非空的 `usage`，别把整份回件放进去。没有回件的尝试仍从原始运行记录里取。
+
+```sh
+.agent-space/relay/relay queue report --deduplicate --inference --targets < merged.json
+```
+
+默认每行都算。加上 `--deduplicate` 后，`deduplication.input_rows` 是原始行数，`duplicate_rows` 是去掉的行数，`count` 是实际统计的行数。只有工单、版本、设备、回件编号都齐全，且整条记录完全一致，才会合并。编号冲突、用量对不上、误传整份回件都会报错。没有回件编号的失败尝试逐次计入。独立重试请另用工单号。离线报表无法辨别记录来自哪个项目，别把不同项目混在一起。128 行、256 KiB 的上限和计划预算都在去重前核对。
 
 `--from-plan` 会核对任务顺序、待复核清单和时间预算，再汇总 `execution.items`。算总耗时时，注意别把同一段时间加两次。
 

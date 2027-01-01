@@ -75,6 +75,16 @@ Send with `--worker /opt/relay/qwen-warm --timeout 460`. Allow enough time for t
 - **Before changing the model or idle interval**, confirm the previous process has stopped. Loading two copies on one GPU can leave other tasks short of memory. An SSH timeout can leave computation running on the receiver.
 - Keep worker state on local storage. Avoid shared drives and accounts shared with untrusted users. Use a separate serving deployment for multi-user queues or continuous service.
 
+**The device check passes but the worker won't start.** Pairing checks the launcher. On the receiver, use the launcher's account and state directory to check the directory separately.
+
+```sh
+python3 -IB /opt/relay/warm_worker.py --check-state --state-dir /opt/relay/warm-state
+```
+
+This reads ownership and permissions only. It expects a private directory with mode `0700` and rejects a symlink at that path. It won't create the directory, change permissions, load a model or test GPU capacity.
+
+Hosts embedding the example can pass `on_event=events.append` to `serve(listener, path, load, idle)` with an empty local list. Each entry contains `event` and `remaining`. A session starts with 32 slots. Each distinct generation uses one and emits `generated`. Replays use none. A normal exit reports `idle` or `limit`. An exception can report `error`. A killed listener may have no final event. Check model load logs separately if a host keeps its engine across sessions. A new listener can return `engine_reused=0` even when the host already has the model loaded. No diagnostic fields go to the sender.
+
 ### Generate numeric test cases
 
 Choose this mode only for integer tables. The receiver's vLLM installation must support `StructuredOutputsParams(regex=...)` with a working constrained decoding backend such as xgrammar. Follow the [device setup guide](devices.md), then run this on the receiver.

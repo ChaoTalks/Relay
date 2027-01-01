@@ -135,6 +135,60 @@ def test_report_rejects_invalid_or_excessive_input(raw):
         dispatch._report(io.BytesIO(raw))
 
 
+def test_only_review_bound_copies_are_collapsed():
+    row = {
+        "task": "job",
+        "version": 1,
+        "device": "lab",
+        "status": "checked",
+        "route": "verified",
+        "intent": "check",
+        "review": "reply",
+        "metrics": {"replayed": 0, "output_tokens": 2},
+    }
+    retry = dict(row, task="retry", review="second")
+    failed = dict(row, status="uncertain", route="local", review=None)
+    copy = dict(reversed(row.items()))
+    copy["metrics"] = dict(reversed(row["metrics"].items()))
+    rows = [failed, row, failed, retry, copy, retry]
+    assert planner.deduplicate(rows) == [failed, row, failed, retry]
+    assert len(rows) == 6
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"task": "other"},
+        {"version": True},
+        {"version": 2},
+        {"review": "other"},
+        {"device": "elsewhere"},
+        {"device": "bad/name"},
+        {"dispatched": 1},
+        {"metrics": {"output_tokens": 1.0}},
+        {"metrics": {"output_tokens": True}},
+        {"metrics": {"output_tokens": 2}},
+        {"metrics": {}},
+        {"status": "checked", "route": "verified", "intent": "check"},
+    ],
+)
+def test_conflicting_receipts_fail_without_target_reporting(change):
+    row = {
+        "task": "job",
+        "version": 1,
+        "device": "lab",
+        "review": "reply",
+        "status": "review",
+        "route": "codex",
+        "dispatched": True,
+        "metrics": {"output_tokens": 1},
+    }
+    for rows in ([row, dict(row, **change)], [dict(row, **change), row]):
+        raw = json.dumps({"items": rows}).encode()
+        with pytest.raises(Problem, match="invalid_queue_report"):
+            dispatch._report(io.BytesIO(raw), deduplicate=True)
+
+
 @pytest.fixture
 def queue(tmp_path, monkeypatch):
     parser = argparse.ArgumentParser()
@@ -473,6 +527,22 @@ def test_report_accepts_a_plan_blocked_before_any_review(runner):
     report = dispatch._report(io.BytesIO(json.dumps(plan).encode()), from_plan=True)
     assert report["pending_reviews"] == [] and report["execution"]["unclaimed"] == 1
     assert not runner.sent
+
+
+def test_deduplication_validates_the_whole_plan_first(runner):
+    runner.add("one")
+    plan = runner.plan("--execute", "--load-ms", "0")
+    execution = plan["execution"]
+    raw = json.dumps(plan).encode()
+    original = dispatch._report(io.BytesIO(raw), from_plan=True)
+    result = dispatch._report(io.BytesIO(raw), from_plan=True, deduplicate=True)
+    assert result.pop("deduplication") == {"input_rows": 1, "duplicate_rows": 0}
+    assert result == original
+    assert result["execution"]["reserved_review_ms"] == 2
+    for change in ({"items": execution["items"] * 2}, {"reserved_review_ms": 0}):
+        raw = json.dumps(dict(plan, execution=dict(execution, **change))).encode()
+        with pytest.raises(Problem, match="invalid_queue_report"):
+            dispatch._report(io.BytesIO(raw), from_plan=True, deduplicate=True)
 
 
 def test_unbudgeted_mismatch_stops_before_next_remote_call(runner):

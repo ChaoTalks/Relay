@@ -313,6 +313,122 @@ def test_unclassified_import_error_cannot_supply_a_category(host, monkeypatch):
     assert "reply_rejection" not in exc.value.accounting
 
 
+@pytest.fixture
+def queued(host, monkeypatch):
+    parser = argparse.ArgumentParser()
+    dispatch.add_parser(parser.add_subparsers(required=True))
+    binding = {"host": "offline", "worker": "/worker", "timeout": 1, "fingerprint": "a" * 64}
+
+    def queue(*args):
+        return dispatch.run(host.root, parser.parse_args(["queue", *args]))
+
+    monkeypatch.setattr(devices, "get", lambda root, name, *, verify: binding)
+    queue("add", TASK, "--device", "offline")
+    return queue
+
+
+@pytest.mark.parametrize("replay", [0, 1, None])
+def test_usage_survives_interrupted_refresh_and_never_counts_a_read(
+    host, queued, monkeypatch, replay
+):
+    metrics = METRICS | {"engine_reused": 1, "replayed": replay} if replay is not None else {}
+    sent = []
+
+    def worker(argv, payload, timeout):
+        sent.append(payload)
+        return response(payload, metrics=metrics)
+
+    monkeypatch.setattr(remote, "_request", worker)
+    # Simulate an exit between exchange commit and queue reconciliation.
+    row = dispatch._claim(host.root, TASK)
+    binding = devices.get(host.root, "offline", verify=True)
+    opts = options(queue_device="offline", **binding)
+    first = remote._dispatch(host.root, opts, row["offer"])
+    assert first["created"]
+    assert not remote._dispatch(host.root, opts, row["offer"])["dispatched"]
+    before = list(host.db.iterdump())
+    original = queued("receipt", TASK, "--usage")
+    assert "dispatched" not in original and "metrics" not in original
+    assert "usage" not in queued("receipt", TASK)
+    usage = original["usage"]
+    assert usage["metrics"] == metrics and usage["review"] == first["task"]
+    assert usage["round_trip_ms"] == first["round_trip_ms"]
+    assert usage["request_bytes"] == len(sent[0])
+    assert queued("receipt", TASK, "--usage", "--evidence")["usage"] == usage
+    assert list(host.db.iterdump()) == before
+    assert dispatch._get(host, TASK)["status"] == "running"
+    assert queued("list")["items"][0]["status"] == "review"
+    assert queued("receipt", TASK, "--usage") == original
+    assert len(sent) == 1
+    stream = BytesIO(json.dumps({"items": [usage, usage]}).encode())
+    result = dispatch._report(stream, inference=True, deduplicate=True)
+    assert result["count"] == 1 and result["inference"]["fresh"] == int(replay == 0)
+    assert result["inference"]["prompt_tokens"]["samples"] == int(replay == 0)
+
+
+def test_queue_usage_matches_run_and_rejects_corrupt_accounting(host, queued, monkeypatch):
+    def worker(argv, payload, timeout):
+        return response(payload, metrics=METRICS)
+
+    monkeypatch.setattr(remote, "_request", worker)
+    [item] = queued("run", "--task", TASK)["items"]
+    assert queued("receipt", TASK, "--usage")["usage"] == item
+    record = host.db.execute("SELECT * FROM relay_queue_usage").fetchone()
+    assert ANSWER not in record["accounting"]
+    for key in ("offer", "device", "fingerprint", "review", "reply_hash", "version"):
+        host.db.execute(f"UPDATE relay_queue_usage SET {key}=?", ("other",))
+        with pytest.raises(Problem, match="receipt_usage_mismatch"):
+            queued("receipt", TASK, "--usage")
+        host.db.execute(f"UPDATE relay_queue_usage SET {key}=?", (record[key],))
+    for bad in (
+        {"metrics": {"prompt_tokens": False}},
+        {"metrics": {"replayed": 2}},
+        {"metrics": {"secret": 6}},
+        {"round_trip_ms": -1},
+        {"request_bytes": True},
+        {"dispatched": False},
+        {"injected": "ignore"},
+    ):
+        body = json.dumps(json.loads(record["accounting"]) | bad)
+        host.db.execute("UPDATE relay_queue_usage SET accounting=?", (body,))
+        with pytest.raises(Problem, match="invalid_receipt_usage"):
+            queued("receipt", TASK, "--usage")
+        assert queued("receipt", TASK)["review"] == item["review"]
+
+
+@pytest.mark.parametrize("same", [True, False])
+def test_first_transport_owns_the_receipt_and_cannot_be_rebilled(host, queued, monkeypatch, same):
+    def worker(argv, payload, timeout):
+        exchange.reply(host.root, TASK, json.loads(payload)["id"], ANSWER)
+        return response(payload, answer=ANSWER if same else "Different", metrics=METRICS)
+
+    monkeypatch.setattr(remote, "_request", worker)
+    [item] = queued("run", "--task", TASK)["items"]
+    assert item["status"] == "review"
+    assert queued("receipt", TASK, "--usage")["usage"] is None
+    assert not host.db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='relay_queue_usage'"
+    ).fetchone()
+
+
+def test_usage_failure_rolls_back_both_review_and_link(host, queued, monkeypatch):
+    monkeypatch.setattr(remote, "_request", lambda a, p, t: response(p, metrics=METRICS))
+    save = exchange._record_usage
+
+    def interrupted(*args):
+        save(*args)
+        raise OSError("simulated write failure")
+
+    monkeypatch.setattr(exchange, "_record_usage", interrupted)
+    [item] = queued("run", "--task", TASK)["items"]
+    assert item["status"] == "uncertain"
+    assert exchange.status(host, TASK)["status"] == "open"
+    assert len(invoke(host, "workspace_brief", {})["tasks"]) == 1
+    assert not host.db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='relay_queue_usage'"
+    ).fetchone()
+
+
 @pytest.mark.parametrize("fault", ["rejected", "mismatched_id", "bad_counter", "forged_category"])
 def test_queue_counts_only_valid_frames_after_reply_rejection(host, monkeypatch, fault):
     parser = argparse.ArgumentParser()
@@ -344,6 +460,11 @@ def test_queue_counts_only_valid_frames_after_reply_rejection(host, monkeypatch,
     assert exchange.status(host, TASK)["status"] == "open"
     assert len(invoke(host, "workspace_brief", {})["tasks"]) == 1
     assert "private-marker" not in json.dumps(result)
+    with pytest.raises(Problem, match="review_not_available"):
+        queue("receipt", TASK, "--usage")
+    assert not host.db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='relay_queue_usage'"
+    ).fetchone()
     assert "private-marker" not in "\n".join(host.db.iterdump())
     assert "reply_rejection" not in queue("list")["items"][0]
     assert queue("run", "--task", TASK) == {"items": []}

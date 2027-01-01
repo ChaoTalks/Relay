@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+import re
 import sqlite3
 import sys
 import time
@@ -53,6 +54,16 @@ def add_parser(cmd):
     selected.add_argument(
         "--test-device", metavar="NAME", help="Look up the built-in test by local binding"
     )
+    receipt.add_argument(
+        "--usage", action="store_true", help="Include the original queue measurement if available"
+    )
+    receipt.add_argument(
+        "--evidence",
+        action="store_true",
+        help="Return evidence references instead of brief and reply text",
+    )
+    receipt.add_argument("--expect-version", type=int, help="Require this source task version")
+    receipt.add_argument("--expect-review", help="Require this exact review ID")
     verbs.add_parser("cancel").add_argument("task")
     report = verbs.add_parser(
         "report", help="Summarize one queue run JSON result on stdin (max 256 KiB)"
@@ -62,6 +73,11 @@ def add_parser(cmd):
     )
     report.add_argument(
         "--from-plan", action="store_true", help="Read the full JSON from queue plan --execute"
+    )
+    report.add_argument(
+        "--deduplicate",
+        action="store_true",
+        help="Count exact copies of a single project's review receipts once",
     )
     report.add_argument(
         "--rejections", action="store_true", help="Show counts of invalid reply categories"
@@ -273,13 +289,46 @@ def test_handoff(root, name, fingerprint):
     return item | {"reused": reused, "answer_matches": matches}
 
 
-def _read_reply(root, task, *, sample=None, for_rows=False):
+def _usage(b, row, link):
+    """Recover the original observation, never a new dispatch or a guessed zero."""
+    if not b.db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='relay_queue_usage'"
+    ).fetchone():
+        return None
+    record = b.db.execute("SELECT * FROM relay_queue_usage WHERE task=?", (row["task"],)).fetchone()
+    if record is None:
+        return None
+    keys = ("version", "offer", "device", "fingerprint", "review")
+    if any(record[k] != row[k] for k in keys) or record["reply_hash"] != link["reply_hash"]:
+        raise Problem("receipt_usage_mismatch")
+    try:
+        original = json.loads(record["accounting"], object_pairs_hook=remote._unique)
+        if (
+            not isinstance(original, dict)
+            or original.keys() != {"metrics", "dispatched", "round_trip_ms", "request_bytes"}
+            or original["dispatched"] is not True
+            or not remote.valid_metrics(original["metrics"])
+            or type(original["round_trip_ms"]) is not int
+            or original["round_trip_ms"] < 0
+            or type(original["request_bytes"]) is not int
+            or not 0 < original["request_bytes"] <= 65536
+        ):
+            raise ValueError
+    except (Problem, ValueError, TypeError, RecursionError) as exc:
+        raise Problem("invalid_receipt_usage") from exc
+    return _public(row) | original
+
+
+def _read_reply(root, task, *, sample=None, for_rows=False, usage=False):
     """Read and validate one pinned reply in a local, read-only snapshot."""
     if not (root / SPACE / "workspace.sqlite3").exists():
         raise Problem("not_queued")
     with closing(Board(root, "relay-queue", read_only=True)) as b, b.db:
         b.db.execute("BEGIN")
-        return _reply_in_snapshot(b, task, sample=sample, for_rows=for_rows)
+        row, link, view, answer = _reply_in_snapshot(b, task, sample=sample, for_rows=for_rows)
+        if usage:
+            row = dict(row) | {"usage": _usage(b, row, link)}
+        return row, link, view, answer
 
 
 def _reply_in_snapshot(b, task, *, sample=None, for_rows=False):
@@ -322,6 +371,35 @@ def _reply_in_snapshot(b, task, *, sample=None, for_rows=False):
     return row, link, view, answer
 
 
+def _evidence(view, link, brief):
+    """Only references to this source revision. A source check never approves its reply."""
+    proof = view["receipt"]
+    check = None
+    if (
+        proof
+        and proof.get("task") == view["task"]
+        and proof.get("version") == view["version"]
+        and proof.get("input_digest") == link["digest"]
+        and proof.get("status") in ("passed", "failed", "running")
+        and isinstance(proof.get("argv_sha256"), str)
+        and re.fullmatch("[0-9a-f]{64}", proof["argv_sha256"])
+    ):
+        check = {k: proof[k] for k in ("status", "input_digest", "argv_sha256")}
+
+    def digest(text):
+        return hashlib.sha256(text.encode()).hexdigest() if text else None
+
+    return {
+        "format": "relay-receipt-evidence-v1",
+        "input_digest": link["digest"],
+        "brief_sha256": digest(brief),
+        "constraints_sha256": digest(view["constraints"]),
+        "evidence_sha256": digest(view["evidence"]),
+        "reply_sha256": link["reply_hash"],
+        "source_check": check,
+    }
+
+
 def _receipt(root, opts):
     """Never reconcile queue state, contact a worker or guess the most recent task."""
     task, name = opts.task, opts.test_device
@@ -331,7 +409,8 @@ def _receipt(root, opts):
         task = _sample_task(name, fingerprint)
         sample = (name, fingerprint)
     try:
-        row, link, view, answer = _read_reply(root, task, sample=sample)
+        usage = getattr(opts, "usage", False)
+        row, link, view, answer = _read_reply(root, task, sample=sample, usage=usage)
     except Problem as error:
         if sample is None and error.details["error"] == "not_queued":
             # Don't guess a source task or disclose a different review.
@@ -339,11 +418,20 @@ def _receipt(root, opts):
                 "Use the task field from queue list. The review ID identifies the reply."
             )
         raise
-    return _public(row) | {
-        "brief": exchange._packet(link, view)["brief"],
-        "untrusted_reply": answer,
-        "answer_matches": row["expected"] == link["reply_hash"] if row["expected"] else None,
-    }
+    for key in ("version", "review"):
+        expected = getattr(opts, "expect_" + key, None)
+        if expected is not None and expected != row[key]:
+            raise Problem("receipt_mismatch")
+    brief = exchange._packet(link, view)["brief"]
+    result = _public(row)
+    if getattr(opts, "evidence", False):
+        result["evidence"] = _evidence(view, link, brief)
+    else:
+        result.update(brief=brief, untrusted_reply=answer)
+    result["answer_matches"] = row["expected"] == link["reply_hash"] if row["expected"] else None
+    if usage:
+        result["usage"] = row["usage"]
+    return result
 
 
 def _start(b, task):
@@ -397,7 +485,9 @@ def _process(root, row, *, verified=None, fits=None, single=False):
                     "UPDATE relay_jobs SET status='queued',started=NULL WHERE task=?", (task,)
                 )
                 return None
-        receipt = remote._dispatch(root, SimpleNamespace(task=task, **binding), row["offer"])
+        receipt = remote._dispatch(
+            root, SimpleNamespace(task=task, queue_device=row["device"], **binding), row["offer"]
+        )
         extra = {
             k: v
             for k, v in receipt.items()
@@ -665,7 +755,9 @@ def _execution_summary(plan, items):
     }
 
 
-def _report(stream, *, inference=False, from_plan=False, rejections=False, targets=False):
+def _report(
+    stream, *, inference=False, from_plan=False, rejections=False, targets=False, deduplicate=False
+):
     raw = stream.read(REPORT_LIMIT + 1)
     if len(raw) > REPORT_LIMIT:
         raise Problem("queue_report_too_large")
@@ -696,11 +788,20 @@ def _report(stream, *, inference=False, from_plan=False, rejections=False, targe
                 raise ValueError
         if from_plan:
             execution = _execution_summary(result, items)
+        if deduplicate:
+            # Validate the complete export and its reservations before dropping any copies.
+            input_rows = len(items)
+            items = planner.deduplicate(items)
         if targets:
             review_targets = planner.review_targets(items)
     except (KeyError, ValueError, RecursionError) as exc:
         raise Problem("invalid_queue_report") from exc
     report = planner.report(items)
+    if deduplicate:
+        report["deduplication"] = {
+            "input_rows": input_rows,
+            "duplicate_rows": input_rows - len(items),
+        }
     if from_plan:
         report["execution"] = execution
     if inference:
@@ -795,6 +896,7 @@ def run(root, opts):
             from_plan=getattr(opts, "from_plan", False),
             rejections=getattr(opts, "rejections", False),
             targets=getattr(opts, "targets", False),
+            deduplicate=getattr(opts, "deduplicate", False),
         )
     if action == "window":
         values = {name: getattr(opts, name, None) for name, _ in WINDOW_ARGS}

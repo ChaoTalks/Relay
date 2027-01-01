@@ -492,3 +492,30 @@ def test_local_checker_rejects_unsafe_worker_files(project, installation, unsafe
     with pytest.raises(Problem, match="worker_failed"):
         add(project, worker=worker)
     assert command(project, "list") == {"devices": []}
+
+
+def test_verified_worker_can_have_an_unready_state_directory(project, installation):
+    for name in ("warm_worker.py", "qwen_worker.py"):
+        installation.with_name(name).write_bytes((ROOT / "examples" / name).read_bytes())
+    state = installation.parent / "state"
+    state.mkdir()
+    state.chmod(0o755)
+    add(project, worker=installation)
+    assert command(project, "check", "spark")["verified"]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-IB",
+            installation.with_name("warm_worker.py"),
+            "--check-state",
+            "--state-dir",
+            state,
+        ],
+        check=False,
+        capture_output=True,
+        input=b"",
+        timeout=10,
+    )
+    assert result.returncode == 2 and not result.stdout
+    assert b"0700" in result.stderr and str(state).encode() not in result.stderr
+    assert not list(state.iterdir()) and stat.S_IMODE(state.stat().st_mode) == 0o755

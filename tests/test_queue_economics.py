@@ -133,6 +133,89 @@ def test_report_opt_in_counts_only_invalid_reply_categories(tmp_path):
     assert queue(tmp_path, "report", "--rejections", raw=b'{"items":[]}')["rejections"] == {}
 
 
+def test_deduplicate_uses_the_same_rows_for_every_aggregate(tmp_path):
+    row = {
+        "task": "one",
+        "version": 1,
+        "device": "lab",
+        "status": "review",
+        "route": "codex",
+        "review": "first",
+        "dispatched": True,
+        "round_trip_ms": 80,
+        "metrics": {"replayed": 0, "engine_reused": 1, "prompt_tokens": 280, "output_tokens": 40},
+    }
+    replay = dict(row, task="two", review="second", metrics=dict(row["metrics"], replayed=1))
+    retry = dict(row, task="retry", review="third", round_trip_ms=40)
+    failed = dict(
+        row,
+        review=None,
+        status="uncertain",
+        route="local",
+        reason="invalid_reply",
+        metrics={"replayed": 0, "prompt_tokens": 0},
+    )
+    originals = [row, replay, retry, failed, failed]
+    flags = ("report", "--inference", "--targets", "--rejections")
+    expected = queue(tmp_path, *flags, raw=json.dumps({"items": originals}).encode())
+    merged = json.dumps({"items": originals + [row, replay]}).encode()
+    default = queue(tmp_path, *flags, raw=merged)
+    assert "deduplication" not in default and default["count"] == 7
+    assert default["inference"]["fresh"] == 5
+    result = queue(tmp_path, *flags, "--deduplicate", raw=merged)
+    assert result.pop("deduplication") == {"input_rows": 7, "duplicate_rows": 2}
+    assert result == expected
+    assert result["receipts"]["replay"] == 1
+    assert result["inference"]["fresh"] == 4
+    assert result["inference"]["prompt_tokens"] == {"total": 560, "samples": 4}
+    assert result["inference"]["output_tokens"] == {"total": 80, "samples": 2}
+    assert result["inference"]["warm_round_trip_ms"] == {"samples": 2, "p50": 40, "p95": 80}
+    assert result["rejections"] == {"unknown": 2}
+    assert not (tmp_path / SPACE).exists()
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"review": None},
+        {"usage": {"dispatched": True}},
+        {"usage": None},
+        {"untrusted_reply": "unsuitable for a report"},
+        {"evidence": {}},
+    ],
+)
+def test_deduplication_rejects_wrappers_and_missing_review_ids(extra):
+    row = {
+        "task": "a",
+        "version": 1,
+        "device": "lab",
+        "status": "checked",
+        "route": "verified",
+        "intent": "check",
+        "review": "r",
+    } | extra
+    raw = json.dumps({"items": [row]}).encode()
+    with pytest.raises(Problem, match="invalid_queue_report"):
+        dispatch._report(io.BytesIO(raw), inference=True, deduplicate=True)
+
+
+def test_deduplication_never_bypasses_input_limits():
+    row = {
+        "task": "a",
+        "version": 1,
+        "review": "r",
+        "device": "lab",
+        "status": "review",
+        "route": "codex",
+    }
+    raw = json.dumps({"items": [row] * 128}).encode()
+    assert dispatch._report(io.BytesIO(raw), deduplicate=True)["count"] == 1
+    with pytest.raises(Problem, match="invalid_queue_report"):
+        dispatch._report(io.BytesIO(json.dumps({"items": [row] * 129}).encode()), deduplicate=True)
+    with pytest.raises(Problem, match="queue_report_too_large"):
+        dispatch._report(io.BytesIO(raw.ljust(dispatch.REPORT_LIMIT + 1)), deduplicate=True)
+
+
 def test_explain_uses_eligible_jobs_without_changing_admission(tmp_path, monkeypatch):
     monkeypatch.setattr(devices, "_fingerprint", lambda binding: "a" * 64)
     devices.run(

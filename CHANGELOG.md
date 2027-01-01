@@ -2,7 +2,13 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md) · [Relay home](README.md)
 
-## 0.7.0 (Unreleased)
+## Unreleased
+
+- [Recover queue usage and check the original evidence](docs/dispatch.md#recover-the-original-usage-after-a-restart) by task version and review ID. `queue receipt --usage --evidence` reads locally and omits the brief and reply text.
+- Count exact copies once with `queue report --deduplicate` when combining exports from the same project. Conflicting receipts stop the report.
+- [Check the warm worker's state directory](docs/ssh.md#keep-the-model-loaded) without loading a model. Embedded listeners can report remaining capacity and why a session ended.
+
+## 0.7.0
 
 - Sync a team room or your own `relay-current` note through a [dedicated private Git repository](local_mcp/README.md#git-context-sync) using HTTPS or a GitHub SSH clone address. Existing direct SSH and folder pairings stay in place.
 - [Connect three service repositories](INSTALL.md#github-team) through a GitHub team. The guide covers inherited read access and how to verify that both downstream tasks track the same proposal.

@@ -483,6 +483,22 @@ Either reply creates a separate `relay-…` review task. The original task stays
 
 Relay trims leading and trailing whitespace and compares the full text case-sensitively. A match says nothing about the reasoning or completion of the original task. Only `check` takes `--expect`. The queue stores a hash locally and leaves the expected value out of the brief. Simple values are easy to guess, and command arguments can appear in shell history and process lists. Keep secrets out of this option.
 
+### Recover the original usage after a restart
+
+Use the source `task`, `version` and `review` from a trusted handoff or saved queue result. Replace `1` and `REVIEW_ID` with those values.
+
+```sh
+.agent-space/relay/relay queue receipt count-review --usage --evidence \
+  --expect-version 1 --expect-review REVIEW_ID
+```
+
+Both pins are optional. A mismatch stops the read. No flag contacts a worker, refreshes the queue or creates a new inference. Omit both output flags to get the usual brief and reply.
+
+- `--usage` adds the original queue item under `usage`. Its `dispatched` and `metrics.replayed` describe the original round trip. Relay saves the measurement with the first accepted queue reply in one local transaction. Older receipts and replies first imported through another channel return `usage: null`. Missing counters stay unknown. If import rejected the answer, keep the original run output for accounting.
+- `--evidence` replaces both text fields with `relay-receipt-evidence-v1` references. The object includes the input digest and SHA-256 of the reconstructed brief, constraints, source evidence and stored reply. Empty optional fields give `null`. `source_check` reports a matching local check on this source version and its inputs, if available. It may predate the reply. It never approves the suggestion. Reviewers still need to test any counterexample against the project's actual input constraints.
+
+Keep these references local. Short answers can be guessed from hashes. No reply text, paths, commands or device fingerprint appear in the evidence view. It creates no tracking task and adds nothing to shared notes or team packets.
+
 ## Choose a review policy
 
 | Task | Queue command | How the reply is handled |
@@ -605,6 +621,14 @@ Save the complete output from one `queue run` in a private local file named `run
 .agent-space/relay/relay queue report --inference < run.json
 .agent-space/relay/relay queue report --from-plan --inference < plan.json
 ```
+
+**Merging exports from one project.** Put the original queue items in a single `{"items":[...]}` object. When recovering an item from a receipt, append only its non-null `usage` object. Keep the original run for attempts without a receipt. For example, if you saved the same run twice, use the following command.
+
+```sh
+.agent-space/relay/relay queue report --deduplicate --inference --targets < merged.json
+```
+
+The default counts every row. With `--deduplicate`, `deduplication.input_rows` counts raw rows, `duplicate_rows` counts removed copies and `count` counts retained rows. Only identical, fully bound receipts collapse. Changed counters, conflicting IDs and whole receipt wrappers fail validation. Attempts without a review ID stay separate. Give independent retries their own task IDs. Keep projects separate, since the offline report cannot determine where the data came from. The 128-row and 256 KiB limits and plan validation apply before deduplication.
 
 The `--from-plan` option checks task order, pending reviews and time accounting, then summarizes `execution.items`. Use the following fields to avoid double counting.
 

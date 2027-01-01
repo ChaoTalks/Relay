@@ -2,7 +2,13 @@
 
 [English](CHANGELOG.md) · **简体中文** · [Relay 首页](README.zh-CN.md)
 
-## 0.7.0（尚未发布）
+## 尚未发布
+
+- [换个会话，仍能核对用量和验收依据](docs/dispatch.zh-CN.md#换个会话查上次用了多少-token)。`queue receipt --usage --evidence` 可按工单版本和回件编号在本机查询，省去简报和回件正文。
+- 同一项目多次导出的记录有重叠时，`queue report --deduplicate` 让相同的回件只算一次。用量或编号对不上就停止统计。
+- 接收机可以[单独检查工作目录](docs/ssh.zh-CN.md#连续复核时让模型保持加载)，不用加载模型。嵌入服务的接收器还可以记录剩余次数和退出原因。
+
+## 0.7.0
 
 - 两台机器不用直连，也能通过[空的私有 Git 仓库](local_mcp/README.zh-CN.md#git-context-sync)同步团队任务或个人的 `relay-current` 进度。可以用 HTTPS，也可以沿用 GitHub SSH 密钥。原有的 SSH 直连和共享文件夹配对继续有效。
 - 补充[订单、支付和通知三个仓库的协作示例](INSTALL.zh-CN.md#github-team)，说明如何核对组织成员继承的读取权限，以及两个下游跟踪的是否为同一版提议。

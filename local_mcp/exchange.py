@@ -1,6 +1,7 @@
 """Version-pinned review offers. Only the host can issue, revoke or accept a review."""
 
 import hashlib
+import json
 import secrets
 from contextlib import closing, contextmanager
 
@@ -134,7 +135,31 @@ def canonical_answer(answer):
     return answer.strip().replace("\r\n", "\n").replace("\r", "\n")
 
 
-def reply(root, task, exchange_id, answer):
+def _record_usage(board, link, review, reply_hash, usage):
+    """Only a queue dispatch can supply this local side record. Never backfill a replay."""
+    device, fingerprint, accounting = usage
+    # Keep the old queue and exchange schemas readable by installed clients.
+    board.db.execute("""CREATE TABLE IF NOT EXISTS relay_queue_usage(
+        task TEXT PRIMARY KEY, version INTEGER NOT NULL, offer TEXT UNIQUE NOT NULL,
+        device TEXT NOT NULL, fingerprint TEXT NOT NULL, review TEXT UNIQUE NOT NULL,
+        reply_hash TEXT NOT NULL, accounting TEXT NOT NULL
+    )""")
+    board.db.execute(
+        "INSERT INTO relay_queue_usage VALUES(?,?,?,?,?,?,?,?)",
+        (
+            link["task"],
+            link["version"],
+            link["id"],
+            device,
+            fingerprint,
+            review,
+            reply_hash,
+            json.dumps(accounting, sort_keys=True),
+        ),
+    )
+
+
+def reply(root, task, exchange_id, answer, *, _usage=None):
     """Queue a suggestion once. A second, different answer never replaces the first."""
     if category := muse.reply_rejection(answer):
         raise InvalidReply(category)
@@ -176,4 +201,6 @@ def reply(root, task, exchange_id, answer):
             "UPDATE relay_exchanges SET reply_hash=?, review=? WHERE task=?",
             (digest, review, task),
         )
+        if _usage is not None:
+            _record_usage(board, row, review, digest, _usage)
         return {"task": review, "created": True}
