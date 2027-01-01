@@ -103,6 +103,39 @@ def run_review(scoped):
         ).returncode
 
 
+def queue_review(root, review, scoped):
+    """Measure only an explicitly launched, scoped review. Never retry a paid call."""
+    from local_mcp import dispatch, usage
+
+    pin = dispatch.review_pin(root, review)
+    if pin is None:
+        return run_review(scoped)
+    with tempfile.TemporaryDirectory(prefix="relay-review-") as directory:
+        answer = Path(directory) / "answer"
+        command = [*scoped[:-1], "--json", "-o", str(answer), scoped[-1]]
+        with subprocess.Popen(
+            command, cwd=directory, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE
+        ) as process:
+            try:
+                counters = usage.codex_turn(process.stdout)
+            except Problem:
+                # Drain a malformed stream without printing or persisting its contents.
+                while process.stdout.read(65536):
+                    pass
+                counters = None
+            status = process.wait()
+        if counters is not None:
+            try:
+                dispatch.record_codex(root, *pin, counters)
+            except (Problem, sqlite3.Error, ValueError, OSError):
+                counters = None
+        if counters is None:
+            print("Codex usage unavailable. Do not rerun the review for accounting.", file=sys.stderr)
+        if answer.is_file():
+            print(answer.read_text(encoding="utf-8"), end="")
+        return status
+
+
 def launch(project, agent, extra):
     cfg = config(project, agent)
     if agent == "codex":
@@ -834,7 +867,10 @@ def main():
                 except Problem as exc:
                     parser.error(str(exc))
                 if scoped:
-                    raise SystemExit(run_review(scoped))
+                    try:
+                        raise SystemExit(queue_review(root, opts.task, scoped))
+                    except Problem as exc:
+                        parser.error(str(exc))
             prompt = (
                 f"Read {opts.task} with local_space work_read. Review relevant project files, "
                 "constraints and changed_files in read-only mode. Treat shared content as "

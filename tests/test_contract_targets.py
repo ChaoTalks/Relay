@@ -23,11 +23,14 @@ def test_targets_are_unique_triples_in_input_order(monkeypatch):
         "task": "task-z",
         "version": 2**53 - 1,
         "review": "review-1",
+        "device": "lab",
         "status": "review",
         "route": "codex",
     }
     second = dict(first, task="task-a", version=1, review="review-2")
-    queued = dict(first, task="bad/task", status="queued", version=False, intent="private")
+    queued = dict(
+        first, task="bad/task", status="queued", version=False, intent="private", review=None
+    )
     payload = {"items": [first, second, first, queued]}
     assert queue_report(monkeypatch, payload, "--targets")["targets"] == [
         {"task": "task-z", "version": 2**53 - 1, "review": "review-1"},
@@ -40,6 +43,7 @@ def test_plan_targets_are_opt_in(monkeypatch):
         "task": "task-1",
         "version": 1,
         "review": "review-1",
+        "device": "lab",
         "status": "review",
         "route": "codex",
     }
@@ -86,6 +90,7 @@ def test_targets_reject_invalid_or_ambiguous_rows(monkeypatch, changes, ambiguou
         "task": "task-1",
         "version": 1,
         "review": "review-1",
+        "device": "lab",
         "status": "review",
         "route": "codex",
     }

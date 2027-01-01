@@ -73,7 +73,16 @@ def private_directory(path, *, require_owner_access=False):
     return path.resolve(strict=True)
 
 
-def address(directory, model, idle, *, regression_json=False, qwen4=False):
+def address(
+    directory,
+    model,
+    idle,
+    *,
+    regression_json=False,
+    qwen4=False,
+    cache_usage=False,
+    prefix_cache=False,
+):
     # Do not connect a new deployment to a process with a different model or code.
     tag = hashlib.sha256()
     for part in (str(model), str(idle), sys.executable):
@@ -82,6 +91,10 @@ def address(directory, model, idle, *, regression_json=False, qwen4=False):
         tag.update(b"regression-json\0")
     if qwen4:
         tag.update(b"qwen4\0")
+    if cache_usage:
+        tag.update(b"cache-usage\0")
+    if prefix_cache:
+        tag.update(b"prefix-cache\0")
     for path in (Path(__file__), Path(__file__).with_name("qwen_worker.py")):
         tag.update(path.read_bytes())
     return directory / (tag.hexdigest()[:16] + ".sock")
@@ -133,7 +146,9 @@ def serve(listener, path, load, idle, *, on_event=None):
                 path.unlink()
 
 
-def start(path, model, idle, *, regression_json=False, qwen4=False):
+def start(
+    path, model, idle, *, regression_json=False, qwen4=False, cache_usage=False, prefix_cache=False
+):
     # Caller holds the per-directory startup lock. Bind before spawning so the
     # first brief can queue while the child imports the offline model runtime.
     if path.exists():
@@ -159,6 +174,8 @@ def start(path, model, idle, *, regression_json=False, qwen4=False):
                 str(listener.fileno()),
                 *(["--regression-json"] if regression_json else []),
                 *(["--qwen4"] if qwen4 else []),
+                *(["--cache-usage"] if cache_usage else []),
+                *(["--prefix-cache"] if prefix_cache else []),
             ],
             pass_fds=(listener.fileno(),),
             stdin=subprocess.DEVNULL,
@@ -168,8 +185,8 @@ def start(path, model, idle, *, regression_json=False, qwen4=False):
         )
 
 
-def submit(directory, model, idle, item, *, regression_json=False, qwen4=False):
-    path = address(directory, model, idle, regression_json=regression_json, qwen4=qwen4)
+def submit(directory, model, idle, item, **profile):
+    path = address(directory, model, idle, **profile)
     lock = os.open(
         directory / "start.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600
     )
@@ -183,7 +200,7 @@ def submit(directory, model, idle, item, *, regression_json=False, qwen4=False):
             try:
                 client.connect(str(path))
             except (FileNotFoundError, ConnectionRefusedError):
-                start(path, model, idle, regression_json=regression_json, qwen4=qwen4)
+                start(path, model, idle, **profile)
                 client.connect(str(path))
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
@@ -226,6 +243,12 @@ def main():
     parser.add_argument(
         "--echo-version", action="store_true", help="Include the offer version in the reply"
     )
+    parser.add_argument(
+        "--cache-usage", action="store_true", help="Report cached input tokens to upgraded senders"
+    )
+    parser.add_argument(
+        "--prefix-cache", action="store_true", help="Enable vLLM prefix caching for this listener"
+    )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--regression-json", action="store_true")
     mode.add_argument("--qwen4", action="store_true", help="Spark FP8 review with tokenizer-compat")
@@ -235,6 +258,8 @@ def main():
         args.listener is not None
         or args.idle_seconds is not None
         or args.echo_version
+        or args.cache_usage
+        or args.prefix_cache
         or args.regression_json
         or args.qwen4
     ):
@@ -258,6 +283,10 @@ def main():
         profile["qwen4"] = True
     if args.regression_json:
         profile["regression_json"] = True
+    if args.cache_usage:
+        profile["cache_usage"] = True
+    if args.prefix_cache:
+        profile["prefix_cache"] = True
     if args.listener is not None:
         signal.alarm(1800)
         path = address(directory, model, args.idle_seconds, **profile)

@@ -95,6 +95,7 @@ def test_report_stdin_does_not_open_the_workspace(tmp_path):
             str(Path(dispatch.__file__).with_name("pair.py")),
             "queue",
             "report",
+            "--no-deduplicate",  # Legacy rows omit the task, device and version.
         ],
         cwd=tmp_path,
         text=True,
@@ -186,7 +187,7 @@ def test_conflicting_receipts_fail_without_target_reporting(change):
     for rows in ([row, dict(row, **change)], [dict(row, **change), row]):
         raw = json.dumps({"items": rows}).encode()
         with pytest.raises(Problem, match="invalid_queue_report"):
-            dispatch._report(io.BytesIO(raw), deduplicate=True)
+            dispatch._report(io.BytesIO(raw))
 
 
 @pytest.fixture
@@ -534,8 +535,8 @@ def test_deduplication_validates_the_whole_plan_first(runner):
     plan = runner.plan("--execute", "--load-ms", "0")
     execution = plan["execution"]
     raw = json.dumps(plan).encode()
-    original = dispatch._report(io.BytesIO(raw), from_plan=True)
-    result = dispatch._report(io.BytesIO(raw), from_plan=True, deduplicate=True)
+    original = dispatch._report(io.BytesIO(raw), from_plan=True, deduplicate=False)
+    result = dispatch._report(io.BytesIO(raw), from_plan=True)
     assert result.pop("deduplication") == {"input_rows": 1, "duplicate_rows": 0}
     assert result == original
     assert result["execution"]["reserved_review_ms"] == 2

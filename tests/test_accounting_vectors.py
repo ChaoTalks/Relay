@@ -39,7 +39,15 @@ def test_worker_reply_bytes_and_duration_bit_limit():
 
 
 def test_verified_route_does_not_turn_judgment_into_a_checked_result():
-    row = {"status": "checked", "route": "verified", "intent": "check"}
+    row = {
+        "task": "one",
+        "version": 1,
+        "device": "lab",
+        "review": "r1",
+        "status": "checked",
+        "route": "verified",
+        "intent": "check",
+    }
     assert report(row)["next_actions"] == {"reuse": 1}
     with pytest.raises(Problem, match="invalid_queue_report"):
         report({**row, "intent": "judgment"})
@@ -63,12 +71,20 @@ def test_missing_load_and_overspend_do_not_contribute_zero_residual_samples():
 
 
 def test_review_work_is_deduplicated_without_hiding_a_receipt():
-    row = {"status": "review", "route": "codex", "review": "review1"}
+    row = {
+        "task": "one",
+        "version": 1,
+        "device": "lab",
+        "status": "review",
+        "route": "codex",
+        "review": "review1",
+    }
     same = report(row, row)
-    different = report(row, {**row, "review": "review2"})
+    different = report(row, dict(row, task="two", review="review2"))
     assert same["pending_reviews"] == ["review1"]
     assert different["pending_reviews"] == ["review1", "review2"]
-    assert same["next_actions"] == different["next_actions"] == {"verify": 2}
+    assert same["next_actions"] == {"verify": 1}
+    assert different["next_actions"] == {"verify": 2}
 
 
 @pytest.mark.parametrize("field", ["load_ms", "generation_ms"])

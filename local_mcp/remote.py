@@ -19,7 +19,13 @@ from local_mcp.store import SPACE, Board, Problem
 
 LIMIT = 32768
 FLAGS = {"engine_reused", "replayed"}
-METRICS = {"prompt_tokens", "output_tokens", "load_ms", "generation_ms"} | FLAGS
+METRICS = {
+    "prompt_tokens",
+    "cached_input_tokens",
+    "output_tokens",
+    "load_ms",
+    "generation_ms",
+} | FLAGS
 
 
 class RejectedReply(Problem):
@@ -187,6 +193,10 @@ def valid_metrics(metrics):
         and metrics.keys() <= METRICS
         and all(metrics[k] in (0, 1) for k in FLAGS & metrics.keys())
         and all(planner.worker_counter(v) for v in metrics.values())
+        and (
+            "cached_input_tokens" not in metrics
+            or metrics["cached_input_tokens"] <= metrics.get("prompt_tokens", -1)
+        )
     )
 
 

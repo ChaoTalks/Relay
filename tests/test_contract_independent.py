@@ -91,7 +91,7 @@ def test_compact_refresh_filter_and_default(tmp_path, cli):
 
 
 TARGET = {"task": "beta", "version": 1, "review": "relay-two"}
-ROW = dict(TARGET, status="review", route="codex")
+ROW = dict(TARGET, status="review", route="codex", device="lab")
 
 
 def test_targets_order_and_opt_in(cli, tmp_path):
@@ -110,7 +110,24 @@ def test_targets_conflict_rejects_both_orders(cli, change):
         with pytest.raises(ValueError):
             planner.review_targets(rows)
         cli("queue", "report", "--targets", rows=rows, error="invalid_queue_report")
-        assert "targets" not in cli("queue", "report", rows=rows)
+        cli("queue", "report", rows=rows, error="invalid_queue_report")
+        cli(
+            "queue",
+            "report",
+            "--no-deduplicate",
+            "--targets",
+            rows=rows,
+            error="invalid_queue_report",
+        )
+        assert "targets" not in cli("queue", "report", "--no-deduplicate", rows=rows)
+
+
+def test_legacy_receipts_need_an_explicit_opt_out(cli):
+    row = {k: v for k, v in ROW.items() if k != "device"}
+    cli("queue", "report", rows=[row], error="invalid_queue_report")
+    legacy = cli("queue", "report", "--no-deduplicate", rows=[row, row])
+    assert legacy["count"] == 2 and legacy["pending_reviews"] == ["relay-two"]
+    cli("queue", "report", "--deduplicate", "--no-deduplicate", rows=[ROW], error="usage")
 
 
 def test_targets_invalid_identity(cli):

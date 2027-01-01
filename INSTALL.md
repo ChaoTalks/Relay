@@ -203,6 +203,8 @@ python3 -IB /path/to/Relay/install.py install --project . --client codex \
 
 `--setup-qwen4` sends the installer, two worker scripts and their settings over SSH. It installs in `~/.relay-worker-qwen4/` on the Spark, separate from the default worker. Relay won't overwrite a different installation, change SSH settings, sync notes or send project data. The worker exits after 90 idle seconds by default. Use `--idle-seconds` with a value from 1 to 600 to choose another interval at installation.
 
+New paired Qwen4 installs report cached input counts when vLLM provides them. Prefix caching remains off unless enabled separately. For a manual `worker` installation, add `--cache-usage` only after upgrading the sender. [Read both sides of a review](docs/dispatch.md#count-worker-and-codex-tokens-together).
+
 Look for `pairing.verified: true` and, if requested, [check the test reply](#test-a-paired-worker). To enable [local handoff](#automatic-handoff) for Codex, allow the edit to `AGENTS.md` and run `.agent-space/relay/relay auto on`, then `.agent-space/relay/relay auto status`. Open a new session. [Sending a real task](docs/dispatch.md) requires separate approval.
 
 Prefer to install on the Spark yourself? Add `--qwen4` to the `worker` command below. When [pairing a custom path](docs/devices.md#use-a-different-name-or-worker-path), pass the full path to `~/.relay-worker-qwen4/worker` on the Spark, expanding `~` to the remote home directory.

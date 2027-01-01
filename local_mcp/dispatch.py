@@ -11,7 +11,7 @@ from collections import Counter
 from contextlib import closing, contextmanager
 from types import SimpleNamespace
 
-from local_mcp import devices, exchange, planner, remote, verification
+from local_mcp import devices, exchange, planner, remote, usage, verification
 from local_mcp.server import KEY, valid
 from local_mcp.store import SPACE, Board, Problem
 
@@ -65,6 +65,14 @@ def add_parser(cmd):
     receipt.add_argument("--expect-version", type=int, help="Require this source task version")
     receipt.add_argument("--expect-review", help="Require this exact review ID")
     verbs.add_parser("cancel").add_argument("task")
+    export = verbs.add_parser("usage", help="Export local queue and Codex usage for queue report")
+    export.add_argument("tasks", metavar="TASK", nargs="+")
+    record = verbs.add_parser(
+        "record-codex", help="Link one authorized Codex CLI JSONL review from stdin to its receipt"
+    )
+    record.add_argument("task")
+    record.add_argument("--expect-version", type=int, required=True)
+    record.add_argument("--expect-review", required=True)
     report = verbs.add_parser(
         "report", help="Summarize one queue run JSON result on stdin (max 256 KiB)"
     )
@@ -74,10 +82,18 @@ def add_parser(cmd):
     report.add_argument(
         "--from-plan", action="store_true", help="Read the full JSON from queue plan --execute"
     )
-    report.add_argument(
+    duplicates = report.add_mutually_exclusive_group()
+    duplicates.add_argument(
         "--deduplicate",
         action="store_true",
-        help="Count exact copies of a single project's review receipts once",
+        default=True,
+        help="Count exact copies of one project's review receipts once (default)",
+    )
+    duplicates.add_argument(
+        "--no-deduplicate",
+        dest="deduplicate",
+        action="store_false",
+        help="Count each exported row separately, including repeated receipts",
     )
     report.add_argument(
         "--rejections", action="store_true", help="Show counts of invalid reply categories"
@@ -434,6 +450,60 @@ def _receipt(root, opts):
     return result
 
 
+def _export_usage(root, tasks):
+    if not 1 <= len(tasks) <= 128 or not all(valid(t, KEY["task"]) for t in tasks):
+        raise Problem("invalid_usage_selection")
+    if not (root / SPACE / "workspace.sqlite3").exists():
+        raise Problem("not_queued")
+    result = {"items": [], "codex": []}
+    with closing(Board(root, "relay-queue", read_only=True)) as board, board.db:
+        board.db.execute("BEGIN")
+        for task in dict.fromkeys(tasks):
+            row, link, _, _ = _reply_in_snapshot(board, task)
+            worker = _usage(board, row, link)
+            if worker is None:
+                raise Problem("receipt_usage_unavailable")
+            result["items"].append(worker)
+            result["codex"].extend(usage.load(board.db, worker))
+            if len(result["items"]) + len(result["codex"]) > 128:
+                raise Problem("usage_selection_too_large")
+    return result
+
+
+def review_pin(root, review):
+    """Only meter an existing local dispatch. Other clients keep their original launcher."""
+    with closing(Board(root, "relay-queue", read_only=True)) as board, board.db:
+        board.db.execute("BEGIN")
+        if not board.db.execute(
+            "SELECT 1 FROM sqlite_master WHERE name='relay_queue_usage' AND type='table'"
+        ).fetchone():
+            return None
+        record = board.db.execute(
+            "SELECT task,version FROM relay_queue_usage WHERE review=?", (review,)
+        ).fetchone()
+        if record is None:
+            return None
+        row, link, _, _ = _reply_in_snapshot(board, record["task"])
+        if row["review"] != review or _usage(board, row, link) is None:
+            raise Problem("receipt_mismatch")
+        return record["task"], record["version"], review
+
+
+def record_codex(root, task, version, review, counters):
+    # A run might finish long after the initial read. Recheck under the write lock.
+    if not (root / SPACE / "workspace.sqlite3").exists():
+        raise Problem("not_queued")
+    with closing(Board(root, "relay-queue")) as board, board.db:
+        board.db.execute("BEGIN IMMEDIATE")
+        row, link, _, _ = _reply_in_snapshot(board, task)
+        if row["version"] != version or row["review"] != review:
+            raise Problem("receipt_mismatch")
+        if _usage(board, row, link) is None:
+            raise Problem("receipt_usage_unavailable")
+        entry = dict(counters, task=task, version=version, review=review)
+        return {"recorded": usage.save(board.db, entry), "codex": entry}
+
+
 def _start(b, task):
     b.db.execute(
         "UPDATE relay_jobs SET status='running',started=? WHERE task=?",
@@ -756,20 +826,29 @@ def _execution_summary(plan, items):
 
 
 def _report(
-    stream, *, inference=False, from_plan=False, rejections=False, targets=False, deduplicate=False
+    stream, *, inference=False, from_plan=False, rejections=False, targets=False, deduplicate=True
 ):
     raw = stream.read(REPORT_LIMIT + 1)
     if len(raw) > REPORT_LIMIT:
         raise Problem("queue_report_too_large")
     try:
         result = json.loads(raw.decode("utf-8"), object_pairs_hook=remote._unique)
-        if not isinstance(result, dict) or (not from_plan and result.keys() != {"items"}):
+        if not isinstance(result, dict) or (not from_plan and result.keys() - {"items", "codex"}):
             raise ValueError
         source = result["execution"] if from_plan else result
-        if not isinstance(source, dict) or "items" not in source:
+        if (
+            not isinstance(source, dict)
+            or "items" not in source
+            or (from_plan and "codex" in source)
+        ):
             raise ValueError
         items = source["items"]
-        if not isinstance(items, list) or len(items) > 128:
+        codex = result.get("codex", [])
+        if (
+            not isinstance(items, list)
+            or not isinstance(codex, list)
+            or len(items) + len(codex) > 128
+        ):
             raise ValueError
         for row in items:
             if (
@@ -792,6 +871,7 @@ def _report(
             # Validate the complete export and its reservations before dropping any copies.
             input_rows = len(items)
             items = planner.deduplicate(items)
+        codex_rows = usage.checked(items, codex, deduplicate)
         if targets:
             review_targets = planner.review_targets(items)
     except (KeyError, ValueError, RecursionError) as exc:
@@ -802,10 +882,14 @@ def _report(
             "input_rows": input_rows,
             "duplicate_rows": input_rows - len(items),
         }
+        if codex:
+            report["deduplication"].update(
+                input_codex_runs=len(codex), duplicate_codex_runs=len(codex) - len(codex_rows)
+            )
     if from_plan:
         report["execution"] = execution
-    if inference:
-        report["inference"] = planner.inference_usage(items)
+    if inference or codex:
+        report["inference"] = planner.inference_usage(items) | usage.summary(items, codex_rows)
     if rejections:
         report["rejections"] = planner.reply_rejection_counts(items)
     if targets:
@@ -889,6 +973,8 @@ def _row_contract(stream):
 
 def run(root, opts):
     action = opts.queue_action
+    if action == "usage":
+        return _export_usage(root, opts.tasks)
     if action == "report":
         return _report(
             sys.stdin.buffer,
@@ -896,7 +982,7 @@ def run(root, opts):
             from_plan=getattr(opts, "from_plan", False),
             rejections=getattr(opts, "rejections", False),
             targets=getattr(opts, "targets", False),
-            deduplicate=getattr(opts, "deduplicate", False),
+            deduplicate=getattr(opts, "deduplicate", True),
         )
     if action == "window":
         values = {name: getattr(opts, name, None) for name, _ in WINDOW_ARGS}
@@ -908,6 +994,14 @@ def run(root, opts):
         return _plan(root, opts)
     if getattr(opts, "task", None) is not None and not valid(opts.task, KEY["task"]):
         raise Problem("invalid_task")
+    if action == "record-codex":
+        return record_codex(
+            root,
+            opts.task,
+            opts.expect_version,
+            opts.expect_review,
+            usage.codex_turn(sys.stdin.buffer),
+        )
     if action == "receipt":
         return _receipt(root, opts)
     if action == "cases":

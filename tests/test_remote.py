@@ -239,6 +239,10 @@ def test_retry_same_offer_rejects_well_formed_reply_for_another_id(host, monkeyp
         {"metrics": []},
         {"metrics": {"unrecognized": 4}},
         {"metrics": {"prompt_tokens": "12"}},
+        {"metrics": {"cached_input_tokens": 0}},
+        {"metrics": {"cached_input_tokens": True, "prompt_tokens": 3}},
+        {"metrics": {"cached_input_tokens": -1, "prompt_tokens": 3}},
+        {"metrics": {"cached_input_tokens": 4, "prompt_tokens": 3}},
         {"metrics": {"output_tokens": True}},
         {"metrics": {"generation_ms": 2.5}},
         {"metrics": {"load_ms": -1}},
@@ -332,6 +336,8 @@ def test_usage_survives_interrupted_refresh_and_never_counts_a_read(
     host, queued, monkeypatch, replay
 ):
     metrics = METRICS | {"engine_reused": 1, "replayed": replay} if replay is not None else {}
+    if replay == 0:
+        metrics["cached_input_tokens"] = 128
     sent = []
 
     def worker(argv, payload, timeout):
@@ -382,6 +388,7 @@ def test_queue_usage_matches_run_and_rejects_corrupt_accounting(host, queued, mo
         host.db.execute(f"UPDATE relay_queue_usage SET {key}=?", (record[key],))
     for bad in (
         {"metrics": {"prompt_tokens": False}},
+        {"metrics": {"prompt_tokens": 2, "cached_input_tokens": 3}},
         {"metrics": {"replayed": 2}},
         {"metrics": {"secret": 6}},
         {"round_trip_ms": -1},

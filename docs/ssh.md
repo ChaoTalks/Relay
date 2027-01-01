@@ -46,7 +46,7 @@ This worker exits after one answer. Each review loads the model again, which can
 
 ### Keep the model loaded
 
-For several reviews in quick succession on a Linux GPU host you have to yourself, try [warm_worker.py](../examples/warm_worker.py). The first request loads the engine and subsequent requests reuse it. Each new offer ID gets a separate inference. Prefix caching is disabled. The worker does not start at boot or listen on a TCP port.
+For several reviews in quick succession on a Linux GPU host you have to yourself, try [warm_worker.py](../examples/warm_worker.py). The first request loads the engine and subsequent requests reuse it. Each new offer ID gets a separate inference. Prefix caching is off by default. The worker does not start at boot or listen on a TCP port.
 
 The default `Relay.pyz worker` installation already works this way. For a manual deployment, put both example Python files in the same trusted directory on the receiver. Use a private local directory for the startup lock and Unix socket. Keep the path short enough for Unix socket names and adapt the following paths to your installation.
 
@@ -67,6 +67,10 @@ SH
   chmod 700 qwen-warm
 )
 ```
+
+**To measure cached input**, upgrade Relay on the sender first. Older senders reject the extra metric. Add `--cache-usage` to either example worker's launcher to report vLLM's `num_cached_tokens` when available. The flag only changes reporting.
+
+To let the warm worker reuse matching prefixes between requests, add `--prefix-cache` to its launcher. Use both flags to [check the hit rate](dispatch.md#count-worker-and-codex-tokens-together). Wait for the previous listener to exit before switching flags. A warm engine can still report zero hits. A replay returns an existing answer without generating new tokens.
 
 Send with `--worker /opt/relay/qwen-warm --timeout 460`. Allow enough time for the first model load in your client as well. The worker handles one request at a time and exits after 90 idle seconds in this example. You can set the idle interval to 1–600 seconds. The process also exits after 32 distinct offers and has a 30-minute lifetime limit.
 
@@ -134,6 +138,8 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
   --worker /opt/relay/qwen-review --task sample-review --timeout 350 --codex
 ```
 
+To [measure both sides](dispatch.md#count-worker-and-codex-tokens-together), use a queued task and explicitly review its receipt instead. Direct `ssh --codex` bypasses queue accounting.
+
 Only a new reply starts Codex. The temporary session uses an empty working directory and a read-only file sandbox. Relay MCP exposes only `work_read` for those two tasks. If login fails or Codex exits early, the reply remains local. Find the ID with `exchange-status` and [ask Codex to check it later](../README.md#3-inspect-the-reply).
 
 ### Initiate the review in an existing MCP client
@@ -178,7 +184,8 @@ Upgrade the receiver before enabling `--echo-version` on the one-shot or warm ex
 
 | Field | Meaning |
 | --- | --- |
-| `prompt_tokens`, `output_tokens` | Input and output token counts. |
+| `prompt_tokens`, `output_tokens` | Input (including cache hits) and output token counts. |
+| `cached_input_tokens` | Input tokens served from the prefix cache. Requires `prompt_tokens` and cannot exceed it. Omit if unknown. |
 | `load_ms`, `generation_ms` | Load and generation times in milliseconds. The warm worker counts the initial engine load only. The one-shot script also counts template preparation in its load time. The sender's `round_trip_ms` includes SSH and process exit overhead. |
 | `engine_reused`, `replayed` | A value of 1 means the engine was already loaded or a previous answer was returned, respectively. |
 

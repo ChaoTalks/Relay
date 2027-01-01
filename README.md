@@ -214,6 +214,8 @@ Inspect the answer as in step 3. On the initial request, choose `--codex` to sta
 
 For multiple approved tasks, `queue plan` previews whether the batch can finish sooner after startup, inference and review. Supply your own time estimates. Use `--load-per-job` when every task reloads the model. Only add `--execute` when dispatch is authorized. A warm worker can reuse a loaded engine across a burst and exits after 90 idle seconds by default.
 
+If you dispatch a review through the queue, [read the worker and Codex token counts together](docs/dispatch.md#count-worker-and-codex-tokens-together). The report separates cached input from new work and counts overlapping exports once by default.
+
 Advanced guides · [Pair a device](docs/devices.md) · [Warm workers](docs/ssh.md#keep-the-model-loaded) · [Structured test cases](docs/ssh.md#generate-numeric-test-cases) · [Dispatch and cost reports](docs/dispatch.md) · [SSH protocol](docs/ssh.md)
 
 ## Security

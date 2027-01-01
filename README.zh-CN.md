@@ -214,6 +214,8 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
 
 攒了几项任务，交给远端一定更快吗？把模型加载、推理和本机复核各要多久填给 `queue plan`，先看估算结果。每项任务都得重新加载模型的话，加上 `--load-per-job`。确定要派发时才加 `--execute`。连续复核也可以让模型多留一会儿，默认空闲 90 秒后退出。
 
+通过队列派发的任务，可以[一起查看本地模型和 Codex 的用量](docs/dispatch.zh-CN.md#一起看本地模型和-codex-的用量)。报表会分开列出命中缓存的输入和实际新增的用量。同一份回件导出多次，合并时默认只算一次。
+
 [设备配对](docs/devices.zh-CN.md) · [连续复核](docs/ssh.zh-CN.md#连续复核时让模型保持加载) · [结构化测试用例](docs/ssh.zh-CN.md#生成数字测试用例) · [任务派发与成本报告](docs/dispatch.zh-CN.md)
 
 ## 安全与隐私

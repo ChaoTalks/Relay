@@ -377,7 +377,7 @@ def test_qwen4_setup_from_zipapp_and_pinned_retries(project, offline_pairing, id
     original = launcher.read_bytes()
     args = shlex.split(launcher.read_text().splitlines()[-1])
     assert args[1] == str(python) and args[args.index("--model") + 1] == str(model.resolve())
-    assert "--qwen4" in args
+    assert "--qwen4" in args and "--cache-usage" in args and "--prefix-cache" not in args
     events = [json.loads(line)[1] for line in calls.read_text().splitlines()]
     [sent] = [json.loads(data) for data in events if data.startswith("{")]
     assert set(sent) == {"files", "model", "python", "idle"}
@@ -465,6 +465,7 @@ REMOTE_PATHS = ("--model", "/weights", "--python", "/bin/python3")
         ("install", "--model", "/weights"),
         ("install", "--python", "/bin/python3"),
         ("install", "--qwen4"),
+        ("install", "--cache-usage"),
         ("install", "--regression-json"),
     ],
 )

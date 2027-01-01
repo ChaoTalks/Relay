@@ -622,13 +622,55 @@ Save the complete output from one `queue run` in a private local file named `run
 .agent-space/relay/relay queue report --from-plan --inference < plan.json
 ```
 
-**Merging exports from one project.** Put the original queue items in a single `{"items":[...]}` object. When recovering an item from a receipt, append only its non-null `usage` object. Keep the original run for attempts without a receipt. For example, if you saved the same run twice, use the following command.
+### Count worker and Codex tokens together
+
+When you run `.agent-space/relay/relay codex --task REVIEW_ID` on a queue reply with a saved worker measurement, Relay records the Codex usage locally. Use the **source task ID** to recover both sides after a restart. The following commands read existing records without starting a model.
 
 ```sh
-.agent-space/relay/relay queue report --deduplicate --inference --targets < merged.json
+.agent-space/relay/relay queue usage count-review |
+  .agent-space/relay/relay queue report --inference
 ```
 
-The default counts every row. With `--deduplicate`, `deduplication.input_rows` counts raw rows, `duplicate_rows` counts removed copies and `count` counts retained rows. Only identical, fully bound receipts collapse. Changed counters, conflicting IDs and whole receipt wrappers fail validation. Attempts without a review ID stay separate. Give independent retries their own task IDs. Keep projects separate, since the offline report cannot determine where the data came from. The 128-row and 256 KiB limits and plan validation apply before deduplication.
+Pass several source task IDs to `queue usage` to combine them. If a receipt lacks the original worker measurement, the command stops with `receipt_usage_unavailable`. Check the original run for that task.
+
+Compare `inference.by_source.worker` and `inference.by_source.codex`, then read `inference.combined` for the total. Each includes a record count (`records`) and the following figures.
+
+| Field | How to read it |
+| --- | --- |
+| `input_tokens`, `cached_input_tokens` | Total input and the portion served from cache. Cached input is already included. |
+| `uncached_input_tokens`, `output_tokens` | Input minus cached input, and the tokens generated. |
+| `total_tokens`, `new_tokens` | All input plus output, and uncached input plus output, respectively. |
+| `cache_hit_rate` | Cached input divided by total input across the records, as a fraction. |
+
+For example, 100 input tokens including 80 cache hits, plus 10 output tokens, give 110 total and 30 new tokens. These counts measure token volume. Prices and compute time can differ across models. If a required counter is missing, the affected figure is `null`. To measure worker hits, [enable cache reporting](ssh.md#keep-the-model-loaded).
+
+Direct SSH, interactive sessions and reviews outside this queue are not captured automatically. A missing record does not prove a free run. A CLI turn can include multiple model calls. Only the final turn counters are used. Reasoning tokens already included in output are never added again.
+
+**Already ran Codex separately?** For a single fresh `codex exec --ephemeral --json` review of this task, pipe its JSONL output into the following command. Substitute the actual source version and review ID. Keep any raw event files private.
+
+```sh
+.agent-space/relay/relay queue record-codex count-review \
+  --expect-version 1 --expect-review REVIEW_ID < review.jsonl
+```
+
+Relay stores the counters and a hash of the Codex session ID with the review. It never saves conversation text or raw session IDs in usage records and never searches your Codex history. Importing the same run again returns `recorded: false`. Only import a run you can attribute to this review. Don't run Codex again just to recover usage.
+
+### Merge overlapping exports
+
+For one project, concatenate the `items` arrays from `queue usage` or `queue run` and the `codex` arrays from `queue usage` into one object, `{"items":[...],"codex":[...]}`. For `queue receipt --usage`, add only the non-null `usage` object to `items`. Keep original run records for attempts without a receipt. Summaries alone can't tell you whether two exports overlap. If you have `jq`, you can merge two `queue usage` exports directly.
+
+```sh
+jq -s '{items: map(.items) | add, codex: map(.codex) | add}' first.json second.json |
+  .agent-space/relay/relay queue report --inference --targets
+```
+
+**Reports deduplicate by default.** Repeated copies of the same worker receipt count once, as do repeated copies of the same Codex run. Independent Codex runs on the same reply count separately. Conflicting IDs or counters and whole receipt wrappers fail validation. Attempts without a review ID stay separate. Give independent worker retries their own task IDs.
+
+Look under `deduplication` for worker rows received (`input_rows`) and removed (`duplicate_rows`). The top-level `count` covers retained worker rows. When Codex records are present, see `input_codex_runs` and `duplicate_codex_runs` for their separate counts.
+
+`--deduplicate` still works. Use `--no-deduplicate` only to reproduce the old per-row count. Never mix projects. The 128-record limit covers both arrays together. Size limits and plan checks apply before deduplication.
+
+### Read queue timings and worker counters
 
 The `--from-plan` option checks task order, pending reviews and time accounting, then summarizes `execution.items`. Use the following fields to avoid double counting.
 
@@ -641,7 +683,7 @@ The `--from-plan` option checks task order, pending reviews and time accounting,
 
 Use `queue report --rejections` to count rows whose `reason` is `invalid_reply`. It groups them by `reply_rejection`, including `unknown` for missing or unrecognized values. An empty report has `"rejections": {}`. Combine it with `--from-plan` and `--inference` as needed.
 
-Add `--inference` for model usage figures.
+The original `inference.fresh`, `prompt_tokens`, `output_tokens` and `warm_round_trip_ms` fields still cover the worker alone.
 
 - A generation counts as `fresh` only if the request was dispatched and the worker explicitly reported that it did not replay a reply. Input and output token totals have separate sample counts. Missing values remain unknown.
 - `warm_round_trip_ms` includes only fresh generations known to have reused an engine. P50 and P95 use the nearest-rank method. Both are `null` without samples. Round trips omit some device checks and local review costs.

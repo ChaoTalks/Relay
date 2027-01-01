@@ -5,7 +5,8 @@
 ## 尚未发布
 
 - [换个会话，仍能核对用量和验收依据](docs/dispatch.zh-CN.md#换个会话查上次用了多少-token)。`queue receipt --usage --evidence` 可按工单版本和回件编号在本机查询，省去简报和回件正文。
-- 同一项目多次导出的记录有重叠时，`queue report --deduplicate` 让相同的回件只算一次。用量或编号对不上就停止统计。
+- 合并同一项目的多份记录时，`queue report` 默认去重。用量或编号对不上就停止统计。需要按旧版逐行统计时，加 `--no-deduplicate`。
+- 用 `queue usage` 和 `queue report --inference` [一起看本地模型和 Codex 的用量](docs/dispatch.zh-CN.md#一起看本地模型和-codex-的用量)，分清命中缓存的输入、未命中的输入和输出。示例接收器可加 `--cache-usage` 上报命中量，常驻接收器可单独开启前缀缓存。
 - 接收机可以[单独检查工作目录](docs/ssh.zh-CN.md#连续复核时让模型保持加载)，不用加载模型。嵌入服务的接收器还可以记录剩余次数和退出原因。
 
 ## 0.7.0

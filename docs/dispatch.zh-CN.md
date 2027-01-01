@@ -624,13 +624,55 @@ JSON
 .agent-space/relay/relay queue report --from-plan --inference < plan.json
 ```
 
-**两次导出的记录有重叠怎么办？** 把同一项目的派发记录放进一个 `{"items":[...]}` 对象。从回件恢复的记录只取非空的 `usage`，别把整份回件放进去。没有回件的尝试仍从原始运行记录里取。
+### 一起看本地模型和 Codex 的用量
+
+队列已经保存了接收端用量时，运行 `.agent-space/relay/relay codex --task REVIEW_ID` 复核回件，Relay 就会把 Codex 的用量也记在发件机上。换个会话后，用**原工单号**就能查到两端的记录。下面两条命令都不会调用模型。
 
 ```sh
-.agent-space/relay/relay queue report --deduplicate --inference --targets < merged.json
+.agent-space/relay/relay queue usage count-review |
+  .agent-space/relay/relay queue report --inference
 ```
 
-默认每行都算。加上 `--deduplicate` 后，`deduplication.input_rows` 是原始行数，`duplicate_rows` 是去掉的行数，`count` 是实际统计的行数。只有工单、版本、设备、回件编号都齐全，且整条记录完全一致，才会合并。编号冲突、用量对不上、误传整份回件都会报错。没有回件编号的失败尝试逐次计入。独立重试请另用工单号。离线报表无法辨别记录来自哪个项目，别把不同项目混在一起。128 行、256 KiB 的上限和计划预算都在去重前核对。
+一次查几项，就在 `queue usage` 后面写多个工单号。如果有回件缺少接收端的用量记录，命令会报 `receipt_usage_unavailable`。这时要回头查那次派发的原始记录。
+
+看本地模型用 `inference.by_source.worker`，看 Codex 用 `inference.by_source.codex`，两端合计看 `inference.combined`。每组都有记录数 `records` 和以下几项。
+
+| 字段 | 怎么读 |
+| --- | --- |
+| `input_tokens`、`cached_input_tokens` | 总输入和其中命中缓存的部分。命中的 token 已经算在总输入里。 |
+| `uncached_input_tokens`、`output_tokens` | 扣掉缓存命中后还要处理的输入，以及模型生成的输出。 |
+| `total_tokens`、`new_tokens` | 前者用总输入加输出，后者只用未命中的输入加输出。 |
+| `cache_hit_rate` | 把各条记录里命中缓存的输入加起来，除以总输入。结果用小数表示。 |
+
+比如输入 100 个 token，其中 80 个命中缓存，输出 10 个。总用量是 110 个，新增用量是 30 个。不同模型的价格和计算开销不同，不能直接用这个数算账单。缺少必要的计数时，受影响的结果显示为 `null`。想知道本地模型命中了多少，请先[开启缓存用量上报](ssh.zh-CN.md#连续复核时让模型保持加载)。
+
+直接走 SSH、交互式对话和队列之外的复核都不会自动入账。没有记录，不代表没有消耗。Codex 一轮复核可能调用模型多次，Relay 只取这一轮结束时的计数。已经包含在输出里的推理 token 不会再加一次。
+
+**已经在 Relay 外面跑过 Codex？** 如果这次复核用的是单独新开的 `codex exec --ephemeral --json` 会话，可以把这一轮的 JSONL 输出交给下面的命令。将版本号和回件编号换成实际值。原始日志可能包含项目内容，请妥善保管。
+
+```sh
+.agent-space/relay/relay queue record-codex count-review \
+  --expect-version 1 --expect-review REVIEW_ID < review.jsonl
+```
+
+Relay 把计数和会话编号的哈希值关联到对应回件，不在用量记录中保存对话正文或原始会话编号，也不会翻查 Codex 历史。重复导入同一次复核会返回 `recorded: false`。只导入能确定属于这份回件的记录，不要为了补数据重新调用模型。
+
+### 两次导出的记录有重叠怎么办
+
+只合并同一项目的明细。把 `queue usage` 和 `queue run` 的 `items` 分别取出来拼成一个数组，再把各次 `queue usage` 的 `codex` 拼成另一个数组，放进同一个 `{"items":[...],"codex":[...]}` 对象。如果用的是 `queue receipt --usage`，只把非空的 `usage` 放进 `items`。没收到回件的尝试仍要保留原始运行记录。只剩汇总数字时，已经没法判断哪里重叠了。装了 `jq` 的话，可以直接把两份 `queue usage` 的输出合起来。
+
+```sh
+jq -s '{items: map(.items) | add, codex: map(.codex) | add}' first.json second.json |
+  .agent-space/relay/relay queue report --inference --targets
+```
+
+**报表默认去重。** 同一份回件、同一次 Codex 复核，重复导出都只算一次。确实请 Codex 复核了两遍，就算两次。编号冲突、用量对不上、误传整份回件都会报错。没有回件编号的失败尝试逐次计入。请本地模型独立再做一次时，另用工单号。
+
+想知道去掉了多少条，先看 `deduplication` 里的 `input_rows` 和 `duplicate_rows`。前者是原始派发行数，后者是去掉的重复行数，报表顶层的 `count` 是保留的派发行数。有 Codex 记录时，另看 `input_codex_runs` 和 `duplicate_codex_runs`。
+
+旧命令的 `--deduplicate` 仍然有效。需要按旧版逐行统计时，加 `--no-deduplicate`。离线报表无法辨别项目来源。两个数组合计最多 128 条。输入上限和计划预算都在去重前核对。
+
+### 看队列耗时和接收端用量
 
 `--from-plan` 会核对任务顺序、待复核清单和时间预算，再汇总 `execution.items`。算总耗时时，注意别把同一段时间加两次。
 
@@ -643,7 +685,7 @@ JSON
 
 想看哪些答复没通过校验，用 `queue report --rejections`。它只统计 `reason` 为 `invalid_reply` 的记录，按 `reply_rejection` 分类。缺少分类或分类不认识的，归到 `unknown`。没有被拒的回件时会看到 `"rejections": {}`。可以和 `--from-plan`、`--inference` 一起用。
 
-加 `--inference` 可以查看推理用量。
+`inference` 里原有的 `fresh`、`prompt_tokens`、`output_tokens` 和 `warm_round_trip_ms` 仍只统计接收端。
 
 - 只有实际发出请求，且接收端明确报告没有重放旧回复，才计入 `fresh`。输入和输出 token 各自统计总量和有效样本数。没上报不等于用了 0 个。
 - `warm_round_trip_ms` 只统计确认复用了引擎的新推理，按最近秩法计算 P50 和 P95。没有样本时两项均为 `null`。往返时间没有包含全部设备核验和本机复核开销。

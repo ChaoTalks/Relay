@@ -205,6 +205,8 @@ python3 -IB /path/to/Relay/install.py install --project . --client codex \
 
 `--setup-qwen4` 只通过 SSH 发送安装器、两个接收脚本和安装参数。新程序装在 Spark 的 `~/.relay-worker-qwen4/`，和默认接收端分开。已有的安装内容如果不一致，Relay 会停下来，不会覆盖。它也不会改 SSH 配置、开启进度同步或发送项目内容。接收端默认空闲 90 秒后退出，安装时可用 `--idle-seconds` 改成 1 到 600 秒。
 
+用这条命令新装的 Qwen4 接收端会把 vLLM 提供的缓存命中数带回 Mac。前缀缓存本身仍默认关闭。如果在 Spark 上单独运行 `worker` 安装接收端，先升级发件端，再加 `--cache-usage`。[查看两端的用量](docs/dispatch.zh-CN.md#一起看本地模型和-codex-的用量)。
+
 看到 `pairing.verified: true` 就配对好了。试发过题目的话，再[检查回件](#试发一道算术题)。如果允许 Codex 更新 `AGENTS.md`，可以用 `.agent-space/relay/relay auto on` 开启[本机自动交接](#自动交接)，再用 `.agent-space/relay/relay auto status` 查看设置。新开一个会话就能用。[发真实任务](docs/dispatch.zh-CN.md)需要另外授权。
 
 更想自己在 Spark 上装？给下面的 `worker` 命令加上 `--qwen4`。回到 Mac [指定接收程序配对](docs/devices.zh-CN.md#项目里的名字可以和-ssh-别名不同)时，填 `~/.relay-worker-qwen4/worker` 的完整路径，记得把 `~` 换成 Spark 上该用户的主目录。

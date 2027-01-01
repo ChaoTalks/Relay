@@ -42,6 +42,7 @@ def test_offline_review_config_and_prompt(tmp_path, monkeypatch, qwen4):
     assert review("brief")[0] == "ok"
     assert env["HF_HUB_OFFLINE"] == env["TRANSFORMERS_OFFLINE"] == "1"
     config = llm.call_args.kwargs
+    assert config["enable_prefix_caching"] is False
     template = llm.return_value.get_tokenizer.return_value.apply_chat_template.call_args
     assert not template.kwargs["enable_thinking"]
     messages = template.args[0]
@@ -60,6 +61,35 @@ def test_offline_review_config_and_prompt(tmp_path, monkeypatch, qwen4):
         assert config["gpu_memory_utilization"] == 0.60 and config["num_gpu_blocks_override"] == 256
         assert "tokenizer" not in config and "kv_cache_dtype" not in config
         assert [m["role"] for m in messages] == ["system", "user"]
+
+
+@pytest.mark.parametrize("cache_usage", [False, True])
+@pytest.mark.parametrize("prefix_cache", [False, True])
+def test_cache_reporting_is_independent_of_prefix_caching(
+    tmp_path, monkeypatch, cache_usage, prefix_cache
+):
+    llm = Mock()
+    monkeypatch.setattr(qwen.os, "environ", {"PATH": "/bin"})
+    monkeypatch.setitem(
+        sys.modules, "vllm", SimpleNamespace(LLM=llm, SamplingParams=SimpleNamespace)
+    )
+    sample = SimpleNamespace(text="ok", finish_reason="stop", token_ids=[3])
+    result = SimpleNamespace(prompt_token_ids=[1, 2], outputs=[sample])
+    llm.return_value.generate.return_value = [result]
+    review = qwen.load_generator(tmp_path, cache_usage=cache_usage, prefix_cache=prefix_cache)
+    assert llm.call_args.kwargs["enable_prefix_caching"] is prefix_cache
+    assert "cached_input_tokens" not in review("brief")[1]
+    for cached in (None, -1, True, 1.0, "1", 3):
+        result.num_cached_tokens = cached
+        assert "cached_input_tokens" not in review("brief")[1]
+    for cached in (0, 1, 2):
+        result.num_cached_tokens = cached
+        metrics = review("brief")[1]
+        assert metrics["prompt_tokens"] == 2 and metrics["output_tokens"] == 1
+        if cache_usage:
+            assert metrics["cached_input_tokens"] == cached
+        else:
+            assert "cached_input_tokens" not in metrics
 
 
 @pytest.mark.parametrize("header", [True, False])
@@ -108,7 +138,8 @@ def generated(answer="一次本地测试。"):
 
 
 @pytest.mark.parametrize("echo", [False, True])
-def test_qwen_cli_echo_version(tmp_path, monkeypatch, capfd, echo):
+@pytest.mark.parametrize("usage", [False, True])
+def test_qwen_cli_echo_version(tmp_path, monkeypatch, capfd, echo, usage):
     item = offer(version=37)
     generate = Mock(return_value=generated())
     monkeypatch.setattr(qwen, "generate", generate)
@@ -116,6 +147,8 @@ def test_qwen_cli_echo_version(tmp_path, monkeypatch, capfd, echo):
     monkeypatch.setattr(qwen.os, "dup2", Mock())
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(json.dumps(item).encode())))
     flags = ["--echo-version"] if echo else []
+    if usage:
+        flags.append("--cache-usage")
     monkeypatch.setattr(sys, "argv", ["qwen_worker.py", "--model", str(tmp_path), *flags])
 
     qwen.main()
@@ -126,7 +159,7 @@ def test_qwen_cli_echo_version(tmp_path, monkeypatch, capfd, echo):
         expected["version"] = item["version"]
     assert capfd.readouterr().out == json.dumps(expected) + "\n"
     generate.assert_called_once_with(
-        tmp_path.resolve(), item["brief"], regression_json=False, qwen4=False
+        tmp_path.resolve(), item["brief"], regression_json=False, qwen4=False, cache_usage=usage
     )
 
 
@@ -219,6 +252,7 @@ def test_cold_load_then_independent_review_for_identical_text(monkeypatch):
 
 def test_replay_has_no_new_work_and_does_not_share_mutable_results():
     answer, counts = generated()
+    counts["cached_input_tokens"] = 32
     generate = Mock(return_value=(answer, counts))
     loader = Mock(return_value=generate)
     session = Session(loader)
@@ -514,7 +548,14 @@ def test_check_state_is_local_read_only_and_rejects_execution_flags(tmp_path):
     ok = check()
     assert ok.returncode == 0 and not ok.stderr
     assert json.loads(ok.stdout) == {"state_directory": "ok"}
-    for flags in (["--listener", "0"], ["--idle-seconds", "90"], ["--model", state], ["--qwen4"]):
+    for flags in (
+        ["--listener", "0"],
+        ["--idle-seconds", "90"],
+        ["--model", state],
+        ["--qwen4"],
+        ["--cache-usage"],
+        ["--prefix-cache"],
+    ):
         invalid = check(*flags)
         assert invalid.returncode == 2 and not invalid.stdout
     assert not list(state.iterdir())

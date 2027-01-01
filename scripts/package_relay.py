@@ -93,6 +93,7 @@ FILES = (
     "local_mcp/team_packet.py",
     "local_mcp/team_source.py",
     "local_mcp/team_wake.py",
+    "local_mcp/usage.py",
     "local_mcp/verification.py",
 )
 
@@ -163,6 +164,7 @@ SOURCE_FILES = (
     "tests/test_dispatch.py",
     "tests/test_planner.py",
     "tests/test_queue_economics.py",
+    "tests/test_usage.py",
     "tests/test_routing_vectors.py",
 )
 

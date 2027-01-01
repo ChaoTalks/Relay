@@ -63,6 +63,7 @@ MODULES = (
     "team_packet",
     "team_source",
     "team_wake",
+    "usage",
     "verification",
 )
 # Earlier 0.7.0 manifests can predate the product guide or the translations.
@@ -174,6 +175,7 @@ def layout(client, installed=None):
         "local_mcp/team_packet.py",
         "local_mcp/team_source.py",
         "local_mcp/team_wake.py",
+        "local_mcp/usage.py",
     )
     runtime = (
         name
@@ -482,6 +484,7 @@ def worker(opts):
             str(opts.idle_seconds),
             *(["--regression-json"] if opts.regression_json else []),
             *(["--qwen4"] if opts.qwen4 else []),
+            *(["--cache-usage"] if opts.cache_usage else []),
         ]
     )
     data["worker"] = ("#!/bin/sh\nset -eu\numask 077\nexec " + cmd + "\n").encode()
@@ -651,6 +654,9 @@ def main():
     parser.add_argument("--model", type=Path)
     parser.add_argument("--python", type=Path)
     parser.add_argument("--idle-seconds", type=int, default=90)
+    parser.add_argument(
+        "--cache-usage", action="store_true", help="Report cached input tokens to upgraded senders"
+    )
     profile = parser.add_mutually_exclusive_group()
     profile.add_argument(
         "--setup-qwen4",
@@ -674,6 +680,8 @@ def main():
         parser.error("--host requires a nonempty SSH destination")
     if (opts.regression_json or opts.qwen4) and opts.action != "worker":
         parser.error("--regression-json and --qwen4 require the worker action")
+    if opts.cache_usage and opts.action != "worker":
+        parser.error("--cache-usage requires the worker action")
     if opts.setup_qwen4:
         if not opts.pair or not all(p and p.is_absolute() for p in (opts.model, opts.python)):
             parser.error(

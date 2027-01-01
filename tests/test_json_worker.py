@@ -122,14 +122,15 @@ def test_truncated_even_when_syntactically_complete(generate):
     assert generate(reason="length")[0] == "INVALID_JSON"
 
 
-@pytest.mark.parametrize("profile", ["regression_json", "qwen4"])
+@pytest.mark.parametrize("profile", ["regression_json", "qwen4", "cache_usage", "prefix_cache"])
 def test_distinct_session_and_child_flag(tmp_path, monkeypatch, profile):
     (tmp_path / "tokenizer-compat").mkdir()
     options = {profile: True}
     regular = warm.address(tmp_path, tmp_path, 90)
     path = warm.address(tmp_path, tmp_path, 90, **options)
-    other = "qwen4" if profile == "regression_json" else "regression_json"
-    assert path not in (regular, warm.address(tmp_path, tmp_path, 90, **{other: True}))
+    assert path != regular
+    for other in {"regression_json", "qwen4", "cache_usage", "prefix_cache"} - {profile}:
+        assert path != warm.address(tmp_path, tmp_path, 90, **{other: True})
     listener = MagicMock()
     listener.fileno.return_value = 12
     listener.getsockname.return_value = str(path)
@@ -348,9 +349,10 @@ def test_no_fallback_to_unqueued_or_failed_json(recorded):
 
 @pytest.mark.parametrize("structured,q4", [(False, False), (True, False), (False, True)])
 def test_single_use_worker_counts_as_a_fresh_cold_generation(monkeypatch, structured, q4):
-    def load(model, *, regression_json, qwen4):
+    def load(model, *, regression_json, qwen4, cache_usage):
         assert regression_json is structured
         assert qwen4 is q4
+        assert cache_usage is False
         return lambda brief: ("ok", {"prompt_tokens": 1, "output_tokens": 5, "generation_ms": 12})
 
     monkeypatch.setattr(qwen, "load_generator", load)

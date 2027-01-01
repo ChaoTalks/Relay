@@ -86,7 +86,10 @@ def test_report_opt_in_counts_per_field_and_only_times_confirmed_warm_calls(tmp_
     assert "inference" not in original
     result = queue(tmp_path, "report", "--inference", raw=raw)
     assert result == dispatch._report(io.BytesIO(raw), inference=True)
-    assert result.pop("inference") == {
+    inference = result.pop("inference")
+    assert inference.pop("combined")["new_tokens"] is None
+    assert inference.pop("by_source")["worker"]["input_tokens"] is None
+    assert inference == {
         "fresh": 9,
         "prompt_tokens": {"samples": 2, "total": 5},
         "output_tokens": {"samples": 3, "total": 2**31 + 5},
@@ -159,11 +162,13 @@ def test_deduplicate_uses_the_same_rows_for_every_aggregate(tmp_path):
     flags = ("report", "--inference", "--targets", "--rejections")
     expected = queue(tmp_path, *flags, raw=json.dumps({"items": originals}).encode())
     merged = json.dumps({"items": originals + [row, replay]}).encode()
-    default = queue(tmp_path, *flags, raw=merged)
-    assert "deduplication" not in default and default["count"] == 7
-    assert default["inference"]["fresh"] == 5
-    result = queue(tmp_path, *flags, "--deduplicate", raw=merged)
+    legacy = queue(tmp_path, *flags, "--no-deduplicate", raw=merged)
+    assert "deduplication" not in legacy and legacy["count"] == 7
+    assert legacy["inference"]["fresh"] == 5
+    result = queue(tmp_path, *flags, raw=merged)
+    assert result == queue(tmp_path, *flags, "--deduplicate", raw=merged)
     assert result.pop("deduplication") == {"input_rows": 7, "duplicate_rows": 2}
+    assert expected.pop("deduplication") == {"input_rows": 5, "duplicate_rows": 0}
     assert result == expected
     assert result["receipts"]["replay"] == 1
     assert result["inference"]["fresh"] == 4
@@ -196,7 +201,7 @@ def test_deduplication_rejects_wrappers_and_missing_review_ids(extra):
     } | extra
     raw = json.dumps({"items": [row]}).encode()
     with pytest.raises(Problem, match="invalid_queue_report"):
-        dispatch._report(io.BytesIO(raw), inference=True, deduplicate=True)
+        dispatch._report(io.BytesIO(raw), inference=True)
 
 
 def test_deduplication_never_bypasses_input_limits():
@@ -263,6 +268,8 @@ def test_explain_uses_eligible_jobs_without_changing_admission(tmp_path, monkeyp
 def test_interrupted_execution_separates_observed_time_from_review_reservation(tmp_path):
     item = {
         "task": "first",
+        "version": 1,
+        "device": "lab",
         "status": "review",
         "route": "codex",
         "review": "relay-one",
@@ -324,6 +331,7 @@ def test_interrupted_execution_separates_observed_time_from_review_reservation(t
         dict(plan, items=[]),
         dict(plan, eligible=["first", "third", "second"]),
         dict(plan, execution=None),
+        dict(plan, execution=dict(execution, codex=[{}])),
         dict(plan, execution={"items": []}),
         dict(plan, execution=dict(execution, elapsed_ms=True)),
         dict(plan, execution=dict(execution, over_budget_ms=0)),
@@ -335,7 +343,7 @@ def test_interrupted_execution_separates_observed_time_from_review_reservation(t
             dispatch._report(io.BytesIO(json.dumps(bad).encode()), from_plan=True)
 
 
-def plan_report(items, pending, reserved, stop=None, *, missing=False):
+def plan_report(items, pending, reserved, stop=None, *, missing=False, deduplicate=True):
     """Build an otherwise balanced plan, including the serial runner's unclaimed tail."""
     claimed = ["lost"] if missing else []
     unclaimed = ["later"] if stop else []
@@ -354,7 +362,9 @@ def plan_report(items, pending, reserved, stop=None, *, missing=False):
             "stop_reason": stop,
         },
     }
-    return dispatch._report(io.BytesIO(json.dumps(plan).encode()), from_plan=True)
+    return dispatch._report(
+        io.BytesIO(json.dumps(plan).encode()), from_plan=True, deduplicate=deduplicate
+    )
 
 
 @pytest.mark.parametrize(
@@ -389,7 +399,8 @@ def test_report_cannot_lose_a_pending_review(fields, from_plan):
         (2, 3, None, None),
     ],
 )
-def test_report_rejects_impossible_per_job_reservations(count, reserved, stop, tail):
+@pytest.mark.parametrize("dedup", [True, False])
+def test_report_rejects_impossible_per_job_reservations(count, reserved, stop, tail, dedup):
     rows = [
         {"task": f"item{i}", "status": "review", "route": "codex", "review": "reply"}
         for i in range(count)
@@ -397,15 +408,40 @@ def test_report_rejects_impossible_per_job_reservations(count, reserved, stop, t
     if tail == "checked":
         rows.append({"task": "last", "status": "checked", "route": "verified", "intent": "check"})
     with pytest.raises(Problem, match="invalid_queue_report"):
-        plan_report(rows, ["reply"] if count else [], reserved, stop, missing=tail == "missing")
+        plan_report(
+            rows,
+            ["reply"] if count else [],
+            reserved,
+            stop,
+            missing=tail == "missing",
+            deduplicate=dedup,
+        )
 
 
 def test_report_counts_review_cost_per_job_and_allows_immediate_stop_on_mismatch():
-    checked = {"task": "one", "status": "checked", "route": "verified", "intent": "check"}
-    review = {"task": "two", "status": "review", "route": "codex", "review": "reply"}
+    checked = {
+        "task": "one",
+        "version": 1,
+        "device": "lab",
+        "status": "checked",
+        "route": "verified",
+        "intent": "check",
+        "review": "first",
+    }
+    review = {
+        "task": "two",
+        "version": 1,
+        "device": "lab",
+        "status": "review",
+        "route": "codex",
+        "review": "reply",
+    }
     stopped = plan_report([checked, review], ["reply"], 0, "unbudgeted_review")
     assert stopped["execution"]["unclaimed"] == 1
     assert stopped["pending_reviews"] == ["reply"]
-    paid = plan_report([review, dict(review, task="three")], ["reply"], 4)
+    rows = [review, dict(review, task="three")]
+    with pytest.raises(Problem, match="invalid_queue_report"):
+        plan_report(rows, ["reply"], 4)
+    paid = plan_report(rows, ["reply"], 4, deduplicate=False)
     assert paid["execution"]["reserved_review_ms"] == 4
     assert paid["pending_reviews"] == ["reply"] and paid["next_actions"] == {"verify": 2}

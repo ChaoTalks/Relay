@@ -5,7 +5,8 @@
 ## Unreleased
 
 - [Recover queue usage and check the original evidence](docs/dispatch.md#recover-the-original-usage-after-a-restart) by task version and review ID. `queue receipt --usage --evidence` reads locally and omits the brief and reply text.
-- Count exact copies once with `queue report --deduplicate` when combining exports from the same project. Conflicting receipts stop the report.
+- `queue report` now counts exact copies once by default when merging exports from one project. Conflicting receipts stop the report. Use `--no-deduplicate` for the previous per-row count.
+- [See worker and Codex usage together](docs/dispatch.md#count-worker-and-codex-tokens-together) with `queue usage` and `queue report --inference`. Compare cached input, uncached input and output. The example workers support `--cache-usage`, and the warm worker can enable prefix caching separately.
 - [Check the warm worker's state directory](docs/ssh.md#keep-the-model-loaded) without loading a model. Embedded listeners can report remaining capacity and why a session ended.
 
 ## 0.7.0

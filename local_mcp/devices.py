@@ -40,7 +40,7 @@ else:
         for name in ("install.py", "examples/qwen_worker.py", "examples/warm_worker.py"):
             (base / name).write_bytes(request["files"][name].encode("utf-8"))
         proc = subprocess.run([
-            sys.executable, "-IB", str(base / "install.py"), "worker", "--qwen4",
+            sys.executable, "-IB", str(base / "install.py"), "worker", "--qwen4", "--cache-usage",
             "--model", str(model), "--python", request["python"],
             "--idle-seconds", str(request["idle"]),
         ], capture_output=True, stdin=subprocess.DEVNULL, timeout=25)

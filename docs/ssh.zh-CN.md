@@ -46,7 +46,7 @@ SH
 
 ### 连续复核时让模型保持加载
 
-如果短时间内有好几项要看，而且这台 Linux 推理机只有你在用，可以换成 [warm_worker.py](../examples/warm_worker.py)。第一次请求会加载模型，接下来的请求共用这份已加载的模型。每个新编号都要独立推理，前缀缓存已关闭。程序不会开机自启，也不监听 TCP 端口。
+如果短时间内有好几项要看，而且这台 Linux 推理机只有你在用，可以换成 [warm_worker.py](../examples/warm_worker.py)。第一次请求会加载模型，接下来的请求共用这份已加载的模型。每个新编号都要独立推理，前缀缓存默认关闭。程序不会开机自启，也不监听 TCP 端口。
 
 用 `Relay.pyz worker` 安装的默认程序已经支持这种用法。如果自己部署，请把两个示例 Python 文件放在接收机上的同一可信目录，另建一个私有目录存放启动锁和 Unix 套接字。路径尽量短，以免超出套接字路径长度限制。按实际情况替换下面的路径。
 
@@ -67,6 +67,10 @@ SH
   chmod 700 qwen-warm
 )
 ```
+
+**想看输入里有多少命中了缓存？** 先升级发件机上的 Relay，旧版会拒收多出来的字段。再给单次或常驻接收器的启动脚本加上 `--cache-usage`。vLLM 提供 `num_cached_tokens` 时，接收器就会把这个数带回来。这个选项只管上报。
+
+要让常驻接收器复用不同请求里相同的前缀，另加 `--prefix-cache`。两个开关一起用，就能在[两端用量报表](dispatch.zh-CN.md#一起看本地模型和-codex-的用量)里查命中率。改开关前先等旧进程退出。引擎已经加载，缓存命中仍可能是零。重放则是直接取回旧答复，不产生新推理。
 
 发送时把参数换成 `--worker /opt/relay/qwen-warm --timeout 460`。首次加载最慢，客户端也要留够时间。程序一次只处理一项，空闲 90 秒后退出。空闲时间可设为 1 至 600 秒。处理完 32 个不同的交接编号后也会退出，进程最长运行 30 分钟。
 
@@ -134,6 +138,8 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
   --worker /opt/relay/qwen-review --task sample-review --timeout 350 --codex
 ```
 
+如果要[一起看两端的用量](dispatch.zh-CN.md#一起看本地模型和-codex-的用量)，请先把任务放进队列，收到回件后再请 Codex 复核。直接用 `ssh --codex` 不经过队列，也就没有这笔记录。
+
 只有新回件才会启动 Codex。临时会话使用空工作目录和只读文件沙箱。Relay MCP 只允许用 `work_read` 读取这两项任务。即使 Codex 没登录或中途退出，回件也还在本机。用 `exchange-status` 找到编号后，可以[单独请 Codex 核对](../README.zh-CN.md#3-查看回件并复核)。
 
 ### 由现有的 MCP 客户端发起
@@ -178,7 +184,8 @@ python3 -IB local_mcp/pair.py --project "$P" ssh --host my-spark \
 
 | 字段 | 怎么读 |
 | --- | --- |
-| `prompt_tokens`、`output_tokens` | 输入、输出的 token 数。 |
+| `prompt_tokens`、`output_tokens` | 输入、输出的 token 数。输入已包含命中缓存的部分。 |
+| `cached_input_tokens` | 命中前缀缓存的输入 token 数。要同时提供 `prompt_tokens`，命中数不能超过总输入。拿不到时省略。 |
 | `load_ms`、`generation_ms` | 加载和生成用时，单位为毫秒。连续复核只在首次加载引擎时计入加载时间，单次脚本还计入模板准备时间。本机测得的 `round_trip_ms` 另含 SSH 和进程退出时间。 |
 | `engine_reused`、`replayed` | 前者为 1 表示沿用了已加载的引擎，后者为 1 表示直接取回了旧答案。 |
 
