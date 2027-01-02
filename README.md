@@ -46,6 +46,7 @@ We stopped at human approval. Neither service was edited and the six proposed ch
 
 | When something changes | What your team can do |
 | --- | --- |
+| Several chats are working on one local project | [Choose one chat to collect results and next steps](docs/coordination.md). The others discuss trade-offs first and bring you unresolved questions or requests for approval. |
 | The interface looks identical but an assertion fails | [Test each branch against the other service’s baseline](local_mcp/README.md#two-services-in-separate-repositories) to isolate a regression. [See a cross-repository example](docs/dispatch.md#one-assertion-two-repositories). |
 | Each upgrade passes alone and only the pair fails | Inspect the mismatch or [have one agent propose a fix and the other review it](local_mcp/README.md#when-only-the-pair-fails). A veto stops the exchange. An agreed fix still needs approval. [See a real veto](docs/dispatch.md#one-proposal-one-review). |
 | A teammate needs a second opinion | Send a scoped brief through a [shared folder](docs/folder.md#connect-the-reviewing-agent) or [SSH](#ssh-worker). The reply stays tied to the version reviewed. |

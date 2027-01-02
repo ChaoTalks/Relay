@@ -130,7 +130,9 @@ def queue_review(root, review, scoped):
             except (Problem, sqlite3.Error, ValueError, OSError):
                 counters = None
         if counters is None:
-            print("Codex usage unavailable. Do not rerun the review for accounting.", file=sys.stderr)
+            print(
+                "Codex usage unavailable. Do not rerun the review for accounting.", file=sys.stderr
+            )
         if answer.is_file():
             print(answer.read_text(encoding="utf-8"), end="")
         return status
@@ -618,6 +620,10 @@ def main():
     add_memory_parser(cmd)
     add_team_parser(cmd)
     add_auto_parser(cmd)
+    if Path(__file__).with_name("coord.py").is_file():
+        from local_mcp import coord
+
+        coord.add_parser(cmd)
     from local_mcp import devices, dispatch, folder, http_bridge, peer, remote
 
     for module in (devices, dispatch, folder, http_bridge, peer, remote):
@@ -668,6 +674,7 @@ def main():
     root = opts.project.resolve(strict=True)
     if opts.cmd in (
         "discover",
+        "coord",
         "auto",
         "pause",
         "continue",
@@ -702,7 +709,12 @@ def main():
                 if opts.run and result.get("execution", {}).get("status") != "passed":
                     raise SystemExit(1)
                 return
-            if opts.cmd == "auto":
+            if opts.cmd == "coord":
+                try:
+                    result = coord.run(root, opts)
+                except KeyboardInterrupt:
+                    raise SystemExit(130) from None
+            elif opts.cmd == "auto":
                 from local_mcp import automatic_handoff
 
                 result = automatic_handoff.run(root, opts)

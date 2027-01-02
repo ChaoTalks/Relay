@@ -166,6 +166,13 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
     # the manifest also matches the corresponding older installation.
     for additions in (
         (
+            "local_mcp/coord.py",
+            "local_mcp/coord_cases.py",
+            "local_mcp/coord_view.py",
+            "docs/coordination.md",
+            "docs/coordination.zh-CN.md",
+        ),
+        (
             "local_mcp/team_discover.py",
             "local_mcp/team_integrate.py",
             "local_mcp/team_listen.py",
@@ -242,6 +249,7 @@ def test_offline_one_file_install_reversible_without_source(project):
         assert state["ok"] and state["changed"] is changed
         assert state["checks"] == {"mcp_read": True, "local_reply": True}
         assert not state["network"]
+    subprocess.run([project / LAUNCHER, "coord", "--help"], check=True, timeout=20)
     assert not (project / ".agent-space/workspace.sqlite3").exists()
     package.unlink()
     installed = project / ".agent-space/relay/install.py"

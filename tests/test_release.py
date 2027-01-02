@@ -121,12 +121,11 @@ def test_private_data_stays_out_of_zip(tmp_path, tree, source):
             "INSTALL.zh-CN.md",
             "assets/relay.svg",
             "local_mcp/desk.html",
-            "local_mcp/remote.py",
         ):
             assert "Relay/" + path in bundle.namelist()
         assert {p for p in bundle.namelist() if p.startswith("Relay/docs/")} == {
             f"Relay/docs/{name}{suffix}"
-            for name in ("connector", "devices", "dispatch", "folder", "ssh")
+            for name in ("connector", "coordination", "devices", "dispatch", "folder", "ssh")
             for suffix in (".md", ".zh-CN.md")
         }
         assert [p for p in bundle.namelist() if p.startswith("Relay/examples/")] == [
@@ -134,7 +133,9 @@ def test_private_data_stays_out_of_zip(tmp_path, tree, source):
             "Relay/examples/qwen_worker.py",
             "Relay/examples/warm_worker.py",
         ]
-        assert ("Relay/tests/test_remote.py" in bundle.namelist()) is source
+        for name in ("remote", "coord", "coord_cases", "coord_view"):
+            assert f"Relay/local_mcp/{name}.py" in bundle.namelist()
+            assert (f"Relay/tests/test_{name}.py" in bundle.namelist()) is source
         for name in ("启动接力台.command", "local_mcp/pair.py"):
             assert bundle.getinfo("Relay/" + name).external_attr >> 16 == 0o100755
     with pytest.raises(FileExistsError):
