@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -62,6 +63,40 @@ def counterexample(code, log, invariant):
     return {"invariant": invariant, "steps": trace}
 
 
+def invoke(jar, work, name, *, dump=False):
+    cmd = [
+        "java",
+        "-Xmx256m",
+        "-XX:+UseParallelGC",
+        "-cp",
+        str(jar),
+        "tlc2.TLC",
+        "-workers",
+        "1",
+        "-seed",
+        "42",
+        "-fp",
+        "0",
+        "-noGenerateSpecTE",
+    ]
+    if dump:
+        cmd.extend(["-dump", "reachable"])
+    return subprocess.run(
+        [*cmd, f"{name}.tla"],
+        cwd=work,
+        timeout=60,
+        check=False,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        env={
+            k: v
+            for k, v in os.environ.items()
+            if k not in {"CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"}
+        },
+    )
+
+
 def check(jar, name, fault=None):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -72,37 +107,7 @@ def check(jar, name, fault=None):
             raise ValueError(f"Expected a single unmodified Fault in {name}.cfg")
         cfg = cfg.replace('"none"', json.dumps(fault or "none"))
         (work / f"{name}.cfg").write_text(cfg)
-        cmd = [
-            "java",
-            "-Xmx256m",
-            "-XX:+UseParallelGC",
-            "-cp",
-            str(jar),
-            "tlc2.TLC",
-            "-workers",
-            "1",
-            "-seed",
-            "42",
-            "-fp",
-            "0",
-            "-noGenerateSpecTE",
-        ]
-        if not fault:
-            cmd.extend(["-dump", "reachable"])
-        result = subprocess.run(
-            [*cmd, f"{name}.tla"],
-            cwd=work,
-            timeout=60,
-            check=False,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            env={
-                k: v
-                for k, v in os.environ.items()
-                if k not in {"CLASSPATH", "JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS"}
-            },
-        )
+        result = invoke(jar, work, name, dump=not fault)
         log = result.stdout
         if fault:
             return counterexample(result.returncode, log, CONTROLS[name][fault])
@@ -115,14 +120,20 @@ def check(jar, name, fault=None):
         return {"generated": generated, "distinct": distinct, "replay": observed}
 
 
-def run(source):
+@contextmanager
+def verified_jar(source):
     # Execute only the bytes we actually hashed, even if source is later replaced.
-    report = {}
     with tempfile.TemporaryDirectory() as tmp:
         jar = Path(tmp) / "tla2tools.jar"
         shutil.copyfile(source, jar)
         if hashlib.sha256(jar.read_bytes()).hexdigest() != SHA256:
             raise ValueError("Expected the official v1.8.0 tla2tools.jar (see formal/README.md)")
+        yield jar
+
+
+def run(source):
+    report = {}
+    with verified_jar(source) as jar:
         for name, faults in CONTROLS.items():
             report[name] = {"model_sha256": model_digest(name), **check(jar, name)}
             report[name]["controls"] = {f: check(jar, name, f) for f in faults}

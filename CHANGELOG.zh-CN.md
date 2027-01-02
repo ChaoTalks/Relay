@@ -4,6 +4,7 @@
 
 ## 尚未发布
 
+- Agent Council 可以在开工前用 TLA+ 检查两位顾问对规则的理解。两边说法不一时，列出最短的分歧场景。说法一致后，起草共享验收用例，仍由人确认。用法见源码里的 `formal/README.zh-CN.md`。
 - 开发者可以用 TLA+ 离线检查派发、同步和 Agent Council 的协作规则，再用 Relay 代码回放关键场景。用法见源码里的 `formal/README.zh-CN.md`。
 - [换个会话，仍能核对用量和验收依据](docs/dispatch.zh-CN.md#换个会话查上次用了多少-token)。`queue receipt --usage --evidence` 可按工单版本和回件编号在本机查询，省去简报和回件正文。
 - 合并同一项目的多份记录时，`queue report` 默认去重。用量或编号对不上就停止统计。需要按旧版逐行统计时，加 `--no-deduplicate`。

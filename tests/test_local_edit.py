@@ -237,3 +237,80 @@ def test_consult_requires_local_opt_in(project, transport):
     with pytest.raises(agent.Refused, match="invalid_input"):
         agent.edit(project, b'{"stage":"review","task":"mac","peer":"spark"}')
     transport.assert_not_called()
+
+
+POLICY = {
+    "stage": "policy",
+    "task": "client",
+    "peer": "peer",
+    "events": ["pay", "expire"],
+    "depth": 3,
+}
+OPINION = {
+    "choice": "B",
+    "assumption": "Payment can arrive after expiry",
+    "A": [{"result": "pending", "next": [1, 0]}, {"result": "paid", "next": [1, 1]}],
+    "B": [{"result": False, "next": [0, 0]}],
+}
+
+
+def test_policy_is_read_only_and_uses_event_width(project, transport, monkeypatch):
+    project.consult = True
+    monkeypatch.setattr(agent, "save", lambda *_: pytest.fail("unexpected write"))
+    client = transport.return_value
+    client.getresponse.return_value = response(json.dumps(OPINION))
+    assert agent.edit(project, json.dumps(POLICY).encode()) == OPINION
+    client.request.assert_called_once()
+    schema = json.loads(client.request.call_args.args[2])["structured_outputs"]["json"]
+    assert set(schema["required"]) == OPINION.keys()
+    assert schema["properties"]["choice"]["enum"] == ["A", "B", "inspect"]
+    for key in ("A", "B"):
+        table = schema["properties"][key]
+        assert (table["minItems"], table["maxItems"]) == (1, 6)
+        state = table["items"]
+        assert state["additionalProperties"] is False
+        targets = state["properties"]["next"]
+        assert targets["minItems"] == targets["maxItems"] == len(POLICY["events"])
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"depth": True},
+        {"depth": 0},
+        {"depth": 6},
+        {"events": []},
+        {"events": ["a", "a"]},
+        {"events": ["a", "b", "c", "d", "e"]},
+        {"events": ["bad label"]},
+        {"events": [1]},
+    ],
+)
+def test_policy_invalid_bounds_never_request(project, transport, bad):
+    project.consult = True
+    with pytest.raises(agent.Refused, match="invalid_input"):
+        agent.edit(project, json.dumps(POLICY | bad).encode())
+    transport.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        [],
+        OPINION["B"] * 7,
+        [{"result": "paid", "next": [0]}],
+        [{"result": "paid", "next": [0, 1]}],
+        [{"result": "paid", "next": [0, False]}],
+        [{"result": "paid", "next": [0, -1]}],
+        [{"result": "paid", "next": [0, 0], "edits": []}],
+        [{"result": True, "next": [0, 0]}],
+        [{"result": "unsafe path", "next": [0, 0]}],
+        [{"result": "x" * 33, "next": [0, 0]}],
+    ],
+)
+def test_policy_invalid_reply_rejected_without_retry(project, transport, bad):
+    project.consult = True
+    transport.return_value.getresponse.return_value = response(json.dumps(OPINION | {"B": bad}))
+    with pytest.raises(agent.Refused, match="invalid_opinion"):
+        agent.edit(project, json.dumps(POLICY).encode())
+    assert transport.call_count == 1

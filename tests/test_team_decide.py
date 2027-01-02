@@ -1,6 +1,7 @@
 """One operator, two isolated workspaces. Real stdin, sync, edits and acceptance."""
 
 import json
+import os
 import shutil
 import sys
 import tomllib
@@ -174,6 +175,68 @@ def test_draft_calls_only_advisors_and_never_authorizes_an_edit(rollout, monkeyp
     write(cases=True)
     run("--draft-cases", error="invalid_case_draft")
     assert len(calls) == 2 and [p.read_bytes() for p in files] == before
+
+
+def test_policy_counterexample_needs_fresh_approval_and_reaches_both_probes(rollout, monkeypatch):
+    from formal.policy import draft
+
+    run, write, files = rollout
+    definition = tomllib.loads(CASES)
+    policy = {
+        key: [{"result": value, "next": [1, 2]} for value in (False, "cursor", extra)]
+        for key, extra in (("A", "newfield"), ("B", False))
+    }
+    scenario = {
+        "question": definition["question"],
+        "options": definition["options"],
+        "events": ["cursor", "newfield"],
+        "depth": 1,
+        "proposals": {
+            "web": dict(policy, choice="A", assumption="Keep new fields."),
+            "export": dict(policy, choice="B", assumption="Reject unknown fields."),
+        },
+    }
+    if jar := os.environ.get("RELAY_TLA_JAR"):
+        from scripts import check_council, check_tla
+
+        with check_tla.verified_jar(jar) as checked:
+            result = draft(scenario, verify=lambda *a: check_council.verify(checked, *a))
+        assert result["tlc"]["SameOptions"] == "counterexample"
+    else:
+        result = draft(scenario)
+    assert result["action"] == "drafted" and "expect" not in result
+    rows = result["cases"]
+    ids = {row["input"]: row["id"] for row in rows}
+
+    def adapt(script):
+        # Replace fixture case IDs only. The schema field named 'extra' stays intact.
+        return (
+            script.replace("'known'", repr(ids["cursor"]))
+            .replace("'extra':", repr(ids["newfield"]) + ":")
+            .replace("== ['extra']", f"== [{ids['newfield']!r}]")
+        )
+
+    module = sys.modules[__name__]
+    header = CASES.partition("[[cases]]")[0]
+    monkeypatch.setattr(module, "CASE_EDIT", adapt(CASE_EDIT))
+    monkeypatch.setattr(module, "PROBE", adapt(PROBE))
+    before = [p.read_bytes() for p in files]
+    common = [row for row in rows if row["input"] == "cursor"]
+    monkeypatch.setattr(module, "CASES", header + team_cases.fragment(common))
+    write(cases=True, export_probe=PROBE)
+    pin = run()["expect"]
+    monkeypatch.setattr(module, "CASES", header + team_cases.fragment(rows))
+    write(cases=True, export_probe=PROBE)
+    run("--choose", "B", "--confirm", pin, error="team_confirmation_changed")
+    preview = run()
+    assert preview["cases"] == rows and preview["expect"] != pin
+    assert [p.read_bytes() for p in files] == before
+    outcome = run("--choose", "B", "--confirm", preview["expect"])
+    assert outcome["action"] == "delivered", outcome
+    web, export = (outcome["services"][name] for name in ("web", "export"))
+    assert web["acceptance"] == export["acceptance"]
+    assert export["attempts"][0]["failed_cases"] == [ids["newfield"]]
+    assert all(json.loads(p.read_text())["response"]["extra"] is False for p in files)
 
 
 def test_project_failure_stops_before_probe(rollout, monkeypatch):

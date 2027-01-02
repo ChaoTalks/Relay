@@ -1,0 +1,39 @@
+{
+  "events": ["pending", "paid"],
+  "depth": 3,
+  "question": "Which copy of an order ID wins across pages?",
+  "options": {
+    "A": "Keep the first status for the order.",
+    "B": "Keep the last status for the order."
+  },
+  "proposals": {
+    "client": {
+      "choice": "A",
+      "assumption": "Customers should see a stable list as they scroll.",
+      "A": [
+        {"result": false, "next": [1, 2]},
+        {"result": "pending", "next": [1, 1]},
+        {"result": "paid", "next": [2, 2]}
+      ],
+      "B": [
+        {"result": false, "next": [1, 2]},
+        {"result": "pending", "next": [1, 2]},
+        {"result": "paid", "next": [1, 2]}
+      ]
+    },
+    "exporter": {
+      "choice": "B",
+      "assumption": "An export should reflect recent changes to orders.",
+      "A": [
+        {"result": false, "next": [1, 2]},
+        {"result": "pending", "next": [1, 1]},
+        {"result": "paid", "next": [2, 2]}
+      ],
+      "B": [
+        {"result": false, "next": [1, 2]},
+        {"result": "pending", "next": [1, 2]},
+        {"result": "paid", "next": [1, 2]}
+      ]
+    }
+  }
+}

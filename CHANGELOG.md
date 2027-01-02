@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Agent Council can now check two advisors’ business rules with TLA+ before editing. The optional source tool finds a short disagreement, drafts shared cases when both interpretations align and leaves approval with the operator. See `formal/README.md`.
 - Developers can check dispatch, sync and Agent Council protocols offline with TLA+ and replay selected decisions against Relay. See `formal/README.md` in the source checkout.
 - [Recover queue usage and check the original evidence](docs/dispatch.md#recover-the-original-usage-after-a-restart) by task version and review ID. `queue receipt --usage --evidence` reads locally and omits the brief and reply text.
 - `queue report` now counts exact copies once by default when merging exports from one project. Conflicting receipts stop the report. Use `--no-deduplicate` for the previous per-row count.

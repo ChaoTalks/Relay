@@ -129,11 +129,16 @@ def test_private_data_stays_out_of_zip(tmp_path, tree, source):
             for name in ("connector", "devices", "dispatch", "folder", "ssh")
             for suffix in (".md", ".zh-CN.md")
         }
-        assert [p for p in bundle.namelist() if p.startswith("Relay/examples/")] == [
+        examples = [
             "Relay/examples/local_edit.py",
             "Relay/examples/qwen_worker.py",
             "Relay/examples/warm_worker.py",
         ]
+        if source:
+            examples.append("Relay/examples/__init__.py")
+        assert [p for p in bundle.namelist() if p.startswith("Relay/examples/")] == examples
+        for tool in ("scripts/check_council.py", "formal/Business.tla", "formal/orders.json"):
+            assert ("Relay/" + tool in bundle.namelist()) is source
         assert ("Relay/tests/test_remote.py" in bundle.namelist()) is source
         for name in ("启动接力台.command", "local_mcp/pair.py"):
             assert bundle.getinfo("Relay/" + name).external_attr >> 16 == 0o100755

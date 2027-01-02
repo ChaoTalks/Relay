@@ -38,6 +38,8 @@ Relay stopped at `awaiting_confirmation`. The preview included six proposed chec
 
 For an ongoing rollout, [downstream listeners](local_mcp/README.md#wake-downstream-agents-and-send-code-for-review) can poll for verified changes. A listener stops when confirmation is needed. For a joint decision, use the shared approval flow in place of individual edit approvals. Run the integration listener separately to check arriving review branches. Your team still reviews and merges the code.
 
+**When order matters, check the sequence.** A client and an exporter both recommend keeping the first copy of an order. One of them still switches to “paid” if that status appears twice. An optional TLA+ check in the source checkout can surface the three-page example before either editor starts. It compares the advisors’ proposed rules. You still need probes to check the code.
+
 ## When only the combination fails
 
 A real example from Relay involved a worker and a mailbox. Both could add an `[AI review]` label. Each upgrade alone produced one label. Together they produced two.

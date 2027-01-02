@@ -33,3 +33,44 @@ Run from the directory containing `pyproject.toml`. The last command uses the us
 The sync progress property assumes eventual delivery and a reviewer willing to resolve the current conflict, possibly twice. Dispatch and Council check safety only. The nine fault switches apply to temporary model copies. Each must produce the named invariant violation and an action trace.
 
 [Python replay](replay.py) covers selected decisions, not every transition. The integration race has a separate [regression test](../tests/test_team_integrate.py) named `test_newer_inputs_while_running_cannot_publish`. Delivery does not merge branches or undo a peer's work. These checks do not establish worker exactly-once execution, live network behavior, business correctness or unbounded safety. No checker runs during installation, dispatch or sync.
+
+## Check business rules before editing
+
+A client and an exporter see one order twice, first as `pending`, then as `paid`. Should both keep the first status (A) or the last (B)? A single page cannot distinguish the options. Two pages can.
+
+From the source checkout, try the [synthetic proposals](orders.json) without calling any agents. Use the same jar as above.
+
+```sh
+JAR=/path/to/tla2tools.jar
+python3 -IB scripts/check_council.py --jar "$JAR" --scenario formal/orders.json
+```
+
+The example checks 14 nonempty histories of up to three events. Both advisors interpret each option the same way, but prefer different options. The shortest distinguishing sequence is `pending → paid`. Relay drafts four cases, including both orders of those events. A probe receives each history as **one string with one event per line**. It returns the final business label or JSON `false` for rejection. Both probes must expose the same business observation.
+
+### Ask two advisors
+
+Prepare a trusted [decision file](../local_mcp/README.md#one-decision-for-two-services) without `[[cases]]`. Each advisor must support the `policy` stage. The [vLLM example](../examples/local_edit.py) supports it in consultation mode. Check where both commands run and what files they can read. Trusted commands can access remote models and incur costs. Relay does not sandbox them.
+
+```sh
+printf '%s\n' '{"events":["pending","paid"],"depth":3}' > domain.json
+python3 -IB scripts/check_council.py --jar "$JAR" --scenario domain.json \
+  --consult "$HOME/decision.toml" --text > proposed-cases.toml
+```
+
+Only `--consult` calls the two configured advisors. Each gets the task names, question, A and B, its own concern, events and depth. The checker never calls `wake`, chooses a rule or modifies the configuration. With `--text`, review the summary on stderr and the case file from the **same run**. A second consultation can yield different proposals.
+
+- **Exit 0, drafted.** Review both expected outputs, the event order and the meaning of each label. Add the reviewed blocks to a trusted copy of the same decision file. Run `team decide` for a fresh preview with both probes configured. A human must still choose and confirm. A changed case invalidates a previous confirmation.
+- **Exit 2, inspect.** No TOML is emitted. If both agents vote A but predict different results for A, check `witness.predictions` and clarify the rule. Keep the disputed input by adding, for example, `"include":[["pending","paid","paid"]]` to the domain on the next run. Also stop if an advisor requests inspection, the options cannot be distinguished within the bound, or a check fails.
+
+### Model and limits
+
+The trusted domain supplies 1–4 unique event labels and depth 1–5. Event labels start with a lowercase ASCII letter and allow lowercase letters, digits, underscores and hyphens, up to 24 characters. Each proposal contains a choice, a short assumption and a table per option. Each table has 1–6 states, starting at index 0. A row's `next` gives one target index per event in the supplied order. Its `result` is the observation in this state, either `false` or a 1–32 character ASCII label using letters, digits, underscores and hyphens. The empty history has no observation.
+
+Only bounded integers enter the generated TLA+ data module. [Business.tla](Business.tla) first checks agreement on the meaning of **each** option over all histories. Only then does it try to disprove equivalence of A and B. [Python replay](policy.py) independently enumerates up to 1,364 histories and checks the witness and its minimum length. The draft retains the witness, up to eight explicitly included histories and representative output pairs, capped at 16 cases. Neither matching models nor the selected cases establish business correctness. Keep independent integration checks.
+
+To run the model-backed regressions, including both local probes with a synthetic approval, use the following command. Omitting the environment variable runs the Python reference tests without Java.
+
+```sh
+RELAY_TLA_JAR="$JAR" python3 -B -m pytest -q -p no:cacheprovider \
+  tests/test_council_policy.py tests/test_team_decide.py tests/test_local_edit.py
+```

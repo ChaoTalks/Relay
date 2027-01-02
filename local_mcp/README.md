@@ -585,6 +585,8 @@ wake = ["ssh", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-T", "
 
 **Check the rule, too.** Give each service local tests for constraints shared by both options. Before launch, make the independent integration test assert the selected result. In [the review-label trial](../docs/dispatch.md#what-happened-after-one-decision), testing agreement alone would have accepted two rejections even though the operator chose delivery.
 
+**When the order of events matters.** In a source checkout, `scripts/check_council.py` can ask both advisors for small transition tables and run TLC before you draft shared cases. For example, the same order can appear on three pages with different statuses. If the advisors predict different results for the same option, the checker returns the shortest conflicting sequence and stops. If the options are clear and distinguishable, review the generated `[[cases]]` and continue with the usual approval below. See `formal/README.md` for the offline example and explicit `--consult` mode.
+
 **Have both agents draft examples.** Start with the config above, before adding any `[[cases]]`. Give the two read-only advisors the exact input format, the meaning of a rejection and the boundaries that matter to each service.
 
 ```sh

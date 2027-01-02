@@ -9,6 +9,7 @@ import argparse
 import ast
 import json
 import os
+import re
 import secrets
 import stat
 import sys
@@ -166,6 +167,56 @@ def edit_schema(files):
     }
 
 
+RESULT = r"[A-Za-z0-9_-]{1,32}"
+
+
+def policy_schema(data):
+    events, depth = data.get("events"), data.get("depth")
+    if (
+        not isinstance(events, list)
+        or not 1 <= len(events) <= 4
+        or any(
+            not isinstance(e, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", e) for e in events
+        )
+        or len(set(events)) != len(events)
+        or type(depth) is not int
+        or not 1 <= depth <= 5
+    ):
+        raise Refused("invalid_input")
+    result = {"anyOf": [{"type": "string", "pattern": f"^{RESULT}$"}, {"const": False}]}
+    targets = {
+        "type": "array",
+        "items": {"type": "integer", "enum": list(range(6))},
+        "minItems": len(events),
+        "maxItems": len(events),
+    }
+    state = {
+        "type": "object",
+        "properties": {"result": result, "next": targets},
+        "required": ["result", "next"],
+        "additionalProperties": False,
+    }
+    return {"type": "array", "items": state, "minItems": 1, "maxItems": 6}
+
+
+def check_policy(table, width):
+    # The target range depends on the actual number of states in this option.
+    for row in table:
+        if not isinstance(row, dict) or row.keys() != {"result", "next"}:
+            raise Refused("invalid_opinion")
+        result, targets = row["result"], row["next"]
+        if (
+            (
+                result is not False
+                and (not isinstance(result, str) or not re.fullmatch(RESULT, result))
+            )
+            or not isinstance(targets, list)
+            or len(targets) != width
+            or any(type(i) is not int or not 0 <= i < len(table) for i in targets)
+        ):
+            raise Refused("invalid_opinion")
+
+
 def consult_schema(task):
     data = json.loads(task.rstrip().rsplit("\n", 1)[-1], object_pairs_hook=unique)
     owners = [data["task"], data["peer"], "inspect"]
@@ -187,8 +238,10 @@ def consult_schema(task):
             "additionalProperties": False,
         }
         fields = {"cases": {"type": "array", "items": item, "minItems": 2, "maxItems": 5}}
-    elif data["stage"] == "decision":
+    elif data["stage"] in ("decision", "policy"):
         fields["choice"] = {"type": "string", "enum": ["A", "B", "inspect"]}
+        if data["stage"] == "policy":
+            fields["A"] = fields["B"] = policy_schema(data)
     elif data["stage"] == "propose":
         fields["owner"] = {"type": "string", "enum": owners}
         fields["plan"] = {"type": "string"}
@@ -270,9 +323,13 @@ def edit(opts, task):
         for name, field in fields.items():
             value = result[name]
             if field["type"] == "array":
-                # Relay validates each row and checks for conflicting outputs.
-                if not isinstance(value, list) or not 2 <= len(value) <= 5:
+                if (
+                    not isinstance(value, list)
+                    or not field["minItems"] <= len(value) <= field["maxItems"]
+                ):
                     raise Refused("invalid_opinion")
+                if name in ("A", "B"):
+                    check_policy(value, field["items"]["properties"]["next"]["minItems"])
             elif field["type"] == "boolean":
                 if type(value) is not bool:
                     raise Refused("invalid_opinion")
