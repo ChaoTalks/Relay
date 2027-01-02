@@ -144,6 +144,48 @@ def test_no_reminders_for_outdated_manual_blocked_or_active_plans(team):
         team("lead", "take", item["event"])
 
 
+def test_mode_changes_keep_report_reminder_and_decision_leases(team, monkeypatch):
+    clock = [10_000]
+    monkeypatch.setattr(coord.time, "time", lambda: clock[0])
+    team("a", "finish", "unit", *PROOF, "--complete")
+    team("a", "propose", "check", "web", "Which runner?", "Local")
+    team("a", "propose", "release", "web", "When?", "Tomorrow", "--approval")
+    team("b", "agree", "release", 1, "Tests passed")
+    clock[0] += 300
+    events = ("report:api:unit", "remind:check:1:web", "decision:release:2")
+    leases = {event: team("lead", "take", event)["receipt"] for event in events}
+    for mode in ("continuous", "manual", "manual", "continuous"):
+        team("lead", "mode", mode)
+        assert team("lead", "scan")["events"] == []
+    for event, receipt in leases.items():
+        assert team("lead", "sent", event, receipt)["sent"] == event
+    assert team("lead", "scan")["waiting"] == ["decision:release:2"]
+
+
+def test_reenabling_continuous_does_not_revive_old_plans(team):
+    team("a", "finish", "unit", *PROOF)
+    sent(team, "report:api:unit")
+    event = "continue:api:unit"
+    receipt = team("lead", "take", event)["receipt"]
+    team("lead", "mode", "manual")
+    team("b", "finish", "review", *PROOF, "--blocked")
+    sent(team, "report:web:review")
+    plan = team("b", "next", "review", "ready")["report"]
+    assert plan["continuation"] == "manual"
+    team("lead", "mode", "continuous")
+    assert team("lead", "scan")["events"] == []
+    with pytest.raises(Problem, match="coord_event_not_pending"):
+        team("lead", "sent", event, receipt)
+    # Fresh unblocks still prompt once. Reapplying the current mode keeps the lease.
+    team("b", "next", "review", "blocked")
+    team("b", "next", "review", "ready")
+    fresh = "continue:web:review:3"
+    receipt = team("lead", "take", fresh)["receipt"]
+    team("lead", "mode", "continuous")
+    assert team("lead", "scan")["events"] == []
+    team("lead", "sent", fresh, receipt)
+
+
 def test_lease_interruption_recovery_and_dedup(team, monkeypatch):
     clock = [10_000]
     monkeypatch.setattr(coord.time, "time", lambda: clock[0])

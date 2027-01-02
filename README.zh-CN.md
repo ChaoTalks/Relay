@@ -93,6 +93,8 @@ python3 -IB install.py install --project "$P" --client generic
 
 如果 `ok`、`checks.mcp_read` 和 `checks.local_reply` 都是 `true`，说明命令行能启动，MCP 能读到指定任务，本机也能收到回复。这次只装在临时目录里。接下来可以[装到自己的项目里](INSTALL.zh-CN.md#安装到当前项目)，或给已配对的接收端[试发一道算术题](INSTALL.zh-CN.md#试发一道算术题)。
 
+**多个会话一起做一个项目？** 运行 `python3 -IB local_mcp/pair.py coord demo --lang zh --output demo.html`，打开生成的离线看板。按[会话协作指南](docs/coordination.zh-CN.md)指定一个会话汇总结果，其他会话先协商，遇到分歧或需要授权再问你。
+
 想先看看桌面界面，可运行 `python3 -IB local_mcp/pair.py desk --demo --open`。演示使用独立工作区，请勿分享页面地址。按 Ctrl+C 停止服务。
 
 ## 先在本机跑通收发

@@ -4,6 +4,7 @@ import importlib.util
 import json
 import os
 import re
+import runpy
 import subprocess
 import sys
 import tomllib
@@ -228,6 +229,13 @@ def test_rebuild_from_standalone_source_and_run_offline(tmp_path):
         ROOT / "local_mcp/desk.html"
     ).read_bytes()
     assert not (demo / "tests").exists()
+
+    def cli(*args, stdin=None):
+        return json.loads(run(demo, "local_mcp/pair.py", *args, stdin=stdin).stdout)
+
+    assert cli("coord", "demo", "--output", "preview.html")["exported"] == "demo"
+    assert (demo / "preview.html").is_file()
+    assert not (demo / ".agent-space/workspace.sqlite3").exists()
     client = run(
         demo, "local_mcp/pair.py", "connect", "--task", "sample", "--agent", "viewer", "--smoke"
     )
@@ -235,11 +243,22 @@ def test_rebuild_from_standalone_source_and_run_offline(tmp_path):
     args = json.loads(client.stdout)["mcpServers"]["local_space"]["args"]
     assert str((demo / "local_mcp/pair.py").resolve()) in args
 
-    def cli(*args, stdin=None):
-        return json.loads(run(demo, "local_mcp/pair.py", *args, stdin=stdin).stdout)
-
     task = {"task": "sample", "goal": "review", "context": "One machine", "next_step": "Verify"}
     cli("create", stdin=json.dumps(task).encode())
+    init = cli(
+        "serve",
+        "--agent",
+        "reader",
+        "--task",
+        "sample",
+        stdin=b'{"jsonrpc":"2.0","id":1,"method":"initialize"}\n',
+    )
+    version = tomllib.loads((checkout / "pyproject.toml").read_text())["project"]["version"]
+    assert (
+        init["result"]["serverInfo"]["version"]
+        == runpy.run_path(demo / "install.py")["VERSION"]
+        == version
+    )
     folder = ("folder", "--folder", tmp_path / "mail")
     assert cli(*folder, "--task", "sample")["status"] == "open"
     offer = cli(*folder, "--pending")["pending"][0]

@@ -2,7 +2,7 @@
 
 [English](CHANGELOG.md) · **简体中文** · [Relay 首页](README.zh-CN.md)
 
-## 尚未发布
+## 0.8.0
 
 - 用 `coord` [协调同一项目里的多个本机会话](docs/coordination.zh-CN.md)。可以先试离线演示，再汇总完工报告、协商方案并记录你的决定。经你授权，宿主应用可以投递消息并提醒成员接着做。
 - [换个会话，仍能核对用量和验收依据](docs/dispatch.zh-CN.md#换个会话查上次用了多少-token)。`queue receipt --usage --evidence` 可按工单版本和回件编号在本机查询，省去简报和回件正文。

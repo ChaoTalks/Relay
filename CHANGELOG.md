@@ -2,7 +2,7 @@
 
 **English** · [简体中文](CHANGELOG.zh-CN.md) · [Relay home](README.md)
 
-## Unreleased
+## 0.8.0
 
 - [Coordinate local sessions](docs/coordination.md) with `coord`. Try an offline demo, collect completion reports, and track proposals and human decisions. A host with permission can deliver updates and prompt members to continue approved work.
 - [Recover queue usage and check the original evidence](docs/dispatch.md#recover-the-original-usage-after-a-restart) by task version and review ID. `queue receipt --usage --evidence` reads locally and omits the brief and reply text.

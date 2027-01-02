@@ -93,6 +93,8 @@ python3 -IB install.py install --project "$P" --client generic
 
 Look for `ok`, `checks.mcp_read` and `checks.local_reply` all set to `true`. This checks the launcher, a scoped MCP read and a local reply. Only the temporary project has Relay installed. Next, [install it in your own project](INSTALL.md#install-in-one-project) or [test a paired worker](INSTALL.md#test-a-paired-worker).
 
+**Several chats on one project?** Run `python3 -IB local_mcp/pair.py coord demo --output demo.html` and open the offline snapshot. [Set up session coordination](docs/coordination.md) to collect results in one chat and bring unresolved choices or approval requests to you.
+
 To explore the desktop demo, run `python3 -IB local_mcp/pair.py desk --demo --open`. It uses a separate workspace. Keep the URL private and press Ctrl+C to stop the server.
 
 ## Try a local handoff

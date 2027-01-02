@@ -153,6 +153,40 @@ def test_doctor_checks_the_launchers_own_interpreter(project):
     installer(project, "uninstall")
 
 
+def test_previous_release_can_be_checked_and_removed_but_not_overwritten(project):
+    args = [sys.executable, "-IB", INSTALLER, "--project", project]
+    current = run(*args, "install", "--client", "generic")["version"]
+    launcher = project / LAUNCHER
+    task = {"task": "kept", "goal": "Check", "context": "Existing", "next_step": "Review"}
+    run(launcher, "create", stdin=json.dumps(task))
+    before = run(launcher, "read", "kept")
+    manifest = launcher.parent / "manifest.json"
+    record = json.loads(manifest.read_bytes())
+    assert record["version"] == current != "0.7.0"
+
+    # Isolate the version check even if all the generic runtime files still match.
+    for version in ("9.9.9", "0.7.0"):
+        record["version"] = version
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        run(*args, "install", "--client", "codex", fail=True)
+        assert not (project / CODEX).exists() and json.loads(manifest.read_bytes()) == record
+        if version == "9.9.9":
+            run(*args, "doctor", fail=True)
+            run(*args, "uninstall", fail=True)
+
+    assert run(*args, "doctor")["version"] == "0.7.0"
+    guide = launcher.parent / "README.md"
+    original = guide.read_bytes()
+    guide.write_bytes(b"local edit")
+    run(*args, "doctor", fail=True)
+    run(*args, "uninstall", fail=True)
+    assert guide.read_bytes() == b"local edit"
+    guide.write_bytes(original)
+    assert run(*args, "uninstall")["version"] == "0.7.0"
+    assert run(*args, "install")["version"] == current
+    assert run(launcher, "read", "kept") == before
+
+
 def test_additions_are_required_only_for_installs_that_shipped_them(project):
     installer(project, "install", "--client", "generic")
     base = project / LAUNCHER.parent
@@ -224,6 +258,12 @@ def test_additions_are_required_only_for_installs_that_shipped_them(project):
                 guide.parent.rmdir()
             installer(project, "doctor", fail=True)
             del record["files"][str(guide.relative_to(project))]
+            manifest.write_text(json.dumps(record), encoding="utf-8")
+        if record["version"] != "0.7.0":
+            # Omitting coordination files from a current manifest is still corruption.
+            installer(project, "doctor", fail=True)
+            installer(project, "uninstall", fail=True)
+            record["version"] = "0.7.0"
             manifest.write_text(json.dumps(record), encoding="utf-8")
         installer(project, "doctor")
 

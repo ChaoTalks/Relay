@@ -15,7 +15,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 PROGRAM = ".agent-space/relay"
 SKILLS = {"codex": ".agents/skills/relay", "claude": ".claude/skills/relay"}
 CLIENTS = {"codex": ("codex",), "claude": ("claude",), "both": tuple(SKILLS), "generic": ()}
@@ -236,12 +236,14 @@ def inspect(root):
     record = json.loads(file_bytes(base / MANIFEST))
     if (
         not isinstance(record, dict)
-        or record.get("version") != VERSION
+        or record.get("version") not in ("0.7.0", VERSION)
         or record.get("client") not in CLIENTS
         or not isinstance(record.get("files"), dict)
     ):
         raise ValueError("Unrecognized installation. Preserve existing files.")
-    if record["files"] != inventory(root, record["client"], record["files"]) or not os.access(
+    # Only earlier releases can omit files added to the current distribution.
+    legacy = record["files"] if record["version"] != VERSION else None
+    if record["files"] != inventory(root, record["client"], legacy) or not os.access(
         base / "relay", os.X_OK
     ):
         raise ValueError("Relay files were modified. No files removed.")
@@ -359,8 +361,10 @@ def install(root, client):
         existing = inspect(root)
         if existing == record:
             return False, smoke(root / PROGRAM)
-        if existing["client"] != "generic" or any(
-            record["files"].get(k) != v for k, v in existing["files"].items()
+        if (
+            existing["version"] != VERSION
+            or existing["client"] != "generic"
+            or any(record["files"].get(k) != v for k, v in existing["files"].items())
         ):
             raise ValueError(
                 "Different installation present. Inspect and uninstall before switching."
@@ -715,8 +719,10 @@ def main():
             raise ValueError("Select an existing project")
         if opts.action == "install":
             client, changed, checks = install_client(root, opts.client)
+            version = VERSION
         else:
             record = inspect(root)
+            version = record["version"]
             client = record["client"]
             changed = opts.action == "uninstall"
             if changed:
@@ -726,7 +732,7 @@ def main():
                 checks = smoke(root / PROGRAM)
         result = {
             "ok": True,
-            "version": VERSION,
+            "version": version,
             "action": opts.action,
             "client": client,
             "changed": changed,

@@ -6,6 +6,17 @@ Relay runs on macOS and Linux with Python 3.11+. Once you have the source, insta
 
 Cloning requires access to [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay). If your GitHub account uses SSH, use `git@github.com:ChaoTalks/Relay.git` in place of the HTTPS URL. Keep access tokens out of prompts.
 
+## Try session coordination with the single-file installer
+
+Download `Relay.pyz` and `SHA256SUMS` from [GitHub Releases](https://github.com/ChaoTalks/Relay/releases/latest). Check the installer’s SHA-256. Run both commands in your project, replacing the path to the download. For an existing installation, follow the [upgrade steps](#change-clients-or-uninstall) first.
+
+```sh
+python3 -IB /path/to/Relay.pyz install --project . --client codex
+.agent-space/relay/relay coord demo --lang en --output demo.html
+```
+
+Open `demo.html` for a sample. [Connect your chats](docs/coordination.md) when ready. Proactive delivery requires scheduling and messaging support in the host.
+
 ## Ask your coding agent
 
 Open your target project in a coding agent that can run local commands and send this request.

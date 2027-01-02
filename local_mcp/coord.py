@@ -173,11 +173,13 @@ def _report(state, actor, args, at):
     if args.action == "next":
         if not latest or latest["id"] != key or latest["continuation"] == "complete":
             raise Problem("coord_not_current_plan")
-        if args.stage == "ready" and latest["continuation"] != "blocked":
-            raise Problem("coord_not_blocked")
         if args.stage == "ready":
+            if latest["continuation"] != "blocked":
+                raise Problem("coord_not_blocked")
             latest["round"] += 1
-        latest["continuation"] = args.stage
+            latest["continuation"] = "ready" if state["continuous"] else "manual"
+        else:
+            latest["continuation"] = args.stage
         return latest
     fields = {
         name: _text(getattr(args, name))
@@ -300,10 +302,20 @@ def _change(state, actor, args, now):
             raise Problem("coord_coordinator_required")
         if action == "mode":
             state["continuous"] = args.mode == "continuous"
+            if not state["continuous"]:
+                # Turning reminders back on must not revive plans from a previous run.
+                for report in state["reports"]:
+                    if report["continuation"] == "ready":
+                        report["continuation"] = "manual"
+                state["delivery"] = {
+                    key: value
+                    for key, value in state["delivery"].items()
+                    if value == "sent" or not key.startswith("continue:")
+                }
         else:
             state["paused"] = action == "pause"
-        if state["paused"] or action == "mode":
-            state["delivery"] = {k: v for k, v in state["delivery"].items() if v == "sent"}
+            if state["paused"]:
+                state["delivery"] = {k: v for k, v in state["delivery"].items() if v == "sent"}
         return {"paused": state["paused"], "continuous": state["continuous"]}
     if state["paused"] and action != "release":
         raise Problem("coord_paused")

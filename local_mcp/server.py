@@ -332,7 +332,7 @@ def serve_tools(server_name, instructions, schemas, call):
                 base["result"] = {
                     "protocolVersion": ver if ver in PROTOCOLS else PROTOCOLS[0],
                     "capabilities": {"tools": {}},
-                    "serverInfo": {"name": server_name, "version": "0.7.0"},
+                    "serverInfo": {"name": server_name, "version": "0.8.0"},
                     "instructions": instructions,
                 }
                 initialized = True

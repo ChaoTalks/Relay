@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "relay-agent-workspace"
-version = "0.7.0"
+version = "0.8.0"
 description = "A project-local handoff workspace for agents and MCP clients"
 readme = "README.md"
 license = "MIT"

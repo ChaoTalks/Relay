@@ -6,6 +6,17 @@ Relay 支持 macOS 和 Linux，需要 Python 3.11 或更高版本。拿到源码
 
 克隆前，先确认你的 GitHub 账号有权访问 [ChaoTalks/Relay](https://github.com/ChaoTalks/Relay)。如果平时用 SSH，把下文的 HTTPS 地址换成 `git@github.com:ChaoTalks/Relay.git` 即可。不要把访问令牌发给助手。
 
+## 用单文件安装包试用会话协作
+
+从 [GitHub 发行页](https://github.com/ChaoTalks/Relay/releases/latest) 下载 `Relay.pyz` 和 `SHA256SUMS`，核对安装包的 SHA-256。在要使用 Relay 的项目里执行下面两条命令，替换安装包的路径。已装过旧版的项目请先看[升级步骤](#更换客户端或卸载)。
+
+```sh
+python3 -IB /path/to/Relay.pyz install --project . --client codex
+.agent-space/relay/relay coord demo --lang zh --output demo.html
+```
+
+打开 `demo.html` 预览模拟结果。按[会话协作指南](docs/coordination.zh-CN.md)连接真实会话。主动投递还需要宿主提供定时检查和消息功能。
+
 ## 让编程助手安装
 
 在你要用 Relay 的项目里打开能运行本机命令的助手，发这句话。
