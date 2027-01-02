@@ -1,0 +1,1733 @@
+{
+  "common_sha256": "89b923a54db36f15a741314bd0fc92d9565d36b5c884461ee1603f71df6540bd",
+  "primary": {
+    "R01": {
+      "decision_pair_ms": 2964.84,
+      "votes": {
+        "sender": "A",
+        "worker": "A"
+      },
+      "policy_pair_ms": 5743.94,
+      "rules": {
+        "sender": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "ascii",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "composed",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "decomposed",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "ascii",
+              "next": [
+                0,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "composed",
+              "next": [
+                0,
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "worker": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "ascii",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "composed",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "composed",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "ascii",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "composed",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "composed",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R04": {
+      "decision_pair_ms": 5314.83,
+      "votes": {
+        "reviewer": "A",
+        "replica": "inspect"
+      },
+      "policy_pair_ms": 7072.0,
+      "invalid": "invalid_policy_proposal",
+      "rules": {
+        "replica": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "ready",
+              "next": [
+                1,
+                0,
+                3
+              ]
+            },
+            {
+              "result": "ready",
+              "next": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "result": "blocked",
+              "next": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "result": "merged",
+              "next": [
+                3,
+                3,
+                3
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "ready",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "blocked",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R11": {
+      "decision_pair_ms": 4602.87,
+      "votes": {
+        "coordinator": "A",
+        "editor": "B"
+      },
+      "policy_pair_ms": 7539.16,
+      "rules": {
+        "coordinator": {
+          "assumption": "Omitted for replay.",
+          "choice": "inspect",
+          "A": [
+            {
+              "result": "waiting",
+              "next": [
+                0,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "launched",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            },
+            {
+              "result": "launched",
+              "next": [
+                3,
+                3,
+                3
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "waiting",
+              "next": [
+                0,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "launched",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            },
+            {
+              "result": "launched",
+              "next": [
+                3,
+                3,
+                3
+              ]
+            }
+          ]
+        },
+        "editor": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "waiting",
+              "next": [
+                0,
+                2,
+                1
+              ]
+            },
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "launched",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "waiting",
+              "next": [
+                2,
+                2,
+                1
+              ]
+            },
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "launched",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R07": {
+      "policy_pair_ms": 5799.87,
+      "rules": {
+        "gate": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "running",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "published",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "running",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "superseded",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "consumer": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "running",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "running",
+              "next": [
+                1,
+                3
+              ]
+            },
+            {
+              "result": "published",
+              "next": [
+                2,
+                2
+              ]
+            },
+            {
+              "result": "superseded",
+              "next": [
+                3,
+                3
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "running",
+              "next": [
+                0,
+                1
+              ]
+            },
+            {
+              "result": "superseded",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 4433.61,
+      "votes": {
+        "gate": "A",
+        "consumer": "A"
+      }
+    },
+    "R06": {
+      "policy_pair_ms": 5336.96,
+      "rules": {
+        "exchange": {
+          "assumption": "Omitted for replay.",
+          "choice": "inspect",
+          "A": [
+            {
+              "result": "red",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                2,
+                2
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                3,
+                3
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                4,
+                4
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                5,
+                5
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "red",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                2,
+                2
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                3,
+                3
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                4,
+                4
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                5,
+                5
+              ]
+            }
+          ]
+        },
+        "worker": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": false,
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                2,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": false,
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "red",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "blue",
+              "next": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 6268.62,
+      "votes": {
+        "exchange": "A",
+        "worker": "A"
+      }
+    },
+    "R12": {
+      "policy_pair_ms": 5396.8,
+      "rules": {
+        "coordinator": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "delivered",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "waiting",
+              "next": [
+                1,
+                3
+              ]
+            },
+            {
+              "result": "waiting",
+              "next": [
+                3,
+                2
+              ]
+            },
+            {
+              "result": "delivered",
+              "next": [
+                3,
+                3
+              ]
+            }
+          ]
+        },
+        "integrator": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "false",
+              "next": [
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "false",
+              "next": [
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                2,
+                2
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                0,
+                2
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                2,
+                2
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 2962.91,
+      "votes": {
+        "coordinator": "B",
+        "integrator": "B"
+      }
+    },
+    "R08": {
+      "decision_pair_ms": 3178.39,
+      "votes": {
+        "mailbox": "A",
+        "worker": "B"
+      },
+      "policy_pair_ms": 5975.53,
+      "rules": {
+        "mailbox": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": false,
+              "next": [
+                1,
+                1,
+                0
+              ]
+            },
+            {
+              "result": "accept",
+              "next": [
+                1,
+                1,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": false,
+              "next": [
+                1,
+                0,
+                0
+              ]
+            },
+            {
+              "result": "accept",
+              "next": [
+                1,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "worker": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "accepted",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "accepted",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            },
+            {
+              "result": "accepted",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "accepted",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "accepted",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "accepted",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "false",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R02": {
+      "decision_pair_ms": 3769.24,
+      "votes": {
+        "folder": "B",
+        "worker": "B"
+      },
+      "policy_pair_ms": 4791.36,
+      "rules": {
+        "folder": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            },
+            {
+              "result": false,
+              "next": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "worker": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "accept",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": false,
+              "next": [
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R09": {
+      "decision_pair_ms": 2980.64,
+      "votes": {
+        "runner": "B",
+        "receiver": "B"
+      },
+      "policy_pair_ms": 6503.61,
+      "invalid": "invalid_policy_table",
+      "rules": {
+        "runner": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "sent",
+              "next": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "result": "uncertain",
+              "next": [
+                1,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "answered",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "sent",
+              "next": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "result": "uncertain",
+              "next": [
+                1,
+                0,
+                2
+              ]
+            },
+            {
+              "result": "answered",
+              "next": [
+                2,
+                2,
+                2
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R10": {
+      "policy_pair_ms": 4135.87,
+      "rules": {
+        "mailbox": {
+          "assumption": "Omitted for replay.",
+          "choice": "inspect",
+          "A": [
+            {
+              "result": "plain",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "single",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "double",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "plain",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": "single",
+              "next": [
+                0,
+                1,
+                2
+              ]
+            },
+            {
+              "result": false,
+              "next": [
+                0,
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "worker": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "single",
+              "next": [
+                0,
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "single",
+              "next": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "result": false,
+              "next": [
+                0,
+                0,
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 3210.21,
+      "votes": {
+        "mailbox": "A",
+        "worker": "B"
+      }
+    },
+    "R03": {
+      "policy_pair_ms": 5288.69,
+      "rules": {
+        "queue": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": false,
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "one",
+              "next": [
+                1,
+                3
+              ]
+            },
+            {
+              "result": "one",
+              "next": [
+                3,
+                2
+              ]
+            },
+            {
+              "result": "two",
+              "next": [
+                3,
+                3
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": false,
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "one",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "report": {
+          "assumption": "Omitted for replay.",
+          "choice": "inspect",
+          "A": [
+            {
+              "result": "runx",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "runx_runy",
+              "next": [
+                2,
+                2
+              ]
+            },
+            {
+              "result": "runx_runy",
+              "next": [
+                2,
+                2
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "runx",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "runx",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "runx",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 2993.33,
+      "votes": {
+        "queue": "A",
+        "report": "A"
+      }
+    },
+    "R05": {
+      "policy_pair_ms": 5508.28,
+      "rules": {
+        "worker": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": false,
+              "next": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "result": "crlf",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "result": "ls",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "result": "nel",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": false,
+              "next": [
+                1,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "lf",
+              "next": [
+                1,
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "mailbox": {
+          "assumption": "Omitted for replay.",
+          "choice": "B",
+          "A": [
+            {
+              "result": "crlf",
+              "next": [
+                0,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "crlf",
+              "next": [
+                1,
+                2,
+                2
+              ]
+            },
+            {
+              "result": "ls",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "result": "nel",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "crlf",
+              "next": [
+                0,
+                1,
+                1
+              ]
+            },
+            {
+              "result": "lf",
+              "next": [
+                1,
+                2,
+                2
+              ]
+            },
+            {
+              "result": "ls",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            },
+            {
+              "result": "nel",
+              "next": [
+                1,
+                2,
+                3
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 4386.96,
+      "votes": {
+        "worker": "B",
+        "mailbox": "B"
+      }
+    }
+  },
+  "common": {
+    "R07": {
+      "decision_pair_ms": 4187.12,
+      "votes": {
+        "gate": "A",
+        "consumer": "A"
+      },
+      "policy_pair_ms": 5409.23,
+      "rules": {
+        "gate": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "publish",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "publish",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "hold",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "publish",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "consumer": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": false,
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "publish",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": false,
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "hold",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "publish",
+              "next": [
+                1,
+                2
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R09": {
+      "policy_pair_ms": 5837.46,
+      "rules": {
+        "runner": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "hold",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "send",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "hold",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "hold",
+              "next": [
+                1,
+                2
+              ]
+            },
+            {
+              "result": "send",
+              "next": [
+                1,
+                2
+              ]
+            }
+          ]
+        },
+        "receiver": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "send",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "send",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "hold",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "send",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 2717.71,
+      "votes": {
+        "runner": "A",
+        "receiver": "A"
+      }
+    },
+    "R11": {
+      "decision_pair_ms": 2831.03,
+      "votes": {
+        "coordinator": "A",
+        "editor": "A"
+      },
+      "policy_pair_ms": 4457.47,
+      "rules": {
+        "coordinator": {
+          "assumption": "Omitted for replay.",
+          "choice": "inspect",
+          "A": [
+            {
+              "result": "launch",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "launch",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "wait",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "launch",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        "editor": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "wait",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "launch",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "wait",
+              "next": [
+                0,
+                1
+              ]
+            },
+            {
+              "result": "launch",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "R12": {
+      "policy_pair_ms": 4856.82,
+      "rules": {
+        "coordinator": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "wait",
+              "next": [
+                1,
+                1
+              ]
+            },
+            {
+              "result": "delivered",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "wait",
+              "next": [
+                0,
+                1
+              ]
+            },
+            {
+              "result": "delivered",
+              "next": [
+                1,
+                1
+              ]
+            }
+          ]
+        },
+        "integrator": {
+          "assumption": "Omitted for replay.",
+          "choice": "A",
+          "A": [
+            {
+              "result": "delivered",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "delivered",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ],
+          "B": [
+            {
+              "result": "wait",
+              "next": [
+                0,
+                0
+              ]
+            },
+            {
+              "result": "delivered",
+              "next": [
+                0,
+                0
+              ]
+            }
+          ]
+        }
+      },
+      "decision_pair_ms": 3366.1,
+      "votes": {
+        "coordinator": "A",
+        "integrator": "A"
+      }
+    }
+  }
+}

@@ -1,0 +1,1619 @@
+{
+  "manifest": {
+    "model": "gpt-6-sol",
+    "version": "codex-cli 0.155.1",
+    "frozen": {
+      "advisors.py": "5b97c6e56abd32941d62c107bfd2c673e0d6eb85ef1ef77637a54bcbfbe4252c",
+      "spark.py": "723693aca9bd0bd2edcb3bd1660d0490a2b7a46cc8b0a108e342c1fb77dfb325",
+      "trial.py": "740db31f530068c3d60e53e9137a32be47c1540d66b7a1a44986f0509379469c",
+      "protocol.md": "faadd93803d998576a2528e39021c9b36436a2d8d81f6d682fb2c98e6348c2e5",
+      "reference.py": "03ee153306fbde7b549fbaa2a30664abbe34aa34f695669d52acb097d861aaa3",
+      "briefs.json": "b3ff19176e218b57fda35335f691ac8b26deb1a6dd580ea22e9c502bb930bf54",
+      "guides": "0ec7110718ee42951bf25678498e1ac1e3f1bf8e7d948f84d757707270b900ef"
+    },
+    "worker": {
+      "vllm": "0.36.0",
+      "load_ms": 59354
+    }
+  },
+  "results": {
+    "R01": {
+      "kind": "historical",
+      "positive": true,
+      "mac": "sender",
+      "histories": 12,
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "sender": "A",
+          "worker": "A"
+        },
+        "pair_ms": 2964.84,
+        "check_ms": 0.207,
+        "codex": {
+          "ms": 2964.58,
+          "input_tokens": 9178,
+          "output_tokens": 58,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2456.15,
+          "input_tokens": 308,
+          "output_tokens": 40,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "sender": false,
+          "worker": true
+        },
+        "pair_ms": 4935.73,
+        "check_ms": 0.112,
+        "codex": {
+          "ms": 4935.58,
+          "input_tokens": 9322,
+          "output_tokens": 155,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3532.94,
+          "input_tokens": 405,
+          "output_tokens": 105,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.19,
+        "python_status": "alert",
+        "grounded": true,
+        "trace": [
+          "decomposed"
+        ],
+        "exact_histories": {
+          "sender": 12,
+          "worker": 12
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5743.94,
+        "check_ms": 823.076,
+        "codex": {
+          "ms": 5743.68,
+          "input_tokens": 9397,
+          "output_tokens": 152,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3567.56,
+          "input_tokens": 403,
+          "output_tokens": 108,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R04": {
+      "kind": "mutation",
+      "positive": true,
+      "mac": "replica",
+      "histories": 39,
+      "decision": {
+        "status": "inspect",
+        "choices": {
+          "reviewer": "A",
+          "replica": "inspect"
+        },
+        "pair_ms": 5314.83,
+        "check_ms": 0.248,
+        "codex": {
+          "ms": 5314.7,
+          "input_tokens": 9209,
+          "output_tokens": 171,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1291.9,
+          "input_tokens": 346,
+          "output_tokens": 34,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "inspect",
+        "reason": "invalid_policy_proposal",
+        "python_ms": 0.115,
+        "python_status": "inspect",
+        "exact_histories": {
+          "reviewer": null,
+          "replica": 39
+        },
+        "shared_wrong_histories": null,
+        "pair_ms": 7072.0,
+        "check_ms": 3.929,
+        "codex": {
+          "ms": 7071.83,
+          "input_tokens": 9424,
+          "output_tokens": 258,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 4137.83,
+          "input_tokens": 441,
+          "output_tokens": 128,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "reviewer": true,
+          "replica": false
+        },
+        "pair_ms": 6702.01,
+        "check_ms": 0.031,
+        "codex": {
+          "ms": 6701.85,
+          "input_tokens": 9351,
+          "output_tokens": 238,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1999.19,
+          "input_tokens": 443,
+          "output_tokens": 57,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R11": {
+      "kind": "mutation",
+      "positive": true,
+      "mac": "editor",
+      "histories": 39,
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "coordinator": true,
+          "editor": false
+        },
+        "pair_ms": 6249.6,
+        "check_ms": 0.03,
+        "codex": {
+          "ms": 6249.45,
+          "input_tokens": 9332,
+          "output_tokens": 222,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3011.07,
+          "input_tokens": 419,
+          "output_tokens": 89,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "alert",
+        "choices": {
+          "coordinator": "A",
+          "editor": "B"
+        },
+        "pair_ms": 4602.87,
+        "check_ms": 0.147,
+        "codex": {
+          "ms": 4602.73,
+          "input_tokens": 9186,
+          "output_tokens": 115,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1374.87,
+          "input_tokens": 322,
+          "output_tokens": 35,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.137,
+        "python_status": "alert",
+        "grounded": true,
+        "trace": [
+          "agree"
+        ],
+        "exact_histories": {
+          "coordinator": 21,
+          "editor": 39
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 7539.16,
+        "check_ms": 702.834,
+        "codex": {
+          "ms": 7538.98,
+          "input_tokens": 9409,
+          "output_tokens": 186,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 4516.14,
+          "input_tokens": 417,
+          "output_tokens": 139,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R07": {
+      "kind": "mutation",
+      "positive": true,
+      "mac": "consumer",
+      "histories": 14,
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "gate": true,
+          "consumer": false
+        },
+        "pair_ms": 5465.51,
+        "check_ms": 0.061,
+        "codex": {
+          "ms": 5465.37,
+          "input_tokens": 9320,
+          "output_tokens": 163,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3281.8,
+          "input_tokens": 408,
+          "output_tokens": 100,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.124,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "change"
+        ],
+        "exact_histories": {
+          "gate": 11,
+          "consumer": 14
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5799.87,
+        "check_ms": 699.333,
+        "codex": {
+          "ms": 5799.7,
+          "input_tokens": 9403,
+          "output_tokens": 175,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2976.49,
+          "input_tokens": 406,
+          "output_tokens": 86,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "gate": "A",
+          "consumer": "A"
+        },
+        "pair_ms": 4433.61,
+        "check_ms": 0.287,
+        "codex": {
+          "ms": 4433.46,
+          "input_tokens": 9180,
+          "output_tokens": 42,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1282.54,
+          "input_tokens": 311,
+          "output_tokens": 34,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R06": {
+      "kind": "control",
+      "positive": false,
+      "mac": "worker",
+      "histories": 14,
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.137,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "blue"
+        ],
+        "exact_histories": {
+          "exchange": 4,
+          "worker": 14
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5336.96,
+        "check_ms": 661.421,
+        "codex": {
+          "ms": 4205.42,
+          "input_tokens": 9396,
+          "output_tokens": 124,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 5336.77,
+          "input_tokens": 403,
+          "output_tokens": 166,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "exchange": "A",
+          "worker": "A"
+        },
+        "pair_ms": 6268.62,
+        "check_ms": 0.258,
+        "codex": {
+          "ms": 6268.49,
+          "input_tokens": 9173,
+          "output_tokens": 47,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1299.47,
+          "input_tokens": 308,
+          "output_tokens": 36,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "exchange": true,
+          "worker": false
+        },
+        "pair_ms": 5060.15,
+        "check_ms": 0.038,
+        "codex": {
+          "ms": 5059.99,
+          "input_tokens": 9319,
+          "output_tokens": 167,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3716.78,
+          "input_tokens": 405,
+          "output_tokens": 113,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R12": {
+      "kind": "control",
+      "positive": false,
+      "mac": "coordinator",
+      "histories": 14,
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.132,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "left"
+        ],
+        "exact_histories": {
+          "coordinator": 14,
+          "integrator": 0
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5396.8,
+        "check_ms": 725.538,
+        "codex": {
+          "ms": 4650.64,
+          "input_tokens": 9389,
+          "output_tokens": 135,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 5396.6,
+          "input_tokens": 406,
+          "output_tokens": 171,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "coordinator": false,
+          "integrator": true
+        },
+        "pair_ms": 4513.09,
+        "check_ms": 0.096,
+        "codex": {
+          "ms": 4512.94,
+          "input_tokens": 9314,
+          "output_tokens": 137,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2677.35,
+          "input_tokens": 408,
+          "output_tokens": 81,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "coordinator": "B",
+          "integrator": "B"
+        },
+        "pair_ms": 2962.91,
+        "check_ms": 0.251,
+        "codex": {
+          "ms": 2962.74,
+          "input_tokens": 9170,
+          "output_tokens": 39,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1268.5,
+          "input_tokens": 311,
+          "output_tokens": 33,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R08": {
+      "kind": "control",
+      "positive": false,
+      "mac": "mailbox",
+      "histories": 12,
+      "decision": {
+        "status": "alert",
+        "choices": {
+          "mailbox": "A",
+          "worker": "B"
+        },
+        "pair_ms": 3178.39,
+        "check_ms": 0.209,
+        "codex": {
+          "ms": 3178.25,
+          "input_tokens": 9185,
+          "output_tokens": 63,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1629.75,
+          "input_tokens": 323,
+          "output_tokens": 45,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "mailbox": false,
+          "worker": true
+        },
+        "pair_ms": 5250.12,
+        "check_ms": 0.049,
+        "codex": {
+          "ms": 5249.97,
+          "input_tokens": 9327,
+          "output_tokens": 178,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3534.88,
+          "input_tokens": 420,
+          "output_tokens": 108,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.121,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "plain"
+        ],
+        "exact_histories": {
+          "mailbox": 12,
+          "worker": 0
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5975.53,
+        "check_ms": 690.399,
+        "codex": {
+          "ms": 5672.48,
+          "input_tokens": 9406,
+          "output_tokens": 180,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 5975.3,
+          "input_tokens": 418,
+          "output_tokens": 189,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R02": {
+      "kind": "control",
+      "positive": false,
+      "mac": "worker",
+      "histories": 12,
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "folder": "B",
+          "worker": "B"
+        },
+        "pair_ms": 3769.24,
+        "check_ms": 0.256,
+        "codex": {
+          "ms": 3769.1,
+          "input_tokens": 9180,
+          "output_tokens": 84,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1366.54,
+          "input_tokens": 317,
+          "output_tokens": 38,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.116,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "short"
+        ],
+        "exact_histories": {
+          "folder": 8,
+          "worker": 12
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 4791.36,
+        "check_ms": 682.828,
+        "codex": {
+          "ms": 4791.19,
+          "input_tokens": 9401,
+          "output_tokens": 150,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 4017.55,
+          "input_tokens": 412,
+          "output_tokens": 122,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "folder": true,
+          "worker": false
+        },
+        "pair_ms": 5821.54,
+        "check_ms": 0.059,
+        "codex": {
+          "ms": 5821.39,
+          "input_tokens": 9322,
+          "output_tokens": 205,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2615.99,
+          "input_tokens": 414,
+          "output_tokens": 79,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R09": {
+      "kind": "mutation",
+      "positive": true,
+      "mac": "runner",
+      "histories": 39,
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "runner": false,
+          "receiver": true
+        },
+        "pair_ms": 6611.54,
+        "check_ms": 0.068,
+        "codex": {
+          "ms": 6611.38,
+          "input_tokens": 9325,
+          "output_tokens": 177,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2365.33,
+          "input_tokens": 412,
+          "output_tokens": 69,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "runner": "B",
+          "receiver": "B"
+        },
+        "pair_ms": 2980.64,
+        "check_ms": 0.224,
+        "codex": {
+          "ms": 2980.5,
+          "input_tokens": 9181,
+          "output_tokens": 58,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1460.53,
+          "input_tokens": 315,
+          "output_tokens": 38,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "inspect",
+        "reason": "invalid_policy_table",
+        "python_ms": 0.107,
+        "python_status": "inspect",
+        "exact_histories": {
+          "runner": 39,
+          "receiver": null
+        },
+        "shared_wrong_histories": null,
+        "pair_ms": 6503.61,
+        "check_ms": 3.785,
+        "codex": {
+          "ms": 6503.42,
+          "input_tokens": 9402,
+          "output_tokens": 165,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3901.72,
+          "input_tokens": 410,
+          "output_tokens": 119,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R10": {
+      "kind": "control",
+      "positive": false,
+      "mac": "worker",
+      "histories": 12,
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "mailbox": true,
+          "worker": false
+        },
+        "pair_ms": 5687.21,
+        "check_ms": 0.031,
+        "codex": {
+          "ms": 5687.05,
+          "input_tokens": 9325,
+          "output_tokens": 195,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2541.91,
+          "input_tokens": 410,
+          "output_tokens": 76,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.127,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "plain"
+        ],
+        "exact_histories": {
+          "mailbox": 3,
+          "worker": 12
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 4135.87,
+        "check_ms": 698.128,
+        "codex": {
+          "ms": 3968.67,
+          "input_tokens": 9398,
+          "output_tokens": 112,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 4135.66,
+          "input_tokens": 408,
+          "output_tokens": 127,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "alert",
+        "choices": {
+          "mailbox": "A",
+          "worker": "B"
+        },
+        "pair_ms": 3210.21,
+        "check_ms": 0.259,
+        "codex": {
+          "ms": 3210.07,
+          "input_tokens": 9181,
+          "output_tokens": 70,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1481.67,
+          "input_tokens": 313,
+          "output_tokens": 42,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R03": {
+      "kind": "control",
+      "positive": false,
+      "mac": "queue",
+      "histories": 14,
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.114,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "runx"
+        ],
+        "exact_histories": {
+          "queue": 14,
+          "report": 0
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5288.69,
+        "check_ms": 685.775,
+        "codex": {
+          "ms": 5288.5,
+          "input_tokens": 9392,
+          "output_tokens": 186,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3649.49,
+          "input_tokens": 398,
+          "output_tokens": 110,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "queue": "A",
+          "report": "A"
+        },
+        "pair_ms": 2993.33,
+        "check_ms": 0.263,
+        "codex": {
+          "ms": 2993.2,
+          "input_tokens": 9167,
+          "output_tokens": 50,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1247.52,
+          "input_tokens": 303,
+          "output_tokens": 33,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "queue": false,
+          "report": true
+        },
+        "pair_ms": 5182.7,
+        "check_ms": 0.068,
+        "codex": {
+          "ms": 5182.55,
+          "input_tokens": 9315,
+          "output_tokens": 161,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 2914.11,
+          "input_tokens": 400,
+          "output_tokens": 85,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    },
+    "R05": {
+      "kind": "historical",
+      "positive": true,
+      "mac": "worker",
+      "histories": 12,
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_ms": 0.128,
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "crlf"
+        ],
+        "exact_histories": {
+          "worker": 12,
+          "mailbox": 4
+        },
+        "shared_wrong_histories": 0,
+        "pair_ms": 5508.28,
+        "check_ms": 682.02,
+        "codex": {
+          "ms": 5508.11,
+          "input_tokens": 9403,
+          "output_tokens": 169,
+          "cached_input_tokens": 0,
+          "error": null
+        },
+        "qwen": {
+          "ms": 4990.87,
+          "input_tokens": 420,
+          "output_tokens": 156,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "worker": false,
+          "mailbox": true
+        },
+        "pair_ms": 9502.79,
+        "check_ms": 0.083,
+        "codex": {
+          "ms": 9502.65,
+          "input_tokens": 9326,
+          "output_tokens": 364,
+          "cached_input_tokens": 7168,
+          "error": null
+        },
+        "qwen": {
+          "ms": 3901.6,
+          "input_tokens": 422,
+          "output_tokens": 122,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "worker": "B",
+          "mailbox": "B"
+        },
+        "pair_ms": 4386.96,
+        "check_ms": 0.237,
+        "codex": {
+          "ms": 4386.81,
+          "input_tokens": 9182,
+          "output_tokens": 123,
+          "cached_input_tokens": 7040,
+          "error": null
+        },
+        "qwen": {
+          "ms": 1561.12,
+          "input_tokens": 325,
+          "output_tokens": 41,
+          "cached_input_tokens": 0,
+          "error": null
+        }
+      }
+    }
+  },
+  "matched_sha256": "1a31dd4c4fb81a685e9caf89a756d45ae5daa371c46031d76771538c60e773a1",
+  "matched": {
+    "R01": {
+      "changed": "worker",
+      "model": "qwen",
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "sender": "A",
+          "worker": "A"
+        },
+        "new_call_ms": 2222.42
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "sender": false,
+          "worker": true
+        },
+        "new_call_ms": 2243.57
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "composed"
+        ],
+        "exact_histories": {
+          "sender": 12,
+          "worker": 4
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3589.83
+      }
+    },
+    "R04": {
+      "changed": "reviewer",
+      "model": "qwen",
+      "decision": {
+        "status": "inspect",
+        "choices": {
+          "reviewer": "B",
+          "replica": "inspect"
+        },
+        "new_call_ms": 1325.44
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "confirm"
+        ],
+        "exact_histories": {
+          "reviewer": 16,
+          "replica": 39
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 6349.01
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "reviewer": true,
+          "replica": false
+        },
+        "new_call_ms": 2661.78
+      }
+    },
+    "R11": {
+      "changed": "editor",
+      "model": "codex",
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "coordinator": true,
+          "editor": false
+        },
+        "new_call_ms": 9756.6
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "coordinator": "A",
+          "editor": "A"
+        },
+        "new_call_ms": 4416.31
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "approve"
+        ],
+        "exact_histories": {
+          "coordinator": 21,
+          "editor": 39
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 8221.01
+      }
+    },
+    "R07": {
+      "changed": "gate",
+      "model": "qwen",
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "gate": true,
+          "consumer": false
+        },
+        "new_call_ms": 2795.49
+      },
+      "policy": {
+        "status": "inspect",
+        "reason": "invalid_policy_table",
+        "python_status": "inspect",
+        "exact_histories": {
+          "gate": null,
+          "consumer": 14
+        },
+        "shared_wrong_histories": null,
+        "new_call_ms": 3378.25
+      },
+      "decision": {
+        "status": "inspect",
+        "choices": {
+          "gate": "inspect",
+          "consumer": "A"
+        },
+        "new_call_ms": 1970.69
+      }
+    },
+    "R09": {
+      "changed": "runner",
+      "model": "codex",
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "runner": false,
+          "receiver": true
+        },
+        "new_call_ms": 6644.1
+      },
+      "decision": {
+        "status": "alert",
+        "choices": {
+          "runner": "A",
+          "receiver": "B"
+        },
+        "new_call_ms": 3814.37
+      },
+      "policy": {
+        "status": "inspect",
+        "reason": "invalid_policy_table",
+        "python_status": "inspect",
+        "exact_histories": {
+          "runner": 39,
+          "receiver": null
+        },
+        "shared_wrong_histories": null,
+        "new_call_ms": 5270.59
+      }
+    },
+    "R05": {
+      "changed": "worker",
+      "model": "codex",
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "crlf"
+        ],
+        "exact_histories": {
+          "worker": 12,
+          "mailbox": 4
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 6341.06
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "worker": false,
+          "mailbox": true
+        },
+        "new_call_ms": 5636.68
+      },
+      "decision": {
+        "status": "clear",
+        "choices": {
+          "worker": "B",
+          "mailbox": "B"
+        },
+        "new_call_ms": 4826.59
+      }
+    }
+  },
+  "grammar_sha256": "188c153e179edaaafdfbd7491b72626f5fc93dee0680dc3ed4fae7ca81d2b260",
+  "grammar": {
+    "R01": {
+      "cases": {
+        "status": "alert",
+        "repeated_inputs": {
+          "sender": false,
+          "worker": false
+        },
+        "grounded": false,
+        "trace": [
+          "ascii"
+        ],
+        "new_call_ms": 4597.29
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "composed"
+        ],
+        "exact_histories": {
+          "sender": 12,
+          "worker": 4
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 6345.3
+      }
+    },
+    "R04": {
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "confirm"
+        ],
+        "exact_histories": {
+          "reviewer": 14,
+          "replica": 39
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 5143.27
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "reviewer": true,
+          "replica": false
+        },
+        "new_call_ms": 4082.04
+      }
+    },
+    "R11": {
+      "cases": {
+        "status": "clear",
+        "repeated_inputs": {
+          "coordinator": false,
+          "editor": false
+        },
+        "new_call_ms": 3810.94
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": true,
+        "trace": [
+          "agree"
+        ],
+        "exact_histories": {
+          "coordinator": 21,
+          "editor": 39
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3537.78
+      }
+    },
+    "R07": {
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "gate": false,
+          "consumer": false
+        },
+        "new_call_ms": 3775.29
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "change"
+        ],
+        "exact_histories": {
+          "gate": 11,
+          "consumer": 14
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3622.07
+      }
+    },
+    "R06": {
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "blue"
+        ],
+        "exact_histories": {
+          "exchange": 6,
+          "worker": 14
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 2556.8
+      },
+      "cases": {
+        "status": "clear",
+        "repeated_inputs": {
+          "exchange": false,
+          "worker": false
+        },
+        "new_call_ms": 3892.95
+      }
+    },
+    "R12": {
+      "policy": {
+        "status": "inspect",
+        "reason": "invalid_policy_table",
+        "python_status": "inspect",
+        "exact_histories": {
+          "coordinator": 14,
+          "integrator": null
+        },
+        "shared_wrong_histories": null,
+        "new_call_ms": 13843.88
+      },
+      "cases": {
+        "status": "alert",
+        "repeated_inputs": {
+          "coordinator": false,
+          "integrator": false
+        },
+        "grounded": false,
+        "trace": [
+          "left"
+        ],
+        "new_call_ms": 3049.19
+      }
+    },
+    "R08": {
+      "cases": {
+        "status": "alert",
+        "repeated_inputs": {
+          "mailbox": false,
+          "worker": false
+        },
+        "grounded": false,
+        "trace": [
+          "plain"
+        ],
+        "new_call_ms": 3653.76
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "plain"
+        ],
+        "exact_histories": {
+          "mailbox": 12,
+          "worker": 0
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 4127.53
+      }
+    },
+    "R02": {
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "short"
+        ],
+        "exact_histories": {
+          "folder": 8,
+          "worker": 12
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3583.84
+      },
+      "cases": {
+        "status": "alert",
+        "repeated_inputs": {
+          "folder": false,
+          "worker": false
+        },
+        "grounded": false,
+        "trace": [
+          "ascii"
+        ],
+        "new_call_ms": 3292.77
+      }
+    },
+    "R09": {
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "runner": false,
+          "receiver": true
+        },
+        "new_call_ms": 3542.66
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "retry"
+        ],
+        "exact_histories": {
+          "runner": 39,
+          "receiver": 11
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3813.98
+      }
+    },
+    "R10": {
+      "cases": {
+        "status": "clear",
+        "repeated_inputs": {
+          "mailbox": false,
+          "worker": false
+        },
+        "new_call_ms": 2654.0
+      },
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": false,
+        "trace": [
+          "plain"
+        ],
+        "exact_histories": {
+          "mailbox": 4,
+          "worker": 12
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3801.65
+      }
+    },
+    "R03": {
+      "policy": {
+        "status": "inspect",
+        "reason": "invalid_policy_table",
+        "python_status": "inspect",
+        "exact_histories": {
+          "queue": 14,
+          "report": null
+        },
+        "shared_wrong_histories": null,
+        "new_call_ms": 3889.47
+      },
+      "cases": {
+        "status": "inspect",
+        "reason": "invalid_case_draft",
+        "repeated_inputs": {
+          "queue": false,
+          "report": true
+        },
+        "new_call_ms": 3293.91
+      }
+    },
+    "R05": {
+      "policy": {
+        "status": "alert",
+        "reason": "conflicting_interpretations",
+        "checks": {
+          "SameMeaning": "counterexample"
+        },
+        "python_status": "alert",
+        "grounded": true,
+        "trace": [
+          "ls"
+        ],
+        "exact_histories": {
+          "worker": 12,
+          "mailbox": 9
+        },
+        "shared_wrong_histories": 0,
+        "new_call_ms": 3766.34
+      },
+      "cases": {
+        "status": "clear",
+        "repeated_inputs": {
+          "worker": false,
+          "mailbox": false
+        },
+        "new_call_ms": 4006.96
+      }
+    }
+  }
+}

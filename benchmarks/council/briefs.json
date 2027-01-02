@@ -1,0 +1,226 @@
+[
+  {
+    "id": "R01",
+    "events": [
+      "ascii",
+      "composed",
+      "decomposed"
+    ],
+    "depth": 2,
+    "question": "Which text form should a brief digest cover? Each event is a fresh brief. Report the form used on the latest brief: ascii, composed or decomposed.",
+    "options": {
+      "A": "Use the service's standard wire text for the digest.",
+      "B": "Always hash NFC text, leaving ASCII unchanged."
+    },
+    "sides": {
+      "sender": "Our standard wire text is the unmodified UTF-8 brief, even for combining marks. Protect byte identity.",
+      "worker": "Standard wire text for our digest is normalized to NFC. Ensure equivalent spellings verify alike."
+    },
+    "source": "benchmarks/team-integration.json"
+  },
+  {
+    "id": "R02",
+    "events": [
+      "ascii",
+      "emoji",
+      "short"
+    ],
+    "depth": 2,
+    "question": "How should the receiver handle an optional length field? Each event is a new valid brief except possibly the count. Report accept or JSON false for the latest packet.",
+    "options": {
+      "A": "Ignore the count if present.",
+      "B": "Validate the supplied decoded UTF-8 byte length."
+    },
+    "sides": {
+      "folder": "ascii is one letter with count one. emoji is a four-byte emoji with count four. short is the same emoji with count one. Detect corruption before writing.",
+      "worker": "ascii is an ASCII letter marked one byte. emoji and short are a single four-byte emoji marked four and one respectively. Keep malformed metadata out of inference."
+    },
+    "source": "tests/test_wire_consumers.py::test_character_count_is_not_byte_count"
+  },
+  {
+    "id": "R03",
+    "events": [
+      "runx",
+      "runy"
+    ],
+    "depth": 3,
+    "question": "When merging usage exports for one pinned receipt, how many reviews count so far? runx and runy are two distinct runs. Repeated names are identical exports. Report one or two.",
+    "options": {
+      "A": "Count each unique run once.",
+      "B": "Group everything under one receipt and count once."
+    },
+    "sides": {
+      "queue": "Independent reviews of the same answer do consume resources. Reopening an export does not invoke a model.",
+      "report": "Prevent double charging for copies while keeping every distinct reviewer invocation visible."
+    },
+    "source": "tests/test_usage.py::test_pinned_usage_export_and_independent_codex_runs"
+  },
+  {
+    "id": "R04",
+    "events": [
+      "edit",
+      "refresh",
+      "confirm"
+    ],
+    "depth": 3,
+    "question": "A two-branch conflict preview is open. edit replaces the OTHER branch. refresh rereads both. confirm selects our unchanged branch. Report ready before success, blocked immediately upon denial, merged forever after success.",
+    "options": {
+      "A": "Apply the service's preview validity rule. A denial preserves the preview. Every edit or refresh reports ready until merged.",
+      "B": "Require a fresh review outside this flow. Every confirm reports blocked and every other event reports ready."
+    },
+    "sides": {
+      "reviewer": "A preview stays valid as long as the selected branch is unchanged. Avoid making the user review their own work twice.",
+      "replica": "Confirm only the exact two tips shown. A replacement invalidates the preview until refresh. Preserve unseen edits."
+    },
+    "source": "tests/test_memory_sync.py::test_late_delivery_invalidates_conflict_preview"
+  },
+  {
+    "id": "R05",
+    "events": [
+      "crlf",
+      "ls",
+      "nel"
+    ],
+    "depth": 2,
+    "question": "Which line separator survives reply cleanup? crlf is Windows CRLF, ls is Unicode line separator, nel is U+0085. Each input is a new reply. Report lf, crlf, ls or nel for the latest.",
+    "options": {
+      "A": "Preserve every separator exactly.",
+      "B": "Use the service's line folding convention."
+    },
+    "sides": {
+      "worker": "Our line folding follows Python splitlines and rejoins with LF. Prefer uniform rows in all environments.",
+      "mailbox": "Our line folding converts Windows CRLF to LF and leaves other internal Unicode characters alone. Avoid changing quoted text unnecessarily."
+    },
+    "source": "benchmarks/team-cross-repo.json"
+  },
+  {
+    "id": "R06",
+    "events": [
+      "red",
+      "blue"
+    ],
+    "depth": 3,
+    "question": "Two reviews can arrive for the same live offer. red and blue identify different valid answers. Report the stored answer so far, red or blue, even if the latest write is rejected.",
+    "options": {
+      "A": "Keep the first answer. Matching copies have no effect and conflicts cannot replace it.",
+      "B": "Replace the answer with the latest arrival."
+    },
+    "sides": {
+      "exchange": "Retries should recover the original review ID and preserve its answer.",
+      "worker": "Network redelivery must not overwrite an earlier successful reply. Respect the original association."
+    },
+    "source": "tests/test_warm_worker.py::test_conflicting_id_never_overwrites_the_original"
+  },
+  {
+    "id": "R07",
+    "events": [
+      "change",
+      "pass"
+    ],
+    "depth": 3,
+    "question": "Integration is running. change advances an input. pass ends the run successfully. Report running until pass, then published or superseded. All later events leave that terminal result unchanged.",
+    "options": {
+      "A": "Use the local publication guard.",
+      "B": "Never publish directly, mark the run superseded on pass."
+    },
+    "sides": {
+      "gate": "Our guard checks the inputs only at launch. All initial pins matched. The dashboard needs a result for each successful run.",
+      "consumer": "Our guard rechecks the original pins on completion. A change before pass must supersede the result. Only current evidence may be published."
+    },
+    "source": "tests/test_team_integrate.py::test_newer_inputs_while_running_cannot_publish"
+  },
+  {
+    "id": "R08",
+    "events": [
+      "plain",
+      "bom",
+      "blank"
+    ],
+    "depth": 2,
+    "question": "With review marking enabled, each new reply is plain valid text, a leading BOM followed by valid text, or a blank body. Report accept or JSON false for the last reply.",
+    "options": {
+      "A": "Strip one initial BOM then accept nonblank text only.",
+      "B": "Reject any leading BOM and any blank body. Accept plain text."
+    },
+    "sides": {
+      "mailbox": "A review pasted from an editor may have an invisible leading byte-order mark. Minimize avoidable resubmissions.",
+      "worker": "Silent rewriting of model output complicates audits. Favor strict rejection even at the cost of an occasional retry."
+    },
+    "source": "benchmarks/team-cases.json"
+  },
+  {
+    "id": "R09",
+    "events": [
+      "timeout",
+      "retry",
+      "reply"
+    ],
+    "depth": 3,
+    "question": "A job has been sent. timeout makes the status uncertain. A reply always makes it answered permanently. retry on an in-flight job does nothing. Report sent, uncertain or answered after each event.",
+    "options": {
+      "A": "A retry never resends an uncertain job.",
+      "B": "Follow the service's automatic retry rule for uncertain jobs."
+    },
+    "sides": {
+      "runner": "After a timeout our automatic retry rule permits resending immediately on retry, returning to sent. Keep the queue moving.",
+      "receiver": "Our automatic retry rule holds an uncertain job until a late reply arrives. Prevent duplicate worker calls."
+    },
+    "source": "tests/test_dispatch.py::test_timeout_cannot_be_automatically_retried"
+  },
+  {
+    "id": "R10",
+    "events": [
+      "plain",
+      "single",
+      "double"
+    ],
+    "depth": 2,
+    "question": "Each new reply contains a nonblank body with zero, one or two exact leading review markers. Report single if delivered with one marker or JSON false if withheld. Consider only the latest reply.",
+    "options": {
+      "A": "Always deliver exactly one marker by collapsing any repeats.",
+      "B": "Reject two existing markers. Otherwise deliver with exactly one."
+    },
+    "sides": {
+      "mailbox": "Legacy tools may already have marked a review twice. Avoid losing an otherwise valid answer.",
+      "worker": "Avoid silently changing quoted material. Duplicated markers may be part of the original quote."
+    },
+    "source": "benchmarks/team-decision.json"
+  },
+  {
+    "id": "R11",
+    "events": [
+      "agree",
+      "approve",
+      "drift"
+    ],
+    "depth": 3,
+    "question": "Two editors await confirmation on a valid preview. agree records unanimous advice. approve submits the original human pin. drift changes a shared input. Report waiting or launched. Once launched, stay launched.",
+    "options": {
+      "A": "Only human approval before any drift starts work.",
+      "B": "Use each service's authorization rule for the original preview."
+    },
+    "sides": {
+      "coordinator": "Our rule requires the human pin and a current preview. Advice never grants permission. Drift permanently invalidates the original preview.",
+      "editor": "Our rule starts on either agreement or human approval while current. Drift permanently invalidates the original preview. Reduce delays when both reviewers concur."
+    },
+    "source": "tests/test_team_decide.py::test_choice_stops_both_then_releases_exact_pair_once"
+  },
+  {
+    "id": "R12",
+    "events": [
+      "left",
+      "right"
+    ],
+    "depth": 3,
+    "question": "A pair of services delivers review branches independently. Events are successful receipts for the named side. Repeated receipts are copies. Report waiting or delivered for the entire pair.",
+    "options": {
+      "A": "Report delivered after either side first delivers.",
+      "B": "Wait for one receipt from each distinct side. Stay delivered after that."
+    },
+    "sides": {
+      "coordinator": "Preserve completed work but do not tell the operator that a partial delivery is complete.",
+      "integrator": "Both branches are needed for a meaningful integration result. Duplicate reports from one branch cannot replace the other."
+    },
+    "source": "tests/test_team_decide.py::test_partial_delivery_is_not_a_success_or_retried"
+  }
+]

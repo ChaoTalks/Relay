@@ -68,6 +68,8 @@ The trusted domain supplies 1–4 unique event labels and depth 1–5. Event lab
 
 Only bounded integers enter the generated TLA+ data module. [Business.tla](Business.tla) first checks agreement on the meaning of **each** option over all histories. Only then does it try to disprove equivalence of A and B. [Python replay](policy.py) independently enumerates up to 1,364 histories and checks the witness and its minimum length. The draft retains the witness, up to eight explicitly included histories and representative output pairs, capped at 16 cases. Neither matching models nor the selected cases establish business correctness. Keep independent integration checks.
 
+**Check the witness against a trusted requirement.** A disagreement can come from the translation itself. In the paired study in `benchmarks/council/README.md`, the advisors disagreed on CRLF while the real edge was a Unicode line separator. Only two of six known conflicts produced accurate witnesses. Python and TLC agreed on all ten valid pairs. A shared misunderstanding needs an independent example or invariant. The benchmark lives in Git only.
+
 To run the model-backed regressions, including both local probes with a synthetic approval, use the following command. Omitting the environment variable runs the Python reference tests without Java.
 
 ```sh

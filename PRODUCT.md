@@ -40,6 +40,8 @@ For an ongoing rollout, [downstream listeners](local_mcp/README.md#wake-downstre
 
 **When order matters, check the sequence.** A client and an exporter both recommend keeping the first copy of an order. One of them still switches to “paid” if that status appears twice. An optional TLA+ check in the source checkout can surface the three-page example before either editor starts. It compares the advisors’ proposed rules. You still need probes to check the code.
 
+**What if both agents are wrong?** In four stress tests the agents followed the same outdated memo. Each pair disagreed about a different input while missing the shared mistake. Keep a check from outside the conversation, such as a test that requires a human confirmation even after two yes votes. The study is in `benchmarks/council/README.md` in the Git checkout.
+
 ## When only the combination fails
 
 A real example from Relay involved a worker and a mailbox. Both could add an `[AI review]` label. Each upgrade alone produced one label. Together they produced two.

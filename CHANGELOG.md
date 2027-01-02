@@ -4,6 +4,7 @@
 
 ## Unreleased
 
+- Added an offline replay of a blind Codex and Qwen4 review of 12 cross-service requirements. The optional TLA+ workflow produced two accurate witnesses but flagged all six compatible controls. See `benchmarks/council/README.md` in Git. Approval rules and runtime defaults are unchanged.
 - Agent Council can now check two advisors’ business rules with TLA+ before editing. The optional source tool finds a short disagreement, drafts shared cases when both interpretations align and leaves approval with the operator. See `formal/README.md`.
 - Developers can check dispatch, sync and Agent Council protocols offline with TLA+ and replay selected decisions against Relay. See `formal/README.md` in the source checkout.
 - [Recover queue usage and check the original evidence](docs/dispatch.md#recover-the-original-usage-after-a-restart) by task version and review ID. `queue receipt --usage --evidence` reads locally and omits the brief and reply text.
