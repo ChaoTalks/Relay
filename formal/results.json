@@ -1,0 +1,110 @@
+{
+  "Dispatch": {
+    "model_sha256": "aab523054f4f170dacfb5f58f41feb65811739ba421ab6683bcfb3125f1bcfcd",
+    "generated": 400,
+    "distinct": 100,
+    "replay": {
+      "receipt_classes": 2
+    },
+    "controls": {
+      "resend": {
+        "invariant": "AtMostOneSend",
+        "steps": [
+          "Claim",
+          "Send",
+          "Timeout",
+          "Claim",
+          "Send"
+        ]
+      },
+      "replace": {
+        "invariant": "FirstAnswerKept",
+        "steps": [
+          "Deliver(1)",
+          "Deliver(2)"
+        ]
+      },
+      "stale": {
+        "invariant": "CurrentReceiptOnly",
+        "steps": [
+          "Deliver(1)",
+          "Invalidate",
+          "Read"
+        ]
+      }
+    }
+  },
+  "Sync": {
+    "model_sha256": "93e9f13af759efc03e064266027b0e4ec03a3e462befeb46be4192d0d56d67fa",
+    "generated": 933,
+    "distinct": 315,
+    "replay": {
+      "site_packet_sets_with_duplicates": 54
+    },
+    "controls": {
+      "overwrite": {
+        "invariant": "NoLostUpdate",
+        "steps": [
+          "Deliver(1)"
+        ]
+      },
+      "staleReview": {
+        "invariant": "NoLostUpdate",
+        "steps": [
+          "Deliver(1)",
+          "Preview",
+          "Deliver(2)",
+          "Resolve"
+        ]
+      }
+    }
+  },
+  "Council": {
+    "model_sha256": "208ff8d7f097f135a4f2632efc33352de6d8bea9ec63e178dc846f4f391b6482",
+    "generated": 1030,
+    "distinct": 358,
+    "replay": {
+      "receipt_pairs": 36,
+      "delivered": 1
+    },
+    "controls": {
+      "auto": {
+        "invariant": "HumanApproved",
+        "steps": [
+          "Launch"
+        ]
+      },
+      "stalePin": {
+        "invariant": "HumanApproved",
+        "steps": [
+          "HumanChoice",
+          "Change",
+          "Launch"
+        ]
+      },
+      "partial": {
+        "invariant": "BothDelivered",
+        "steps": [
+          "HumanChoice",
+          "Launch",
+          "Reply(1,\"ok\")",
+          "Reply(2,\"unknown\")",
+          "Collect"
+        ]
+      },
+      "publishOld": {
+        "invariant": "FreshReport",
+        "steps": [
+          "HumanChoice",
+          "Launch",
+          "Reply(1,\"ok\")",
+          "Reply(2,\"ok\")",
+          "Collect",
+          "BeginCheck",
+          "Change",
+          "FinishCheck"
+        ]
+      }
+    }
+  }
+}

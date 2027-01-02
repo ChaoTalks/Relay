@@ -17,6 +17,8 @@ relay-space --help
 
 With pytest and Ruff already available, you can skip installation and use `python3 -IB local_mcp/pair.py --help`. The tests use temporary workspaces. Some checks need a local loopback socket. Report skips and run those tests on a machine that permits loopback before release.
 
+For dispatch, sync and Agent Council changes, see `formal/README.md` in the source checkout. The optional offline TLA+ checks use a local jar. Standard tests and Relay run without Java.
+
 ## Prepare a change
 
 1. Describe the user-visible problem and the smallest example that demonstrates it. For security reports, follow [SECURITY.md](SECURITY.md).

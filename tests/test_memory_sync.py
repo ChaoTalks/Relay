@@ -109,6 +109,46 @@ def test_out_of_order_delivery_never_rolls_back(shared, tmp_path):
         assert result["status"] == "current" and result["revision"] == newest
 
 
+def test_late_delivery_invalidates_conflict_preview(shared, tmp_path):
+    # Sync.tla staleReview counterexample: Deliver(1), Preview, Deliver(2), Resolve.
+    home, peer, room, first = shared
+    mirror = shutil.copytree(room, tmp_path / "offline")
+    local = save(peer, "right", first)
+    draft = save(home, "draft", first)
+    sync(home, room)
+    final = save(home, "final", draft)
+    sync(home, room)
+
+    def deliver(revision):
+        (packet,) = room.glob(f"*.{revision}.json")
+        shutil.copy2(packet, mirror)
+        assert sync(peer, mirror)["status"] == "conflict"
+        preview = cli(peer, "conflicts", NAME)
+        assert {p["revision"] for p in preview["tips"]} == {local, revision}
+        return preview
+
+    before = deliver(draft)
+    after = deliver(final)
+    assert before["token"] != after["token"]
+    # The chosen side is still valid. Only the other side changed.
+    result = subprocess.run(
+        command(peer, "resolve", NAME, "--expect", before["token"], "--take", local),
+        cwd=peer,
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    assert (
+        result.returncode != 0 and json.loads(result.stderr)["error"] == "memory_conflict_changed"
+    )
+    assert cli(peer, "conflicts", NAME) == after
+    resolved = cli(peer, "resolve", NAME, "--expect", after["token"], "--take", local)
+    assert resolved["chosen"] == local
+    sync(peer, mirror)
+    assert sync(home, mirror)["revision"] == resolved["revision"]
+
+
 def test_split_branches_wait_for_review_and_then_converge(shared, tmp_path):
     home, peer, room, first = shared
     mirror = shutil.copytree(room, tmp_path / "offline")
